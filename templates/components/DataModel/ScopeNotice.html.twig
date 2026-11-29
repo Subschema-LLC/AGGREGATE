@@ -7,7 +7,7 @@
         <p class="mt-2"><a href="{{ path('app_data_model', {scope: 'deployment'}) }}">Edit the Every website model instead</a></p>
     </div>
 {% else %}
-    <div class="notification is-info is-light" role="note" data-model-scope="deployment">
+    <div class="notification is-link is-light" role="note" data-model-scope="deployment">
         <p><strong>You are editing the Every website data model.</strong> The private reporting views (<code>analytics_custom_*_v1</code>) are built from this model, so saving it updates them.</p>
     </div>
 {% endif %}
