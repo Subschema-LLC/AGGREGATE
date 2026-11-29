@@ -126,10 +126,16 @@ class BigQuerySyncRunner extends ViewSyncRunner
         $view = $snapshot->view;
         $result = $snapshot->rows === 0
             ? $destination->replaceWithEmpty($settings[BigQuerySettings::KEY_DATASET], $view, $snapshot->fields)
-            : $destination->load($settings[BigQuerySettings::KEY_DATASET], $view, $snapshot->fields, $snapshot->file, 'Copy of the Aggregate reporting view '.$view.', replaced when the view changes. '.ViewCatalog::describe($view).'.');
+            : $destination->load($settings[BigQuerySettings::KEY_DATASET], $view, $snapshot->fields, $snapshot->file);
         $externalId = $result['job_id'];
         if ($snapshot->rows !== 0 && $result['rows'] !== $snapshot->rows) {
             throw new BigQueryException(sprintf('BigQuery loaded %d of %d rows.', $result['rows'], $snapshot->rows));
+        }
+        // Set after the job, which may set a description only on a table it creates.
+        try {
+            $destination->describeTable($settings[BigQuerySettings::KEY_DATASET], $view, 'Copy of the Aggregate reporting view '.$view.', replaced when the view changes. '.ViewCatalog::describe($view).'.');
+        } catch (BigQueryException $e) {
+            $this->logger->warning('BigQuery kept the copy of a view but not its description.', ['view' => $view, 'exception' => $e]);
         }
     }
 

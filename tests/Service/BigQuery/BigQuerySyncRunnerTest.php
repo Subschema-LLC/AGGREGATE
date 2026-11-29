@@ -22,6 +22,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Yaml\Yaml;
 
 final class BigQuerySyncRunnerTest extends TestCase
@@ -35,6 +36,8 @@ final class BigQuerySyncRunnerTest extends TestCase
     private array $content = [];
     /** @var array<string, int> the rows of each table in BigQuery */
     private array $tables = [];
+    /** @var array<string, string> the description set on each table */
+    private array $descriptions = [];
     private array $environment;
 
     protected function setUp(): void
@@ -194,6 +197,47 @@ final class BigQuerySyncRunnerTest extends TestCase
         self::assertSame([], $this->loads);
     }
 
+    public function testEveryReplacedTableGetsItsDescriptionAfterTheJob(): void
+    {
+        $this->runner()->run();
+
+        self::assertSame(['bi_anonymous_events_v1', 'bi_dim_device_class_v1', 'analytics_custom_events_v1'], array_keys($this->descriptions));
+        self::assertStringStartsWith('Copy of the Aggregate reporting view bi_dim_device_class_v1, replaced when the view changes. ', $this->descriptions['bi_dim_device_class_v1']);
+    }
+
+    public function testATableKeepsItsNewCopyWhenItsDescriptionCannotBeSet(): void
+    {
+        $logger = new class extends AbstractLogger {
+            public array $records = [];
+
+            public function log($level, \Stringable|string $message, array $context = []): void
+            {
+                $this->records[] = [$level, $message, $context['view'] ?? null];
+            }
+        };
+        $refused = new BigQueryException('BigQuery refused the request: Access Denied: Table update.', 403);
+        $result = $this->runner(['bigquery_views' => ['bi_anonymous_events_v1'], 'bigquery_private_views' => []], logger: $logger, describeFailure: $refused)->run();
+
+        self::assertSame([['view' => 'bi_anonymous_events_v1', 'status' => 'synced', 'rows' => 3, 'message' => 'Replaced my-project.aggregate.bi_anonymous_events_v1 with 3 rows.']], $result['results']);
+        self::assertSame([['warning', 'BigQuery kept the copy of a view but not its description.', 'bi_anonymous_events_v1']], $logger->records);
+    }
+
+    public function testAnExistingTableWithAnotherDescriptionIsReplacedAndThenDescribed(): void
+    {
+        // As an empty first sync left it: created by a query job, with no description.
+        $tables = ['analytics_custom_events_v1' => ['rows' => 0, 'description' => '']];
+        $credentials = $this->createStub(GoogleCredentials::class);
+        $credentials->method('accessToken')->willReturn('access-token');
+        $bigQuery = new BigQueryClient(new MockHttpClient(self::fakeBigQuery($tables)), $credentials, 'my-project', 'US', static function (): void {});
+
+        $result = $this->runner(bigQuery: $bigQuery)->run();
+
+        self::assertSame(['synced', 'synced', 'synced'], array_column($result['results'], 'status'), json_encode($result['results'], JSON_THROW_ON_ERROR));
+        self::assertSame(3, $tables['analytics_custom_events_v1']['rows']);
+        self::assertStringStartsWith('Copy of the Aggregate reporting view analytics_custom_events_v1, replaced when the view changes. ', $tables['analytics_custom_events_v1']['description']);
+        self::assertStringStartsWith('Copy of the Aggregate reporting view bi_dim_device_class_v1, ', $tables['bi_dim_device_class_v1']['description']);
+    }
+
     public function testUnexpectedErrorsAreLoggedButNotShown(): void
     {
         $logger = new class extends AbstractLogger {
@@ -313,7 +357,7 @@ final class BigQuerySyncRunnerTest extends TestCase
         return new BigQuerySettings(new AggregateConfigLoader($this->projectDir, 'test'), $this->projectDir);
     }
 
-    private function runner(array $values = [], ?string $failFor = null, ?\Throwable $failure = null, ?\Throwable $setupError = null, ?AbstractLogger $logger = null): BigQuerySyncRunner
+    private function runner(array $values = [], ?string $failFor = null, ?\Throwable $failure = null, ?\Throwable $setupError = null, ?AbstractLogger $logger = null, ?\Throwable $describeFailure = null, ?BigQueryClient $bigQuery = null): BigQuerySyncRunner
     {
         $settings = $this->settings($values);
         $credentials = $this->createStub(GoogleCredentials::class);
@@ -356,6 +400,12 @@ final class BigQuerySyncRunnerTest extends TestCase
 
             return ['job_id' => 'job-'.$table, 'rows' => 0];
         });
+        $client->method('describeTable')->willReturnCallback(function (string $dataset, string $table, string $description) use ($describeFailure): void {
+            if ($describeFailure !== null) {
+                throw $describeFailure;
+            }
+            $this->descriptions[$table] = $description;
+        });
 
         return new BigQuerySyncRunner(
             $settings,
@@ -365,7 +415,56 @@ final class BigQuerySyncRunnerTest extends TestCase
             new MockHttpClient(),
             $logger ?? new NullLogger(),
             fn (): \DateTimeImmutable => $this->now,
-            static fn (): BigQueryClient => $client,
+            static fn (): BigQueryClient => $bigQuery ?? $client,
         );
+    }
+
+    /**
+     * Answers the calls a sync makes like BigQuery, including its refusal of a
+     * job that gives an existing table another description.
+     *
+     * @param array<string, array{rows: int, description: string}> $tables
+     */
+    private static function fakeBigQuery(array &$tables): \Closure
+    {
+        $jobs = [];
+
+        return static function (string $method, string $url, array $options) use (&$tables, &$jobs): MockResponse {
+            $body = json_decode((string) ($options['body'] ?? ''), true);
+            if (preg_match('#/tables/([a-z0-9_]+)$#', $url, $match) === 1) {
+                if ($method === 'PATCH') {
+                    $tables[$match[1]]['description'] = $body['description'];
+
+                    return new MockResponse(json_encode($tables[$match[1]]), ['http_code' => 200]);
+                }
+
+                return isset($tables[$match[1]])
+                    ? new MockResponse(json_encode(['type' => 'TABLE', 'numRows' => (string) $tables[$match[1]]['rows'], 'description' => $tables[$match[1]]['description']]), ['http_code' => 200])
+                    : new MockResponse('{"error":{"code":404,"message":"Not found: Table"}}', ['http_code' => 404]);
+            }
+            if (str_ends_with($url, '/datasets/aggregate')) {
+                return new MockResponse('{"location":"US"}', ['http_code' => 200]);
+            }
+            if ($method === 'PUT') {
+                return new MockResponse('{}', ['http_code' => 200]);
+            }
+            if ($method === 'GET' && preg_match('#/jobs/([A-Za-z0-9_]+)\?#', $url, $match) === 1) {
+                return new MockResponse(json_encode(['status' => ['state' => 'DONE'], 'statistics' => ['load' => ['outputRows' => (string) $jobs[$match[1]]]]]), ['http_code' => 200]);
+            }
+            $configuration = $body['configuration'];
+            $job = $configuration['load'] ?? $configuration['query'];
+            $table = $job['destinationTable']['tableId'];
+            $description = $job['destinationTableProperties']['description'] ?? null;
+            if (isset($tables[$table]) && $description !== null && $description !== $tables[$table]['description']) {
+                return new MockResponse(json_encode(['error' => ['code' => 400, 'message' => 'Description provided for destination table does not match existing description. To update table description for an existing table, use tables.update.']]), ['http_code' => 400]);
+            }
+            $rows = isset($configuration['load']) ? 3 : 0;
+            $tables[$table] = ['rows' => $rows, 'description' => $tables[$table]['description'] ?? $description ?? ''];
+            $jobs[$body['jobReference']['jobId']] = $rows;
+
+            return isset($configuration['load'])
+                ? new MockResponse('', ['http_code' => 200, 'response_headers' => ['Location' => 'https://bigquery.googleapis.com/upload/bigquery/v2/projects/my-project/jobs?uploadType=resumable&upload_id=1']])
+                : new MockResponse('{}', ['http_code' => 200]);
+        };
     }
 }
