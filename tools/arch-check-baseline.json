@@ -206,7 +206,7 @@
         "src/Service/AnonymousBiViewSqlBuilder.php": 926,
         "src/Service/AppBranding.php": 346,
         "src/Service/ApplicationUpdateService.php": 778,
-        "src/Service/BigQuery/BigQueryClient.php": 397,
+        "src/Service/BigQuery/BigQueryClient.php": 396,
         "src/Service/BigQuery/BigQuerySecrets.php": 224,
         "src/Service/BrandingTheme.php": 398,
         "src/Service/BrowserScriptCompactor.php": 205,

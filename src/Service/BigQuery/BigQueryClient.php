@@ -10,9 +10,9 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
- * The few BigQuery REST calls the sync needs: datasets, a table's row count,
- * load jobs with a resumable upload, and job status. Load jobs replace a table
- * atomically (WRITE_TRUNCATE) and do not incur streaming-insert charges.
+ * The few BigQuery REST calls the sync needs: datasets, a table's row count and
+ * description, load jobs with a resumable upload, and job status. Load jobs
+ * replace a table atomically (WRITE_TRUNCATE) without streaming-insert charges.
  */
 class BigQueryClient
 {
@@ -37,9 +37,7 @@ class BigQueryClient
         if ($chunkBytes < 262144 || $chunkBytes % 262144 !== 0) {
             throw new \InvalidArgumentException('Upload chunks must be a multiple of 256 KiB.');
         }
-        $this->sleep = $sleep ?? static function (int $seconds): void {
-            sleep($seconds);
-        };
+        $this->sleep = $sleep ?? static fn (int $seconds): int => sleep($seconds);
     }
 
     public function project(): string
@@ -51,11 +49,7 @@ class BigQueryClient
     public function datasetStatus(string $dataset): array
     {
         $response = $this->call('GET', '/projects/'.rawurlencode($this->project).'/datasets/'.rawurlencode($dataset), allowNotFound: true);
-        if ($response === null) {
-            return ['exists' => false, 'location' => ''];
-        }
-
-        return ['exists' => true, 'location' => is_string($response['location'] ?? null) ? $response['location'] : ''];
+        return ['exists' => $response !== null, 'location' => is_string($response['location'] ?? null) ? $response['location'] : ''];
     }
 
     /** Creates the dataset in the configured location when it does not exist yet. */
@@ -92,6 +86,12 @@ class BigQueryClient
         return is_string($rows) && preg_match('/^[0-9]{1,18}$/D', $rows) === 1 ? (int) $rows : (is_int($rows) ? $rows : null);
     }
 
+    /** Sets a table's description. A job may set one only on a table it creates. */
+    public function describeTable(string $dataset, string $table, string $description): void
+    {
+        $this->call('PATCH', '/projects/'.rawurlencode($this->project).'/datasets/'.rawurlencode($dataset).'/tables/'.rawurlencode($table), ['description' => $description]);
+    }
+
     /** Confirms these credentials may run jobs in the project, with a free dry-run query. */
     public function checkJobPermission(): void
     {
@@ -108,7 +108,7 @@ class BigQueryClient
      *
      * @return array{job_id: string, rows: int}
      */
-    public function load(string $dataset, string $table, array $fields, string $file, string $description): array
+    public function load(string $dataset, string $table, array $fields, string $file): array
     {
         $size = filesize($file);
         if ($size === false || $size === 0) {
@@ -125,7 +125,6 @@ class BigQueryClient
                     'writeDisposition' => 'WRITE_TRUNCATE',
                     'createDisposition' => 'CREATE_IF_NEEDED',
                     'schema' => ['fields' => self::schema($fields)],
-                    'destinationTableProperties' => ['description' => $description],
                     'maxBadRecords' => 0,
                     'ignoreUnknownValues' => false,
                 ],

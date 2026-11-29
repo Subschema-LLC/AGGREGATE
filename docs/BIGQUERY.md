@@ -34,6 +34,10 @@ same [reporting views](BI-CONNECTION.md) your BI tools already read.
   The replacement is atomic: a query sees the old copy or the new one, never a
   mix. A view with no rows replaces the table with an empty table of the same
   columns.
+- After each replacement Aggregate sets the table's description ("Copy of the
+  Aggregate reporting view …") with a table update, because a job may set one
+  only on a table it creates. If BigQuery refuses the update, the copy still
+  counts as synced and the application log has a warning.
 - The dataset is created in the configured location on the first sync if it does
   not exist.
 - A scheduled sync keeps a table whose view has the same rows as at its last
@@ -301,4 +305,5 @@ column is nullable.
 | "The Google sign-in has expired or was revoked" | Sign in again. Publish the OAuth app or make it Internal so sign-ins do not end after 7 days. |
 | "The view … cannot be read in this database" | Run the database migrations; regenerate the custom views; turn on geography for `bi_anonymous_geo_events_v1`. |
 | "The scheduled sync is not running" | Set up the [scheduled task](SCHEDULED-TASKS.md#set-it-up); **Administration → Scheduled tasks** shows whether it runs. |
+| "Description provided for destination table does not match existing description" | Older versions gave the description to the load job, which BigQuery accepts only when it creates the table. Update Aggregate; the next sync loads the table and sets its description, with nothing to change in BigQuery. |
 | "Sync now" is not available | The server cannot start background processes; run `php bin/console app:bigquery:sync --force`. |
