@@ -96,7 +96,7 @@ final class BigQueryClientTest extends TestCase
                 : ['status' => ['state' => 'DONE'], 'statistics' => ['load' => ['outputRows' => '10000']]]), ['http_code' => 200]);
         });
 
-        $result = $client->load('aggregate', 'bi_anonymous_events_v1', self::FIELDS, $this->file, 'Copy of a view.');
+        $result = $client->load('aggregate', 'bi_anonymous_events_v1', self::FIELDS, $this->file);
 
         self::assertSame(10000, $result['rows']);
         self::assertMatchesRegularExpression('/^aggregate_bi_anonymous_events_v1_[0-9]{8}_[0-9]{6}_[0-9a-f]{8}$/', $result['job_id']);
@@ -115,6 +115,8 @@ final class BigQueryClientTest extends TestCase
         self::assertSame('CREATE_IF_NEEDED', $load['createDisposition']);
         self::assertSame([['name' => 'event_hour', 'type' => 'TIMESTAMP', 'mode' => 'NULLABLE'], ['name' => 'event_count', 'type' => 'INT64', 'mode' => 'NULLABLE']], $load['schema']['fields']);
         self::assertSame(0, $load['maxBadRecords']);
+        // BigQuery rejects a job's description for an existing table that has another one.
+        self::assertArrayNotHasKey('destinationTableProperties', $load);
 
         $puts = array_values(array_filter($requests, static fn (array $request): bool => $request[0] === 'PUT'));
         self::assertCount(3, $puts);
@@ -157,7 +159,7 @@ final class BigQueryClientTest extends TestCase
             return new MockResponse('{"status":{"state":"DONE"},"statistics":{"load":{"outputRows":"1"}}}', ['http_code' => 200]);
         });
 
-        $client->load('aggregate', 'view_v1', self::FIELDS, $this->file, 'x');
+        $client->load('aggregate', 'view_v1', self::FIELDS, $this->file);
         self::assertSame($content, $received);
         self::assertSame(1, $statusQueries);
     }
@@ -177,7 +179,7 @@ final class BigQueryClientTest extends TestCase
             ]]), ['http_code' => 200]);
         });
         try {
-            $failing->load('aggregate', 'v1', self::FIELDS, $this->file, 'x');
+            $failing->load('aggregate', 'v1', self::FIELDS, $this->file);
             self::fail('A failed job was reported as successful.');
         } catch (BigQueryException $e) {
             // Values BigQuery quotes in its errors are removed; field names stay.
@@ -235,6 +237,23 @@ final class BigQueryClientTest extends TestCase
         self::assertFalse($query['useLegacySql']);
         self::assertSame('WRITE_TRUNCATE', $query['writeDisposition']);
         self::assertSame('bi_anonymous_goals_v1', $query['destinationTable']['tableId']);
+    }
+
+    public function testATablesDescriptionIsSetWithATableUpdate(): void
+    {
+        $requests = [];
+        $client = $this->client(static function (string $method, string $url, array $options) use (&$requests): MockResponse {
+            $requests[] = [$method, $url, json_decode($options['body'], true)];
+
+            return new MockResponse('{"description":"Copy of a view."}', ['http_code' => 200]);
+        });
+        $client->describeTable('aggregate', 'analytics_custom_events_v1', 'Copy of a view.');
+
+        self::assertSame([[
+            'PATCH',
+            'https://bigquery.googleapis.com/bigquery/v2/projects/my-project/datasets/aggregate/tables/analytics_custom_events_v1',
+            ['description' => 'Copy of a view.'],
+        ]], $requests);
     }
 
     public function testColumnNamesBigQueryCannotStoreAreRejectedBeforeAnyRequest(): void
