@@ -20,6 +20,7 @@
         </div>
     </div>
     {% include 'partials/website_scope_switcher.html.twig' %}
+    {{ component('DataModel:ScopeNotice', {scope: scope|default(null)}) }}
 
     {% if configuration_error %}<div class="notification is-danger" role="alert">{{ configuration_error }}</div>{% endif %}
     {{ component('DataModel:Navigation', {current_model_page: 'app_data_model'}) }}
@@ -36,6 +37,7 @@
     {% set model_scope = scope ? scope.value : 'deployment' %}
     {% component 'Ui:Validation' with {action: path('app_data_model_save', model_scope == 'deployment' ? {} : {scope: model_scope}), method: 'post', id: 'data-model-form'} %}
     {% block content %}
+        {% set scoped = scope is defined and scope and scope.kind != 'deployment' %}
         <input type="hidden" name="_csrf_token" value="{{ csrf_token('data_model_settings') }}">
 
         <div class="workspace-tabs-container mb-4">
@@ -73,7 +75,7 @@
             <section class="box built-in-properties" id="built-in-properties" aria-labelledby="built-in-properties-heading">
                 <h2 class="title is-4" id="built-in-properties-heading">Built-in properties</h2>
                 {{ component('Ui:DocsLink', {topic: 'data-model.builtin-properties', label: 'Built-in properties'}) }}
-                <p>Aggregate records these itself, so their type and consent are already set. Tick one to give it a column in the private reporting views (<code>analytics_custom_*_v1</code>); saving the model adds the column.</p>
+                <p>Aggregate records these itself, so their type and consent are already set. Tick one to give it a column in the private reporting views (<code>analytics_custom_*_v1</code>); {% if scoped %}publishing it from Every website adds the column{% else %}saving the model adds the column{% endif %}.</p>
                 {% for item in builtin_properties %}
                     <div class="columns is-multiline is-vcentered built-in-property mt-3{% if item.key == builtin_focus %} is-highlighted{% endif %}" data-builtin-property="{{ item.key }}">
                         <div class="column is-half">
@@ -148,7 +150,7 @@
                         <span>Add property</span>
                     </button>
                 </div>
-                <p class="help">Explicit types reject mismatched values without coercion; null is allowed. Integer values must be whole safe JSON numbers. Float and Double both use approximate double precision for portable reporting. Up to 50 properties. Reporting columns use unique lowercase letters, digits, and underscores, starting with a letter. Saving the model updates the private reporting views: new columns are added after the existing ones. Removing or renaming a deployed column needs <strong>Force recreate views</strong> on the Reporting views page.</p>
+                <p class="help">Explicit types reject mismatched values without coercion; null is allowed. Integer values must be whole safe JSON numbers. Float and Double both use approximate double precision for portable reporting. Up to 50 properties. Reporting columns use unique lowercase letters, digits, and underscores, starting with a letter. {% if scoped %}Reporting columns saved here reach the private reporting views only after they are published from the Every website model, which adds them after the existing columns.{% else %}Saving the model updates the private reporting views: new columns are added after the existing ones. Removing or renaming a deployed column needs <strong>Force recreate views</strong> on the Reporting views page.{% endif %}</p>
             </section>
         </div>
 
@@ -240,23 +242,24 @@
             </section>
         </div>
 
-        {% if scope is defined and scope and scope.kind != 'deployment' %}
+        {% if scoped %}
             <label class="checkbox">
                 <input type="hidden" name="model_override" value="0">
                 <input type="checkbox" name="model_override" value="1"{% if 'custom_data_properties' in scope.overrides or 'query_parameter_mappings' in scope.overrides or 'page_sequence_enabled' in scope.overrides or 'page_sequence_method' in scope.overrides or 'query_parameter_persistence' in scope.overrides %} checked{% endif %}>
                 Save this data model for {{ scope.label }}
             </label>
-            <p class="help">Unchecked keeps the broader model. Checked replaces it for this scope. Reporting views still use the deployment model until its columns are published from Every website.</p>
+            <p class="help">Checked: saving keeps this page as the model for {{ scope.label }}, replacing the broader model for its future events. Unchecked: saving removes any model of its own, so {{ scope.label }} follows the broader model again and the changes on this page are not kept.</p>
+            <p class="help">Either way, the private reporting views keep following the Every website model until its columns are published.</p>
         {% endif %}
         <div class="buttons mt-5">
-            <button class="button is-primary" type="submit"{% if configuration_error %} disabled{% endif %}>Save model</button>
-            {% if not configuration_error and (scope is not defined or not scope or scope.kind == 'deployment') and dashboard_allowed('app_data_model_download') %}<a class="button" href="{{ path('app_data_model_download') }}">Download saved YAML</a>{% endif %}
+            <button class="button is-primary" type="submit"{% if configuration_error %} disabled{% endif %}>Save model{% if scoped %} for {{ scope.label }}{% endif %}</button>
+            {% if not configuration_error and not scoped and dashboard_allowed('app_data_model_download') %}<a class="button" href="{{ path('app_data_model_download') }}">Download saved YAML</a>{% endif %}
         </div>
-        <p class="help mb-5">{% if scope is defined and scope and scope.kind != 'deployment' %}A saved scope model changes collection on future events. It does not change reporting views or erase existing data.{% else %}Saves only these model settings to the active environment in <code>config/aggregate.yaml</code> or its environment-specific file, then updates the private reporting views to match. Collection changes affect future requests; they do not erase existing data.{% endif %}</p>
+        <p class="help mb-5">{% if scoped %}A saved model for {{ scope.label }} changes collection on its future events. It does not change the private reporting views until its columns are published from Every website, and it does not erase existing data.{% else %}Saves only these model settings to the active environment in <code>config/aggregate.yaml</code> or its environment-specific file, then updates the private reporting views to match. Collection changes affect future requests; they do not erase existing data.{% endif %}</p>
     {% endblock %}
     {% endcomponent %}
     {% if can_publish|default(false) %}
-        <form class="box" method="post" action="{{ path('app_data_model_publish') }}">
+        <form class="box" id="publish-columns" method="post" action="{{ path('app_data_model_publish') }}">
             <input type="hidden" name="_csrf_token" value="{{ csrf_token('data_model_settings') }}">
             <button class="button is-light" type="submit">Publish website and group columns</button>
             <p class="help">Copies new reporting columns from website and group models into this deployment model, without changing a column that is already here. Two scopes that introduce the same property with different columns are refused.</p>

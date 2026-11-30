@@ -1,0 +1,13 @@
+{% props scope = null %}
+{# Says which data model the page edits and whether saving it changes the private reporting views. #}
+{% if scope and scope.kind != 'deployment' %}
+    <div class="notification is-warning is-light" role="note" data-model-scope="{{ scope.kind }}">
+        <p><strong>You are editing the data model for {{ scope.label }}</strong> ({{ scope.kind == 'group' ? scope.singular|lower : 'website' }}), not the Every website model.</p>
+        <p class="mt-2">Saving changes what is collected for {{ scope.label }} from now on. It does not change the private reporting views (<code>analytics_custom_*_v1</code>): they are built from the Every website model, so a reporting column added here reaches them only after it is published from Every website.</p>
+        <p class="mt-2"><a href="{{ path('app_data_model', {scope: 'deployment'}) }}">Edit the Every website model instead</a></p>
+    </div>
+{% else %}
+    <div class="notification is-link is-light" role="note" data-model-scope="deployment">
+        <p><strong>You are editing the Every website data model.</strong> The private reporting views (<code>analytics_custom_*_v1</code>) are built from this model, so saving it updates them.</p>
+    </div>
+{% endif %}

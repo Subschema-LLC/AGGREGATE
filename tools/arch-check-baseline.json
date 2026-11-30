@@ -176,7 +176,7 @@
         "src/Controller/BiGlossaryController.php": 255,
         "src/Controller/BigQueryController.php": 325,
         "src/Controller/CollectionSettingsController.php": 262,
-        "src/Controller/DataModelController.php": 606,
+        "src/Controller/DataModelController.php": 605,
         "src/Controller/DataTransferController.php": 273,
         "src/Controller/EmailSettingsController.php": 319,
         "src/Controller/ForensicDatabaseController.php": 301,

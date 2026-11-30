@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Features\DataModel\ListUnpublishedColumns\ListUnpublishedColumns;
 use App\Security\Access\DashboardAccessVoter;
 use App\Service\AggregateConfigLoader;
 use App\Service\AnalyticsPrivacySettings;
@@ -37,6 +38,7 @@ final class DataModelController extends AbstractController
         private readonly ?WebsiteScopePublisher $publisher = null,
         private readonly ?AnonymousBiViewManager $biViews = null,
         private readonly ?AnalyticsPrivacySettings $privacySettings = null,
+        private readonly ?ListUnpublishedColumns $unpublishedColumns = null,
     ) {
     }
 
@@ -161,15 +163,12 @@ final class DataModelController extends AbstractController
         $this->denyUnlessPermitted();
         $context = $this->loadModel();
         $requested = ($request->query->all()['discover'] ?? null) === '1';
-        $properties = [];
-        $reportingError = null;
+        [$properties, $reportingError] = [[], null];
         if ($requested && $context['configuration_error'] === null) {
             try {
-                $properties = $this->views->discoverProperties();
-                foreach ($properties as &$property) {
-                    $property['can_add'] = CustomDataSettings::isValidPropertyKey($property['key']);
-                }
-                unset($property);
+                $properties = array_map(static fn (array $property): array => [
+                    ...$property, 'can_add' => CustomDataSettings::isValidPropertyKey($property['key']),
+                ], $this->views->discoverProperties());
             } catch (\Throwable $error) {
                 $reportingError = 'Observed properties could not be loaded. Check database connectivity, migrations, and permissions.';
                 $this->logFailure('discover', $error);
@@ -189,13 +188,12 @@ final class DataModelController extends AbstractController
     {
         $this->denyUnlessPermitted();
         $context = $this->loadModel();
-        $sql = [];
-        $status = null;
-        $reportingError = null;
+        [$sql, $status, $reportingError, $unpublished] = [[], null, null, []];
         if ($context['configuration_error'] === null) {
             try {
                 $sql = $this->views->previewSql();
                 $status = $this->views->status();
+                $unpublished = $this->unpublishedColumns?->list() ?? [];
             } catch (\Throwable $error) {
                 $reportingError = 'Reporting metadata could not be loaded. Check database connectivity, migrations, and permissions. The model can still be edited on its own page.';
                 $this->logFailure('preview', $error);
@@ -206,6 +204,7 @@ final class DataModelController extends AbstractController
             ...$context,
             'view_sql' => $sql,
             'view_status' => $status,
+            'unpublished_columns' => $unpublished,
             'reporting_error' => $reportingError,
         ]));
     }
@@ -266,7 +265,7 @@ final class DataModelController extends AbstractController
             $model = $this->modelFromForm($submitted);
             if ($this->scopes !== null && $params !== []) {
                 $this->scopes->saveModel($scope, $model, $override);
-                $this->addFlash('success', 'Data model saved for this scope. Collection uses it on future events. Reporting views still follow the deployment model until you publish its columns.');
+                $this->addFlash('success', $override ? 'Data model saved for this website or group. Collection uses it on future events. The private reporting views are built from the Every website model, so new reporting columns from this model reach them only after you publish them from Every website.' : 'This website or group now follows the broader data model again; the model on this page was not saved for it. Tick "Save this data model" to keep a model of its own.');
 
                 return $this->back('app_data_model', $params);
             }
