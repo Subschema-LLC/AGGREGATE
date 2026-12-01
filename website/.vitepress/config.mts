@@ -6,9 +6,10 @@ import { githubSlug } from '../slug.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
-// GitHub Pages serves this repository's site at /aggregate/. Set DOCS_BASE=/
-// when publishing on a custom domain such as docs.example.com.
-const base = process.env.DOCS_BASE || '/aggregate/';
+// GitHub Pages serves this repository's site at /AGGREGATE/ (the path is
+// case-sensitive and matches the repository name). Set DOCS_BASE=/ when
+// publishing on a custom domain such as docs.example.com.
+const base = process.env.DOCS_BASE || '/AGGREGATE/';
 
 export default defineConfig({
   title: 'Aggregate Analytics',
