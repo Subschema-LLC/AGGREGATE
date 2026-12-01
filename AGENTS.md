@@ -84,7 +84,7 @@ opens a pull request when a FIDES release changes it. Do not edit it here;
 change the rules upstream in
 [agents/fides-rules.md](https://github.com/Subschema-LLC/FIDES-Software-Architecture/blob/main/agents/fides-rules.md).
 
-<!-- FIDES:BEGIN version=unreleased. Managed by the FIDES sync: edit the rules upstream, not here. -->
+<!-- FIDES:BEGIN version=v0.4. Managed by the FIDES sync: edit the rules upstream, not here. -->
 **FIDES rules.** These are the rules every FIDES repository shares. This
 repository's own guide, outside this block, adapts them to its language and
 framework and names its check command. Where the two differ, follow this
