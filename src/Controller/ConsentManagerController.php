@@ -65,6 +65,7 @@ final class ConsentManagerController extends AbstractController
         }
 
         $form = null;
+        $trackerGroups = [];
         $categories = ['analytics'];
         $error = null;
         $restored = false;
@@ -73,6 +74,7 @@ final class ConsentManagerController extends AbstractController
                 $consent = $this->sites->consent($siteId);
                 $categories = ConsentCategories::builtin($this->tags->consentCategories($siteId), $consent);
                 $form = ConsentManagerForm::values($consent, $categories);
+                $trackerGroups = ConsentManagerForm::trackerGroups($consent, $categories, $this->tags->consentTags($siteId));
                 $submitted = $this->takeSubmittedForm($request, $siteId);
                 if ($submitted !== null) {
                     $form = ConsentManagerForm::fromSubmission($submitted, $form);
@@ -98,6 +100,8 @@ final class ConsentManagerController extends AbstractController
             'max_details' => ConsentAppearance::MAX_DETAILS,
             'layouts' => ConsentManagerForm::LAYOUT_LABELS,
             'max_external_tags' => ConsentAppearance::MAX_EXTERNAL_TAGS,
+            'request_kinds' => ConsentManagerForm::REQUEST_KIND_LABELS, 'request_providers' => ConsentManagerForm::REQUEST_PROVIDER_LABELS,
+            'tracker_groups' => $trackerGroups,
         ]));
     }
 

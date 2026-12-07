@@ -348,6 +348,14 @@ final class DropInScriptsTest extends TestCase
         self::assertStringContainsString('"privacyPolicyUrl":"https://www.example.test/privacy","text":{"privacyLink":"Notice"},"theme":{"buttonBackground":"#FFFFFF"},"buttons":{"reopen":"hidden"}', $builtIn);
         $sites->saveConsent($siteId, ['privacy_policy_url' => '']);
         self::assertStringNotContainsString('"privacyPolicyUrl":', $scripts->consentScript(false, $siteId)['content']);
+        // The privacy request form reaches the built-in banner only while it is on.
+        $key = 'gsk_'.str_repeat('0123456789abcdef', 2).'01234567';
+        $sites->saveConsent($siteId, ['privacy_requests' => ['grant_url' => 'https://grant.example.test/', 'site_key' => $key]]);
+        self::assertStringNotContainsString('"privacyRequests"', $scripts->consentScript(false, $siteId)['content']);
+        $sites->saveConsent($siteId, ['privacy_requests' => ['enabled' => true, 'grant_url' => 'https://grant.example.test/', 'site_key' => $key, 'kinds' => ['delete']]]);
+        self::assertStringContainsString('"privacyRequests":{"url":"https://grant.example.test/intake/privacy-requests","siteKey":"'.$key.'","kinds":["delete"]}', $scripts->consentScript(false, $siteId)['content']);
+        self::assertStringNotContainsString('"privacyRequests"', $scripts->standaloneConsentScript(false, $siteId)['content']);
+        $sites->saveConsent($siteId, ['privacy_requests' => null]);
         // Consent behavior reaches both banners.
         $sites->saveConsent($siteId, ['consent_type' => 'implicit_us', 'close_button' => 'dismiss', 'default_granted' => ['analytics', 'marketing'], 'respect_gpc' => false]);
         $builtIn = $scripts->consentScript(false, $siteId)['content'];
@@ -433,5 +441,38 @@ final class DropInScriptsTest extends TestCase
         self::assertSame([['id' => 'chat', 'name' => 'Chat </script><script>alert(1)</script>', 'category' => 'functional']], $configuration['externalTags']);
         self::assertStringNotContainsString('</script>', $content, 'tag names cannot end an inline script');
         self::assertStringNotContainsString('private-provider', $content);
+        self::assertArrayNotHasKey('trackerList', $configuration, 'the tracker list is off by default');
+    }
+
+    public function testTheTrackerListAndAFormspreeFormReachTheBuiltInBannerOnlyWhileOn(): void
+    {
+        $this->scripts();
+        $loader = new AggregateConfigLoader($this->directory, 'test');
+        $websites = new WebsiteConfigManager($this->directory);
+        $sites = new SiteScriptConfig($websites, $this->directory, 'test', properties: self::$properties, syntax: self::$syntax);
+        $siteId = SiteScriptConfig::idForToken('public-website-token');
+        $sites->save($siteId, ['enabled' => true, 'tags' => [
+            ['id' => 'ads', 'src' => 'https://private-provider.example.test/ads.js', 'consent' => 'marketing'],
+            ['id' => 'consent-log', 'type' => 'call', 'method' => 'console.log', 'consent' => 'none'],
+            ['id' => 'paused', 'src' => 'https://paused.example.test/p.js', 'consent' => 'marketing', 'enabled' => false],
+        ]], ['tracker_list' => ['enabled' => true], 'privacy_requests' => ['enabled' => true, 'provider' => 'formspree', 'formspree_form' => 'xyzAbc12']]);
+        $store = new \App\Integrations\TagManager\YamlTagManagers($loader, self::$properties, self::$syntax, $sites);
+        $saver = new \App\Features\TagManager\SaveTagManager\SaveTagManager($store, self::$properties, self::$syntax);
+        $tagSettings = new TagManagerSettings($loader, $sites, properties: self::$properties, syntax: self::$syntax, store: $store, saver: $saver);
+        $scripts = new DropInScripts($loader, $websites, new AppBranding($loader, $this->directory), $this->directory, $tagSettings, $sites);
+        $configuration = function () use ($scripts, $siteId): array {
+            self::assertSame(1, preg_match('/var consentConfig = (\{.*?\});\n/', $scripts->consentScript(false, $siteId)['content'], $match));
+
+            return json_decode($match[1], true, flags: JSON_THROW_ON_ERROR);
+        };
+        $on = $configuration();
+        self::assertSame(['tags' => [['name' => 'ads', 'category' => 'marketing'], ['name' => 'consent-log', 'category' => 'none']]], $on['trackerList'],
+            'only served tags, and only their names and categories');
+        self::assertSame(['provider' => 'formspree', 'url' => 'https://formspree.io/f/xyzAbc12', 'kinds' => ['access', 'correct', 'delete', 'opt_out']], $on['privacyRequests']);
+        self::assertStringNotContainsString('private-provider', json_encode($on, JSON_THROW_ON_ERROR));
+        $sites->saveConsent($siteId, ['tracker_list' => null, 'privacy_requests' => ['provider' => 'formspree', 'formspree_form' => 'xyzAbc12']]);
+        $off = $configuration();
+        self::assertArrayNotHasKey('trackerList', $off);
+        self::assertArrayNotHasKey('privacyRequests', $off);
     }
 }

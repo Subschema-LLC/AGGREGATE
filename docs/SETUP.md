@@ -29,7 +29,7 @@ tracker installation method:
 
 | Consent option | Behavior |
 | --- | --- |
-| Simple built-in banner | Existing self-hosted `AggregateConsent` category chooser, when enabled for the site; no external request forms |
+| Simple built-in banner | Existing self-hosted `AggregateConsent` category chooser, when enabled for the site; optional privacy request form (GRANT or Formspree) and tracker list |
 | Standalone banner + optional Formspree requests | Independent `MicroConsent` banner, separate settings, GPC handling and optional user-submitted request form |
 | My own consent manager | Omit a supplied banner and connect the existing CMP yourself |
 
@@ -184,7 +184,9 @@ generated snippet does not invent or weaken a policy.
 ## Consent manager behavior
 
 The built-in CMP is a small, self-hosted category chooser. It makes no network
-submissions and does not use Formspree. It always includes **Enhanced analytics**
+requests of its own unless you turn on its optional
+[privacy request form](CONSENT-MANAGER.md#privacy-requests), which sends a request
+a visitor submits to GRANT or Formspree. It always includes **Enhanced analytics**
 and lists the other consent categories used by that website's enabled tags when
 its tag manager is enabled. Category names come from the same per-site YAML;
 there is no provider registry or second settings table. Each checkbox starts

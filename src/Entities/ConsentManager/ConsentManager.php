@@ -17,7 +17,7 @@ final class ConsentManager
 
     public const SUPPORTED = [
         'enabled', 'name', 'privacy_policy_url', 'precheck_categories',
-        'respect_gpc', 'categories', ...self::KEYS,
+        'respect_gpc', 'categories', 'privacy_requests', 'tracker_list', ...self::KEYS,
     ];
 
     /** @param array<string, mixed> $values */
@@ -112,6 +112,18 @@ final class ConsentManager
                 $result['categories'] = $categories;
             }
         }
+        if (array_key_exists('privacy_requests', $settings)) {
+            $result['privacy_requests'] = ConsentPrivacyRequests::validate(
+                $settings['privacy_requests'],
+                $path.'.privacy_requests',
+            );
+        }
+        if (array_key_exists('tracker_list', $settings)) {
+            $result['tracker_list'] = ConsentTrackerList::validate(
+                $settings['tracker_list'],
+                $path.'.tracker_list',
+            );
+        }
         if (array_key_exists('respect_gpc', $settings)) {
             if (!is_bool($settings['respect_gpc'])) {
                 throw new \InvalidArgumentException(
@@ -148,11 +160,12 @@ final class ConsentManager
     }
 
     /**
-     * @param array<string, mixed> $validated
+     * @param array<string, mixed>                        $validated
+     * @param list<array{name: string, category: string}> $tagManagerTags For the tracker list
      * @return array<string, mixed>
      */
-    public static function toBrowserConfig(array $validated): array
+    public static function toBrowserConfig(array $validated, array $tagManagerTags = []): array
     {
-        return ConsentBrowserConfig::toBrowserConfig($validated);
+        return ConsentBrowserConfig::toBrowserConfig($validated, $tagManagerTags);
     }
 }

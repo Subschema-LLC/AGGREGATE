@@ -13,15 +13,18 @@
     padding: .125rem;
 }
 .consent-preview-figure { position: sticky; top: 1rem; }
-/* A plain page behind the banner. The banner itself uses public/consent.css. */
-.consent-preview {
+/* A plain page behind the banner, and behind each extra view (the privacy
+   request form and the tracker list). The banner itself uses public/consent.css. */
+.consent-preview,
+.consent-request-preview {
     background: var(--bulma-scheme-main-bis, #fafafa);
     border: 1px dashed var(--bulma-border, #dbdbdb);
     border-radius: .5rem;
     display: flow-root;
     padding: 1rem;
 }
-.consent-preview .ac-consent {
+.consent-preview .ac-consent,
+.consent-request-preview .ac-consent {
     max-height: none;
     max-width: 100%;
     /* Relative, not static, so the close button sits in the preview's corner. */

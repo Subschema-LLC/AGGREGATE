@@ -1,0 +1,18 @@
+{% props columns = [] %}
+{# Which model the private reporting views follow, and the website and group columns they leave out until published. #}
+<div class="notification is-info is-light" role="note">
+    <p>These views are built from the <a href="{{ path('app_data_model', {scope: 'deployment'}) }}">Every website data model</a>. A website or group model changes only what that website collects; its reporting columns reach these views once they are published into the Every website model.</p>
+</div>
+{% if columns %}
+    <div class="notification is-warning is-light" role="status" data-unpublished-columns>
+        <p><strong>Website or group models have reporting columns these views do not include yet.</strong></p>
+        <ul class="mt-2">
+            {% for row in columns %}
+                <li><code>{{ row.property }}</code> as {% for column in row.columns %}<code>{{ column }}</code>{% if not loop.last %}, {% endif %}{% endfor %}, saved for {{ row.scopes|join(', ') }}</li>
+            {% endfor %}
+        </ul>
+        {% if dashboard_allowed('app_data_model_publish') %}
+            <p class="mt-2">To add them, open the <a href="{{ path('app_data_model', {scope: 'deployment'}) }}#publish-columns">Every website data model</a> and choose <strong>Publish website and group columns</strong>, or run <code>php bin/console app:website-scopes publish-model</code>. Publishing saves the Every website model, which updates these views.</p>
+        {% endif %}
+    </div>
+{% endif %}

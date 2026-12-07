@@ -7,6 +7,7 @@
     <h1 class="title">Reporting views</h1>
     {{ component('Ui:DocsLink', {topic: 'data-model.reporting-views', label: 'Reporting views guide'}) }}
     {{ component('DataModel:Navigation', {current_model_page: 'app_data_model_reporting'}) }}
+    {{ component('DataModel:UnpublishedColumns', {columns: unpublished_columns|default([])}) }}
     {% if configuration_error %}<div class="notification is-danger" role="alert">{{ configuration_error }}</div>{% endif %}
     {% if reporting_error %}
         <div class="notification is-warning" role="alert">

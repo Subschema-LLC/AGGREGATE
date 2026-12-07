@@ -55,6 +55,21 @@ final class TagBrowserConfig
     }
 
     /**
+     * Each served tag's ID, which is the only name a tag has, and its consent
+     * category (none for a tag that needs no consent), in configured order.
+     *
+     * @param array{enabled: bool, tags: list<array>} $settings
+     * @return list<array{name: string, category: string}>
+     */
+    public static function consentTags(array $settings, bool $customScriptsEnabled): array
+    {
+        return array_map(
+            static fn (array $tag): array => ['name' => $tag['id'], 'category' => $tag['consent']],
+            self::servedTags($settings, $customScriptsEnabled),
+        );
+    }
+
+    /**
      * @param array{enabled: bool, variables: array<string, string>, tags: list<array>} $settings
      * @return array{
      *     enabled: bool,

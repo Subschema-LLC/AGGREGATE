@@ -112,6 +112,108 @@
     opacity: 0.8;
 }
 
+/* Author display rules below would otherwise show elements the script hides. */
+.ac-consent [hidden] {
+    display: none !important;
+}
+
+/* The privacy notice link and the openers of the extra views, side by side. */
+.ac-consent-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+}
+
+/* Opens an extra view in place: a button that reads as a link, not a choice. */
+.ac-consent .ac-consent-link {
+    background: transparent;
+    border: 0;
+    border-radius: 2px;
+    color: var(--ac-accent);
+    font-weight: 500;
+    padding: 0;
+    text-align: left;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.ac-consent .ac-consent-link:hover {
+    box-shadow: none;
+    filter: none;
+    opacity: 0.8;
+    transform: none;
+}
+
+.ac-consent-request-form label:not(.ac-consent-category) {
+    display: block;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    margin: 0.75rem 0 0.25rem;
+}
+
+.ac-consent input[type="email"],
+.ac-consent input[type="text"],
+.ac-consent textarea {
+    background: var(--ac-background);
+    border: 1px solid var(--ac-border);
+    border-radius: 6px;
+    box-sizing: border-box;
+    color: var(--ac-text);
+    font: inherit;
+    font-size: 0.875rem;
+    padding: 0.45rem 0.6rem;
+    width: 100%;
+}
+
+.ac-consent textarea {
+    resize: vertical;
+}
+
+.ac-consent input[type="radio"] {
+    accent-color: var(--ac-accent);
+    cursor: pointer;
+    flex-shrink: 0;
+    height: 1.05rem;
+    margin: 0;
+    width: 1.05rem;
+}
+
+/* The honeypot field: out of sight and out of the tab order, filled only by bots. */
+.ac-consent-request-trap {
+    height: 1px;
+    left: -10000px;
+    overflow: hidden;
+    position: absolute;
+    width: 1px;
+}
+
+.ac-consent .ac-consent-request-result {
+    font-weight: 600;
+    opacity: 1;
+}
+
+/* The tracker list: a heading per consent category, then its trackers. */
+.ac-consent .ac-consent-tracker-groups h3 {
+    font-size: 0.875rem;
+    font-weight: 600;
+    margin: 0.85rem 0 0.25rem;
+}
+
+.ac-consent .ac-consent-tracker-groups ul {
+    font-size: 0.8125rem;
+    margin: 0;
+    padding-left: 1.1rem;
+}
+
+.ac-consent .ac-consent-tracker-groups li {
+    margin: 0.15rem 0;
+}
+
+.ac-consent .ac-consent-tracker-state {
+    font-weight: 400;
+    opacity: 0.8;
+}
+
 .ac-consent fieldset {
     background-color: color-mix(in srgb, var(--ac-text) 3%, transparent);
     border: 1px solid color-mix(in srgb, var(--ac-border) 16%, transparent);
@@ -235,6 +337,8 @@
 .ac-consent a:focus-visible,
 .ac-consent button:focus-visible,
 .ac-consent input:focus-visible,
+.ac-consent textarea:focus-visible,
+.ac-consent-request-result:focus-visible,
 .ac-consent-open:focus-visible,
 .ac-consent h2:focus-visible {
     outline: 2px solid var(--ac-accent);
