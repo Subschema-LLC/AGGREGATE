@@ -52,12 +52,9 @@ final class ConsentTrackerList
         }
         $tags = [];
         foreach ($tagManagerTags as $tag) {
-            $name = $tag['name'] ?? null;
-            $category = $tag['category'] ?? null;
-            $entry = ['name' => $name, 'category' => $category];
-            if (is_string($name) && preg_match('/^[A-Za-z][A-Za-z0-9_-]{0,63}$/D', $name) === 1
-                && is_string($category)
-                && preg_match('/^[a-z][a-z0-9_-]{0,31}$/D', $category) === 1
+            $entry = ['name' => $tag['name'], 'category' => $tag['category']];
+            if (preg_match('/^[A-Za-z][A-Za-z0-9_-]{0,63}$/D', $entry['name']) === 1
+                && preg_match('/^[a-z][a-z0-9_-]{0,31}$/D', $entry['category']) === 1
                 && !in_array($entry, $tags, true)
             ) {
                 $tags[] = $entry;
