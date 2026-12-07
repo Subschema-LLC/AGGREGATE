@@ -117,14 +117,14 @@
     display: none !important;
 }
 
-/* The privacy notice link and the privacy request opener, side by side. */
+/* The privacy notice link and the openers of the extra views, side by side. */
 .ac-consent-links {
     display: flex;
     flex-wrap: wrap;
     gap: 0.25rem 1.25rem;
 }
 
-/* Opens the privacy request form in place: a button that reads as a link, not a choice. */
+/* Opens an extra view in place: a button that reads as a link, not a choice. */
 .ac-consent .ac-consent-link {
     background: transparent;
     border: 0;
@@ -190,6 +190,28 @@
 .ac-consent .ac-consent-request-result {
     font-weight: 600;
     opacity: 1;
+}
+
+/* The tracker list: a heading per consent category, then its trackers. */
+.ac-consent .ac-consent-tracker-groups h3 {
+    font-size: 0.875rem;
+    font-weight: 600;
+    margin: 0.85rem 0 0.25rem;
+}
+
+.ac-consent .ac-consent-tracker-groups ul {
+    font-size: 0.8125rem;
+    margin: 0;
+    padding-left: 1.1rem;
+}
+
+.ac-consent .ac-consent-tracker-groups li {
+    margin: 0.15rem 0;
+}
+
+.ac-consent .ac-consent-tracker-state {
+    font-weight: 400;
+    opacity: 0.8;
 }
 
 .ac-consent fieldset {

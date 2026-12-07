@@ -10,9 +10,15 @@ use App\Entities\ConsentManager\ConsentPrivacyRequests;
  * The page's Privacy requests part: the privacy_requests mapping as form
  * values, and the change a submitted form makes to it. Its wording is under
  * text, with the rest of the banner's. The entity checks the values on save.
+ * Only the chosen provider's settings are saved: choosing the other provider
+ * removes the first one's address, key or form ID.
  */
 final class ConsentFormPrivacyRequests
 {
+    public const PROVIDER_LABELS = [
+        'grant' => 'GRANT by Subschema',
+        'formspree' => 'Formspree',
+    ];
     public const KIND_LABELS = [
         'access' => 'Get a copy of their data',
         'correct' => 'Correct their data',
@@ -34,8 +40,10 @@ final class ConsentFormPrivacyRequests
         if (!is_array($submitted) || !is_array($kinds)
             || array_diff(array_keys($submitted), ConsentPrivacyRequests::KEYS) !== []
             || !in_array($submitted['enabled'] ?? '0', ['0', '1'], true)
+            || !in_array($submitted['provider'] ?? 'grant', ConsentPrivacyRequests::PROVIDERS, true)
             || !is_string($submitted['grant_url'] ?? '')
             || !is_string($submitted['site_key'] ?? '')
+            || !is_string($submitted['formspree_form'] ?? '')
             || array_filter($kinds, 'is_string') !== $kinds
         ) {
             throw new \InvalidArgumentException(
@@ -43,13 +51,15 @@ final class ConsentFormPrivacyRequests
             );
         }
         $changes = ($submitted['enabled'] ?? '0') === '1' ? ['enabled' => true] : [];
-        $url = trim($submitted['grant_url'] ?? '');
-        if ($url !== '') {
-            $changes['grant_url'] = $url;
+        $provider = $submitted['provider'] ?? ConsentPrivacyRequests::DEFAULT_PROVIDER;
+        if ($provider !== ConsentPrivacyRequests::DEFAULT_PROVIDER) {
+            $changes['provider'] = $provider;
         }
-        $key = trim($submitted['site_key'] ?? '');
-        if ($key !== '') {
-            $changes['site_key'] = $key;
+        foreach (ConsentPrivacyRequests::PROVIDER_KEYS[$provider] as $key) {
+            $value = trim($submitted[$key] ?? '');
+            if ($value !== '') {
+                $changes[$key] = $value;
+            }
         }
         $kinds = array_key_exists('kinds', $submitted) ? array_values(array_unique(array_filter(
             $kinds,
@@ -70,7 +80,8 @@ final class ConsentFormPrivacyRequests
 
     /**
      * @param array<string, mixed> $consent
-     * @return array{enabled: bool, grant_url: string, site_key: string, kinds: list<string>}
+     * @return array{enabled: bool, provider: string, grant_url: string, site_key: string,
+     *     formspree_form: string, kinds: list<string>}
      */
     public static function values(array $consent): array
     {
@@ -78,8 +89,10 @@ final class ConsentFormPrivacyRequests
 
         return [
             'enabled' => ($saved['enabled'] ?? false) === true,
+            'provider' => $saved['provider'] ?? ConsentPrivacyRequests::DEFAULT_PROVIDER,
             'grant_url' => $saved['grant_url'] ?? '',
             'site_key' => $saved['site_key'] ?? '',
+            'formspree_form' => $saved['formspree_form'] ?? '',
             'kinds' => $saved['kinds'] ?? ConsentPrivacyRequests::KINDS,
         ];
     }
@@ -98,7 +111,10 @@ final class ConsentFormPrivacyRequests
         if (in_array($submitted['enabled'] ?? null, ['0', '1'], true)) {
             $form['enabled'] = $submitted['enabled'] === '1';
         }
-        foreach (['grant_url', 'site_key'] as $key) {
+        if (in_array($submitted['provider'] ?? null, ConsentPrivacyRequests::PROVIDERS, true)) {
+            $form['provider'] = $submitted['provider'];
+        }
+        foreach (['grant_url', 'site_key', 'formspree_form'] as $key) {
             if (is_string($submitted[$key] ?? null)) {
                 $form[$key] = substr($submitted[$key], 0, 2048);
             }

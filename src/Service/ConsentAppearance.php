@@ -90,10 +90,10 @@ final class ConsentAppearance
         return \App\Entities\ConsentManager\ConsentManagerAppearance::validate($settings, $banner, $path);
     }
 
-    /** camelCase browser configuration for validated settings. */
-    public static function browser(array $validated): array
+    /** camelCase browser configuration for validated settings; the tracker list also names the enabled tag manager tags. */
+    public static function browser(array $validated, array $tagManagerTags = []): array
     {
-        return \App\Entities\ConsentManager\ConsentBrowserConfig::toBrowserConfig($validated);
+        return \App\Entities\ConsentManager\ConsentBrowserConfig::toBrowserConfig($validated, $tagManagerTags);
     }
 
     /**

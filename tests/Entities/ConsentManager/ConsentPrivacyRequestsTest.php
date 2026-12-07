@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Entities\ConsentManager;
 
+use App\Entities\ConsentManager\ConsentFormspreeForm;
 use App\Entities\ConsentManager\ConsentManager;
 use App\Entities\ConsentManager\ConsentPrivacyRequests;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -39,10 +40,41 @@ final class ConsentPrivacyRequestsTest extends TestCase
         self::assertArrayNotHasKey('privacyRequests', ConsentManager::toBrowserConfig(ConsentManager::validate([], 'Shop')));
     }
 
+    public function testAFormspreeFormNeedsOnlyItsFormIdAndReachesTheBrowserAsAFormspreeAddress(): void
+    {
+        $on = ConsentPrivacyRequests::validate(['enabled' => true, 'provider' => 'formspree', 'formspree_form' => ' xyzAbc12 ',
+            'grant_url' => '', 'site_key' => '', 'kinds' => ['delete']], 'p');
+        self::assertSame(['enabled' => true, 'provider' => 'formspree', 'formspree_form' => 'xyzAbc12', 'kinds' => ['delete']], $on);
+        $browser = ConsentPrivacyRequests::toBrowserConfig($on);
+        self::assertSame(['provider' => 'formspree', 'url' => 'https://formspree.io/f/xyzAbc12', 'kinds' => ['delete']], $browser);
+        self::assertMatchesRegularExpression(ConsentFormspreeForm::FORM_URL_PATTERN, $browser['url']);
+        self::assertNull(ConsentPrivacyRequests::toBrowserConfig(['enabled' => false] + $on));
+        self::assertSame(['enabled' => false, 'provider' => 'formspree'], ConsentPrivacyRequests::validate(['provider' => 'formspree'], 'p'));
+    }
+
+    public function testGrantStaysTheDefaultProviderAndItsBrowserConfigIsUnchanged(): void
+    {
+        $settings = ['enabled' => true, 'grant_url' => 'https://grant.example.test', 'site_key' => self::KEY];
+        $explicit = ConsentPrivacyRequests::validate(['provider' => 'grant'] + $settings, 'p');
+        self::assertSame($settings, $explicit, 'the default provider is not written back');
+        self::assertSame(['url', 'siteKey', 'kinds'], array_keys(ConsentPrivacyRequests::toBrowserConfig($explicit)));
+    }
+
     /** @return iterable<string, array{mixed, string}> */
     public static function invalidSettings(): iterable
     {
         $on = ['enabled' => true, 'grant_url' => 'https://grant.example.test', 'site_key' => self::KEY];
+        $formspree = ['enabled' => true, 'provider' => 'formspree', 'formspree_form' => 'xyzAbc12'];
+        foreach (['mailchimp', 'Formspree', '', true, ['grant']] as $provider) {
+            yield 'provider '.json_encode($provider) => [['provider' => $provider] + $on, 'provider must be grant or formspree'];
+        }
+        yield 'GRANT address with Formspree' => [['grant_url' => 'https://grant.example.test'] + $formspree, 'grant_url applies only to provider grant'];
+        yield 'site key with Formspree' => [['site_key' => self::KEY] + $formspree, 'site_key applies only to provider grant'];
+        yield 'form ID with GRANT' => [['formspree_form' => 'xyzAbc12'] + $on, 'formspree_form applies only to provider formspree'];
+        yield 'Formspree enabled without a form' => [['enabled' => true, 'provider' => 'formspree'], 'needs formspree_form while enabled'];
+        foreach (['https://formspree.io/f/xyzAbc12', 'xyz-abc', 'xyz abc', str_repeat('a', 41), 'f/abc', 12345678] as $form) {
+            yield 'form ID '.json_encode($form) => [['formspree_form' => $form] + $formspree, 'formspree_form must be the Formspree form ID only'];
+        }
         yield 'not a mapping' => [['access'], 'supports only'];
         yield 'unknown key' => [['enabled' => false, 'endpoint' => 'x'], 'supports only'];
         yield 'string enabled' => [['enabled' => 'true'], 'enabled must be a YAML boolean'];

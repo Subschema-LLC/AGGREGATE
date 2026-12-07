@@ -53,12 +53,36 @@ final class ConsentFormPrivacyRequestsTest extends TestCase
 
     public function testValuesShowTheSavedSettingsAndARejectedSubmissionShowsTheEntries(): void
     {
-        self::assertSame(['enabled' => false, 'grant_url' => '', 'site_key' => '', 'kinds' => ['access', 'correct', 'delete', 'opt_out']],
-            ConsentFormPrivacyRequests::values([]));
+        self::assertSame(['enabled' => false, 'provider' => 'grant', 'grant_url' => '', 'site_key' => '', 'formspree_form' => '',
+            'kinds' => ['access', 'correct', 'delete', 'opt_out']], ConsentFormPrivacyRequests::values([]));
         $values = ConsentFormPrivacyRequests::values(['privacy_requests' => ['enabled' => true, 'grant_url' => 'https://grant.example.test', 'site_key' => self::KEY, 'kinds' => ['delete']]]);
-        self::assertSame(['enabled' => true, 'grant_url' => 'https://grant.example.test', 'site_key' => self::KEY, 'kinds' => ['delete']], $values);
-        $draft = ConsentFormPrivacyRequests::fromSubmission(['enabled' => '0', 'grant_url' => 'http://typed', 'site_key' => 'gsk_typed', 'kinds' => ['', 'opt_out', 'bogus']], $values);
-        self::assertSame(['enabled' => false, 'grant_url' => 'http://typed', 'site_key' => 'gsk_typed', 'kinds' => ['opt_out']], $draft);
+        self::assertSame(['enabled' => true, 'provider' => 'grant', 'grant_url' => 'https://grant.example.test', 'site_key' => self::KEY,
+            'formspree_form' => '', 'kinds' => ['delete']], $values);
+        $draft = ConsentFormPrivacyRequests::fromSubmission(['enabled' => '0', 'provider' => 'formspree', 'grant_url' => 'http://typed',
+            'site_key' => 'gsk_typed', 'formspree_form' => 'https://formspree.io/f/typed', 'kinds' => ['', 'opt_out', 'bogus']], $values);
+        self::assertSame(['enabled' => false, 'provider' => 'formspree', 'grant_url' => 'http://typed', 'site_key' => 'gsk_typed',
+            'formspree_form' => 'https://formspree.io/f/typed', 'kinds' => ['opt_out']], $draft);
+        self::assertSame('grant', ConsentFormPrivacyRequests::fromSubmission(['provider' => 'mailer'], $values)['provider']);
         self::assertSame($values, ConsentFormPrivacyRequests::fromSubmission('malformed', $values));
+    }
+
+    public function testOnlyTheChosenProvidersSettingsAreSaved(): void
+    {
+        $form = ['enabled' => '1', 'provider' => 'formspree', 'grant_url' => 'https://grant.example.test', 'site_key' => self::KEY,
+            'formspree_form' => ' xyzAbc12 ', 'kinds' => self::ALL];
+        self::assertSame(['enabled' => true, 'provider' => 'formspree', 'formspree_form' => 'xyzAbc12'], ConsentFormPrivacyRequests::changes($form, []));
+        $form['provider'] = 'grant';
+        self::assertSame(['enabled' => true, 'grant_url' => 'https://grant.example.test', 'site_key' => self::KEY],
+            ConsentFormPrivacyRequests::changes($form, []), 'GRANT is the default, so provider is not written');
+        unset($form['provider']);
+        self::assertArrayNotHasKey('formspree_form', ConsentFormPrivacyRequests::changes($form, []));
+        foreach ([['provider' => 'mailer'], ['provider' => ['formspree']], ['formspree_form' => ['x']]] as $malformed) {
+            try {
+                ConsentFormPrivacyRequests::changes($malformed + $form, []);
+                self::fail('Accepted '.json_encode($malformed));
+            } catch (\InvalidArgumentException $e) {
+                self::assertStringContainsString('Nothing was saved', $e->getMessage());
+            }
+        }
     }
 }
