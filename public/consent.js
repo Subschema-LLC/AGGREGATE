@@ -30,7 +30,36 @@
     "privacyLink": "Read this website’s privacy notice",
     "statusApplied": "Your privacy choices have been applied.",
     "statusNotSaved": "This choice could not be saved; choose again on your next visit.",
-    "statusOtherTab": "Your privacy choices were updated in another tab."
+    "statusOtherTab": "Your privacy choices were updated in another tab.",
+    "requestLink": "Make a privacy request",
+    "requestTitle": "Privacy request",
+    "requestIntro": "Ask this website about the personal data it holds about you. We email you a link to confirm the request before anyone acts on it.",
+    "requestType": "What would you like to ask for?",
+    "requestAccess": "Get a copy of my data",
+    "requestCorrect": "Correct my data",
+    "requestDelete": "Delete my data",
+    "requestOptOut": "Stop selling or sharing my data",
+    "requestEmail": "Email address",
+    "requestName": "Name (optional)",
+    "requestDetails": "Details (optional)",
+    "requestSubmit": "Send request",
+    "requestBack": "Back to privacy choices",
+    "requestSending": "Sending your request…",
+    "requestSent": "Check your email. We sent a link to confirm this request; it is not sent on until you open it.",
+    "requestFailed": "This request could not be sent. Try again later or contact this website another way.",
+    "requestFormspreeIntro": "Ask this website’s operator about the personal data it holds about you. The operator reviews each request.",
+    "requestFormspreeDisclosure": "Submitting this form sends your request type, email address, and optional name and details to Formspree, a third-party form service, for this website’s operator. Nothing is sent until you submit. No visitor identifier or page address is added. Do not include sensitive information.",
+    "requestFormspreeSent": "Your request was sent to Formspree for this website’s operator, who must review and process it. Sending it does not erase stored data.",
+    "trackerListLink": "Trackers on this website",
+    "trackerListTitle": "Trackers this website lists",
+    "trackerListIntro": "This is the list of trackers this website’s operator set up in this banner, grouped by consent category. It may not be complete: anything the website loads outside these settings is not listed.",
+    "trackerListAnonymous": "This website’s anonymous measurement: coarse counts of pages and events, without browser identifiers. It may continue when you reject optional categories.",
+    "trackerListEnhanced": "This website’s enhanced analytics: browser identifiers and additional event details.",
+    "trackerListNoConsent": "Runs without a consent choice",
+    "trackerListEmpty": "Nothing is listed in this category.",
+    "trackerListAllowed": "Allowed now",
+    "trackerListDenied": "Not allowed now",
+    "trackerListBack": "Back to privacy choices"
   };
   function own(value, key) {
     try {
@@ -120,6 +149,45 @@
     var value = own(consentConfig, 'privacyPolicyUrl');
     try { return typeof value === 'string' && new URL(value).protocol === 'https:' ? value : ''; }
     catch (error) { return ''; }
+  })();
+  // The optional privacy request form and where it posts: the website's GRANT
+  // intake URL and public site key (the default provider), or a Formspree form
+  // address, checked as the standalone banner checks it. Then the request kinds
+  // offered. Anything malformed shows no form.
+  var requestKinds = ['access', 'correct', 'delete', 'opt_out'];
+  var privacyRequests = (function () {
+    var value = own(consentConfig, 'privacyRequests');
+    var provider = own(value, 'provider'), url = own(value, 'url'), siteKey = own(value, 'siteKey'), kinds = own(value, 'kinds');
+    if (provider === 'formspree') {
+      if (typeof url !== 'string' || !/^https:\/\/formspree\.io\/f\/[A-Za-z0-9]+$/.test(url) || siteKey !== undefined) return null;
+    } else if (provider === undefined) {
+      try { if (typeof url !== 'string' || new URL(url).protocol !== 'https:') return null; }
+      catch (error) { return null; }
+      if (typeof siteKey !== 'string' || !/^gsk_[0-9a-f]{40}$/.test(siteKey)) return null;
+      provider = 'grant';
+    } else return null;
+    if (kinds === undefined) kinds = requestKinds;
+    if (!Array.isArray(kinds)) return null;
+    kinds = kinds.filter(function (kind, index) { return requestKinds.indexOf(kind) !== -1 && kinds.indexOf(kind) === index; });
+    return kinds.length ? {provider: provider, url: url, siteKey: siteKey, kinds: kinds} : null;
+  })();
+  // The optional tracker list: the name and category of each enabled tag
+  // manager tag (none: it runs without a consent choice). external_tags and
+  // the category labels come from the rest of the configuration. Anything
+  // malformed shows no list; a malformed entry is left out.
+  var trackerList = (function () {
+    var tags = own(own(consentConfig, 'trackerList'), 'tags');
+    if (!Array.isArray(tags)) return null;
+    var list = [];
+    tags.forEach(function (tag) {
+      var name = own(tag, 'name'), category = own(tag, 'category');
+      if (typeof name === 'string' && /^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(name)
+        && typeof category === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(category)
+        && !list.some(function (entry) { return entry.name === name && entry.category === category; })) {
+        list.push({name: name, category: category});
+      }
+    });
+    return {tags: list};
   })();
   function applyTheme(node) {
     var theme = own(consentConfig, 'theme');
@@ -457,6 +525,7 @@
     });
     pushDataLayer();
     activateTags();
+    renderTrackerList();
   }
 
   // A tag manager that already keeps a dataLayer (Google Tag Manager, for one)
@@ -580,15 +649,36 @@
 
   function open() {
     if (!panel) return;
+    showView(null);
     showPanel(true);
     syncCheckboxes();
     heading.focus();
+  }
+
+  // Opening an extra view is not a consent choice: it changes no category,
+  // stores nothing, sends nothing and fires no event.
+  function openView(name) {
+    if (!panel || !views[name]) return;
+    showPanel(true);
+    showView(name);
+    views[name].heading.focus();
+  }
+  function openPrivacyRequest() {
+    if (!views.request) return;
+    resetRequest();
+    openView('request');
+  }
+  function openTrackerList() {
+    renderTrackerList();
+    openView('trackers');
   }
 
   window.AggregateConsent = {
     getState: state,
     setConsent: setConsent,
     open: open,
+    openPrivacyRequest: openPrivacyRequest,
+    openTrackerList: openTrackerList,
     getRegion: function () { return currentRegion ? currentRegion.id : null; },
     setRegion: setRegion,
     subscribe: function (callback) {
@@ -703,6 +793,284 @@
     if (regionSelect && currentRegion) {
       regionSelect.value = currentRegion.id;
     }
+    viewTexts.forEach(function (entry) { entry.node.textContent = text(entry.key); });
+    renderTrackerList();
+  }
+
+  // Extra views (the privacy request form and the tracker list) replace the
+  // choices in the same dialog until Back, the close button included. Each is
+  // built only when configured.
+  var views = Object.create(null);
+  var shownView = null;
+  var choiceNodes = [];
+  var choiceHidden = [];
+  var viewTexts = [];
+  var resetRequest = function () {};
+  function viewText(node, key) {
+    node.textContent = text(key);
+    viewTexts.push({node: node, key: key});
+    return node;
+  }
+  function showView(name) {
+    var next = name && views[name] ? name : null;
+    if (!panel || next === shownView) return;
+    if (shownView === null) choiceHidden = choiceNodes.map(function (node) { var was = node.hidden; node.hidden = true; return was; });
+    else views[shownView].node.hidden = true;
+    if (next === null) choiceNodes.forEach(function (node, index) { node.hidden = choiceHidden[index] === true; });
+    else views[next].node.hidden = false;
+    shownView = next;
+    panel.setAttribute('aria-labelledby', next ? views[next].heading.id : 'ac-consent-title');
+    panel.setAttribute('aria-describedby', next ? views[next].describedBy : 'ac-consent-description');
+  }
+  // A view's container, heading and introduction paragraphs, registered under name.
+  function buildView(name, id, titleKey, introKeys) {
+    var node = element('div');
+    node.id = id;
+    node.className = id.replace('ac-consent-', 'ac-consent-view ac-consent-');
+    node.hidden = true;
+    var title = viewText(element('h2'), titleKey);
+    title.id = id + '-title';
+    title.tabIndex = -1;
+    node.appendChild(title);
+    var described = introKeys.map(function (entry) {
+      var paragraph = viewText(element('p'), entry[1]);
+      paragraph.id = id + '-' + entry[0];
+      node.appendChild(paragraph);
+      return paragraph.id;
+    });
+    views[name] = {node: node, heading: title, describedBy: described.join(' ')};
+    return node;
+  }
+  function viewLink(key, controls, callback) {
+    var link = viewText(element('button'), key);
+    link.type = 'button';
+    link.className = 'ac-consent-link';
+    link.setAttribute('aria-controls', controls);
+    link.addEventListener('click', callback);
+    return link;
+  }
+
+  // The tracker list: what this website's own settings account for, grouped
+  // by consent category. It reads only the configuration already in this
+  // script, so it sends nothing, and it shows nothing about the visitor except
+  // whether each category is allowed now, read-only.
+  var trackerBody;
+  function trackerGroups() {
+    var tags = (trackerList ? trackerList.tags : []).concat(externalTags);
+    return [null].concat(categories).map(function (category) {
+      var names = [];
+      if (category === null) names.push(text('trackerListAnonymous'));
+      if (category === 'analytics') names.push(text('trackerListEnhanced'));
+      tags.forEach(function (tag) {
+        var tagCategory = tag.category === 'none' ? null : tag.category;
+        if (tagCategory === category && names.indexOf(tag.name) === -1) names.push(tag.name);
+      });
+      return {category: category, names: names};
+    });
+  }
+  function renderTrackerList() {
+    if (!trackerBody) return;
+    while (trackerBody.firstChild) trackerBody.removeChild(trackerBody.firstChild);
+    trackerGroups().forEach(function (group) {
+      var title = element('h3', group.category === null ? text('trackerListNoConsent') : categoryLabel(group.category));
+      if (group.category !== null) {
+        var state = element('span', ' ' + text(choices[group.category] === true ? 'trackerListAllowed' : 'trackerListDenied'));
+        state.className = 'ac-consent-tracker-state';
+        title.appendChild(state);
+      }
+      trackerBody.appendChild(title);
+      var list = element('ul');
+      (group.names.length ? group.names : [text('trackerListEmpty')]).forEach(function (name) { list.appendChild(element('li', name)); });
+      trackerBody.appendChild(list);
+    });
+  }
+  function buildTrackerView() {
+    var view = buildView('trackers', 'ac-consent-trackers', 'trackerListTitle', [['intro', 'trackerListIntro']]);
+    trackerBody = element('div');
+    trackerBody.className = 'ac-consent-tracker-groups';
+    view.appendChild(trackerBody);
+    renderTrackerList();
+    var row = element('div');
+    row.className = 'ac-consent-actions';
+    var back = viewText(element('button'), 'trackerListBack');
+    back.type = 'button';
+    back.addEventListener('click', open);
+    row.appendChild(back);
+    view.appendChild(row);
+    return view;
+  }
+
+  // The privacy request form. It sends only what the visitor typed, the kind
+  // and the provider's own fields: no identifier, consent state or page address.
+  // GRANT gets a JSON body with the site key; Formspree, a third party the form
+  // names, gets form fields, as the standalone banner sends them.
+  var formspree = !!privacyRequests && privacyRequests.provider === 'formspree';
+  function requestField(parent, tag, name, key) {
+    var label = viewText(element('label'), key);
+    label.setAttribute('for', 'ac-consent-request-' + name);
+    var input = element(tag);
+    input.id = 'ac-consent-request-' + name;
+    input.name = name;
+    parent.appendChild(label);
+    parent.appendChild(input);
+    return input;
+  }
+  function kindKey(kind) {
+    return 'request' + kind.replace(/(^|_)(.)/g, function (match, separator, letter) { return letter.toUpperCase(); });
+  }
+  function buildRequestView() {
+    var requestView = buildView('request', 'ac-consent-request', 'requestTitle', formspree
+      ? [['intro', 'requestFormspreeIntro'], ['disclosure', 'requestFormspreeDisclosure']] : [['intro', 'requestIntro']]);
+    var form = element('form');
+    form.className = 'ac-consent-request-form';
+    var fields = element('div');
+    var kinds = element('fieldset');
+    kinds.appendChild(viewText(element('legend'), 'requestType'));
+    var radios = privacyRequests.kinds.map(function (kind) {
+      var label = element('label');
+      label.className = 'ac-consent-category';
+      var radio = element('input');
+      radio.type = 'radio';
+      radio.name = 'kind';
+      radio.value = kind;
+      radio.required = true;
+      radio.id = 'ac-consent-request-kind-' + kind;
+      label.appendChild(radio);
+      label.appendChild(viewText(element('span'), kindKey(kind)));
+      kinds.appendChild(label);
+      return radio;
+    });
+    fields.appendChild(kinds);
+    var email = requestField(fields, 'input', 'email', 'requestEmail');
+    email.type = 'email';
+    email.required = true;
+    email.autocomplete = 'email';
+    email.maxLength = 254;
+    var name = requestField(fields, 'input', 'name', 'requestName');
+    name.type = 'text';
+    name.autocomplete = 'name';
+    name.maxLength = 120;
+    var details = requestField(fields, 'textarea', 'details', 'requestDetails');
+    details.rows = 3;
+    details.maxLength = 2000;
+    // A field people never see: GRANT drops a request whose website field is
+    // filled, and Formspree one whose _gotcha field is.
+    var trapName = formspree ? '_gotcha' : 'website';
+    var trap = element('div');
+    trap.className = 'ac-consent-request-trap';
+    trap.setAttribute('aria-hidden', 'true');
+    var trapLabel = element('label', 'Website');
+    trapLabel.setAttribute('for', 'ac-consent-request-' + trapName);
+    var website = element('input');
+    website.id = 'ac-consent-request-' + trapName;
+    website.name = trapName;
+    website.type = 'text';
+    website.tabIndex = -1;
+    website.autocomplete = 'off';
+    trap.appendChild(trapLabel);
+    trap.appendChild(website);
+    fields.appendChild(trap);
+    form.appendChild(fields);
+    var result = element('p');
+    result.className = 'ac-consent-request-result';
+    result.tabIndex = -1;
+    result.hidden = true;
+    form.appendChild(result);
+    var row = element('div');
+    row.className = 'ac-consent-actions';
+    var submit = viewText(element('button'), 'requestSubmit');
+    submit.type = 'submit';
+    var back = viewText(element('button'), 'requestBack');
+    back.type = 'button';
+    back.addEventListener('click', open);
+    // After a request was sent, the next visit to the form starts empty.
+    resetRequest = function () {
+      if (!fields.hidden) return;
+      fields.hidden = false;
+      submit.hidden = false;
+      result.hidden = true;
+    };
+    row.appendChild(submit);
+    row.appendChild(back);
+    form.appendChild(row);
+    var sending = false;
+    function finish(message, sent) {
+      sending = false;
+      submit.disabled = false;
+      status.textContent = '';
+      result.textContent = message;
+      result.hidden = false;
+      if (sent) {
+        fields.hidden = true;
+        submit.hidden = true;
+        radios.forEach(function (radio) { radio.checked = false; });
+        email.value = name.value = details.value = website.value = '';
+      }
+      result.focus();
+    }
+    var failed = function () { finish(text('requestFailed'), false); };
+    // GRANT answers 202 once it has emailed the confirmation link, and 422 with
+    // its own explanation, shown as plain text.
+    function grantRequest(entries) {
+      return {
+        init: {
+          method: 'POST', mode: 'cors', credentials: 'omit', cache: 'no-store',
+          referrerPolicy: 'strict-origin', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({site_key: privacyRequests.siteKey, kind: entries.kind, email: entries.email,
+            name: entries.name, details: entries.details, website: entries.trap})
+        },
+        answer: function (response) {
+          if (response && response.status === 202) { finish(text('requestSent'), true); return; }
+          if (!response || response.status !== 422 || typeof response.json !== 'function') { failed(); return; }
+          return response.json().then(function (data) {
+            var message = own(data, 'error');
+            if (typeof message === 'string' && message.trim() !== '') finish(message.trim().slice(0, 1000), false);
+            else failed();
+          }, failed);
+        }
+      };
+    }
+    // Formspree: form fields with its _gotcha honeypot and a subject naming the
+    // kind, sent as the standalone banner sends them. Any 2xx answer is sent.
+    function formspreeRequest(entries) {
+      var data = new window.FormData();
+      data.append('request_type', entries.kind);
+      data.append('email', entries.email);
+      data.append('name', entries.name);
+      data.append('details', entries.details);
+      data.append('_gotcha', entries.trap);
+      data.append('_subject', text('requestTitle') + ': ' + text(kindKey(entries.kind)));
+      return {
+        init: {method: 'POST', body: data, headers: {'Accept': 'application/json'}, credentials: 'omit', referrerPolicy: 'no-referrer'},
+        answer: function (response) {
+          if (response && response.ok === true) finish(text('requestFormspreeSent'), true);
+          else failed();
+        }
+      };
+    }
+    form.addEventListener('submit', function (event) {
+      if (event && typeof event.preventDefault === 'function') event.preventDefault();
+      if (sending) return;
+      var kind = null;
+      radios.forEach(function (radio) { if (radio.checked) kind = radio.value; });
+      var address = String(email.value || '').trim();
+      if (!kind || !address) { (kind ? email : radios[0]).focus(); return; }
+      if (typeof window.fetch !== 'function' || (formspree && typeof window.FormData !== 'function')) { failed(); return; }
+      var request;
+      try {
+        request = (formspree ? formspreeRequest : grantRequest)({kind: kind, email: address,
+          name: String(name.value || '').trim(), details: String(details.value || '').trim(), trap: String(website.value || '')});
+      } catch (error) { failed(); return; }
+      sending = true;
+      submit.disabled = true;
+      result.hidden = true;
+      status.textContent = text('requestSending');
+      var sent;
+      try { sent = window.fetch(privacyRequests.url, request.init); } catch (error) { failed(); return; }
+      Promise.resolve(sent).then(request.answer, failed);
+    });
+    requestView.appendChild(form);
+    return requestView;
   }
 
   function mount() {
@@ -769,12 +1137,17 @@
     paragraphs().forEach(function (paragraph) { detailParagraphsContainer.appendChild(element('p', paragraph)); });
     panel.appendChild(detailParagraphsContainer);
 
-    if (privacyPolicyUrl) {
+    if (privacyPolicyUrl || privacyRequests || trackerList) {
       var notice = element('p');
-      var link = element('a', text('privacyLink'));
-      link.href = privacyPolicyUrl;
-      link.referrerPolicy = 'no-referrer';
-      notice.appendChild(link);
+      notice.className = 'ac-consent-links';
+      if (privacyPolicyUrl) {
+        var link = element('a', text('privacyLink'));
+        link.href = privacyPolicyUrl;
+        link.referrerPolicy = 'no-referrer';
+        notice.appendChild(link);
+      }
+      if (privacyRequests) notice.appendChild(viewLink('requestLink', 'ac-consent-request', openPrivacyRequest));
+      if (trackerList) notice.appendChild(viewLink('trackerListLink', 'ac-consent-trackers', openTrackerList));
       panel.appendChild(notice);
     }
     // Without a save button there is nothing to select, so the choice is all or nothing.
@@ -811,6 +1184,9 @@
       actionsRow.appendChild(button);
     });
     panel.appendChild(actionsRow);
+    choiceNodes = Array.prototype.slice.call(panel.children);
+    if (privacyRequests) panel.appendChild(buildRequestView());
+    if (trackerList) panel.appendChild(buildTrackerView());
     panel.addEventListener('keydown', function (event) {
       if (event.key !== 'Escape') return;
       showPanel(false);

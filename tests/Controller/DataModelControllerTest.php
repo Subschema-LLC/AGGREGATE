@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Controller;
 
 use App\Controller\DataModelController;
+use App\Entities\DataModel\ScopeModels;
+use App\Features\DataModel\ListUnpublishedColumns\ListUnpublishedColumns;
 use App\Service\AggregateConfigLoader;
 use App\Service\CustomDataSettings;
 use App\Service\Glossary\GlossarySync;
@@ -673,6 +675,64 @@ final class DataModelControllerTest extends TestCase
         self::assertStringContainsString('&lt;script&gt;', (string) $response->getContent());
     }
 
+    public function testReportingPageSaysWhichModelDrivesTheViewsAndListsUnpublishedScopeColumns(): void
+    {
+        $this->views->method('previewSql')->willReturn(['analytics_custom_events_v1' => 'SELECT 1;']);
+        $models = $this->createStub(ScopeModels::class);
+        $models->method('deploymentProperties')->willReturn(['plan' => ['column' => 'plan']]);
+        $models->method('scopeProperties')->willReturn([['label' => 'Example <shop>', 'properties' => [
+            'plan' => ['column' => 'plan'],
+            'event_metadata' => ['column' => 'event_metadata'],
+        ]]]);
+        $request = $this->request([], 'GET');
+        $response = $this->controller($request, unpublished: new ListUnpublishedColumns($models))->reporting();
+        $crawler = new Crawler((string) $response->getContent());
+
+        self::assertStringContainsString('These views are built from the', $crawler->text());
+        $warning = $crawler->filter('[data-unpublished-columns]');
+        self::assertCount(1, $warning);
+        self::assertStringContainsString('event_metadata', $warning->text());
+        self::assertStringNotContainsString('plan', $warning->text());
+        self::assertStringContainsString('Example <shop>', $warning->text());
+        self::assertStringNotContainsString('<shop>', (string) $response->getContent());
+        self::assertCount(1, $warning->filter('a[href="/dashboard/data-model?scope=deployment#publish-columns"]'));
+    }
+
+    public function testReportingPageShowsNoUnpublishedWarningWhenEveryColumnIsPublished(): void
+    {
+        $this->views->method('previewSql')->willReturn(['analytics_custom_events_v1' => 'SELECT 1;']);
+        $request = $this->request([], 'GET');
+        $crawler = new Crawler((string) $this->controller($request)->reporting()->getContent());
+
+        self::assertStringContainsString('These views are built from the', $crawler->text());
+        self::assertCount(0, $crawler->filter('[data-unpublished-columns]'));
+    }
+
+    public function testDeploymentEditorSaysSavingUpdatesTheReportingViews(): void
+    {
+        $request = $this->request([], 'GET');
+        $crawler = new Crawler((string) $this->controller($request)->index($request)->getContent());
+
+        $notice = $crawler->filter('[data-model-scope="deployment"]');
+        self::assertCount(1, $notice);
+        self::assertStringContainsString('saving it updates them', $notice->text());
+        self::assertSame('Save model', trim($crawler->filter('#data-model-form button[type="submit"]')->text()));
+        self::assertCount(0, $crawler->filter('input[name="model_override"]'));
+    }
+
+    public function testWebsiteScopeNoticeSaysSavingLeavesTheReportingViewsOnTheEveryWebsiteModel(): void
+    {
+        $html = $this->twig()->createTemplate("{{ component('DataModel:ScopeNotice', {scope: scope}) }}")->render([
+            'scope' => ['kind' => 'website', 'label' => 'Example shop', 'singular' => 'Group', 'value' => 'website:abc'],
+        ]);
+        $notice = (new Crawler($html))->filter('[data-model-scope="website"]');
+
+        self::assertCount(1, $notice);
+        self::assertStringContainsString('editing the data model for Example shop', $notice->text());
+        self::assertStringContainsString('does not change the private reporting views', $notice->text());
+        self::assertCount(1, $notice->filter('a[href="/dashboard/data-model?scope=deployment"]'));
+    }
+
     public function testDiscoveryFailureIsPrivateAndLogsOnlyOperationAndExceptionClass(): void
     {
         $this->views->expects(self::once())->method('discoverProperties')->willThrowException(new \RuntimeException('private-password'));
@@ -727,9 +787,9 @@ final class DataModelControllerTest extends TestCase
         self::assertStringContainsString('Values preserved', $content);
     }
 
-    private function controller(Request $request, bool $admin = true, ?LoggerInterface $logger = null): DataModelController
+    private function controller(Request $request, bool $admin = true, ?LoggerInterface $logger = null, ?ListUnpublishedColumns $unpublished = null): DataModelController
     {
-        $controller = new DataModelController($this->config, $this->settings, $this->views, $logger ?? new NullLogger(), $this->glossary);
+        $controller = new DataModelController($this->config, $this->settings, $this->views, $logger ?? new NullLogger(), $this->glossary, unpublishedColumns: $unpublished);
         $authorization = $this->createStub(AuthorizationCheckerInterface::class);
         $authorization->method('isGranted')->willReturnCallback(static fn (string $role): bool => $admin && ($role === 'ROLE_ADMIN' || str_starts_with($role, 'DASHBOARD_')));
         $csrf = $this->createStub(CsrfTokenManagerInterface::class);

@@ -342,12 +342,19 @@ exports, and the recommended integer-minor-unit money representation.
 
 ## Reporting views
 
-**Saving the model updates the private reporting views.** On the first save
-they are created; afterwards, new reporting columns are added after the columns
-already in the views, so existing columns keep their names, order and grants.
-The message after saving says what changed. **Reporting → Reporting views**
-shows whether the views match the saved model, previews their SQL, and has
-**Regenerate views from saved model** for a retry.
+**Saving the deployment model updates the private reporting views.** On the
+first save they are created; afterwards, new reporting columns are added after
+the columns already in the views, so existing columns keep their names, order
+and grants. The message after saving says what changed. **Reporting → Reporting
+views** shows whether the views match the saved model, previews their SQL, and
+has **Regenerate views from saved model** for a retry.
+
+The views are always built from the deployment model, shown as **Every
+website**. The Data model page says at the top which model you are editing. A
+[website or group model](CONFIGURATION.md#website-groups) changes only what
+that website collects: its reporting columns reach the views once they are
+published into the deployment model. The Reporting views page lists the website
+and group columns the views do not include yet, with where to publish them.
 
 Removing or renaming a column that is already in the views is different: the
 views must be dropped and recreated, which also drops any grants on them. Saving

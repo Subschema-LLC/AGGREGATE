@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Features\ConsentManager\SaveConsentManager\ConsentForm;
+use App\Features\ConsentManager\SaveConsentManager\ConsentFormPrivacyRequests;
+use App\Features\ConsentManager\SaveConsentManager\ConsentFormTrackerList;
 
 /**
  * Adapter delegating to App\Features\Cmp\ConsentForm\ConsentForm.
@@ -15,6 +17,8 @@ final class ConsentManagerForm
     public const CONSENT_TYPE_LABELS = ConsentForm::CONSENT_TYPE_LABELS;
     public const CLOSE_BUTTON_LABELS = ConsentForm::CLOSE_BUTTON_LABELS;
     public const LAYOUT_LABELS = ConsentForm::LAYOUT_LABELS;
+    public const REQUEST_KIND_LABELS = ConsentFormPrivacyRequests::KIND_LABELS;
+    public const REQUEST_PROVIDER_LABELS = ConsentFormPrivacyRequests::PROVIDER_LABELS;
 
     /**
      * @param array<string, mixed> $form
@@ -52,6 +56,17 @@ final class ConsentManagerForm
     public static function arrangements(): array
     {
         return ConsentForm::arrangements();
+    }
+
+    /**
+     * @param array<string, mixed>                        $consent
+     * @param list<string>                                $categories
+     * @param list<array{name: string, category: string}> $tagManagerTags
+     * @return list<array{category: string, tags: list<string>}>
+     */
+    public static function trackerGroups(array $consent, array $categories, array $tagManagerTags): array
+    {
+        return ConsentFormTrackerList::groups($consent, $categories, $tagManagerTags);
     }
 
     public static function defaultLabel(string $category): string

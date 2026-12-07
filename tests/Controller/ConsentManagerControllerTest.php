@@ -524,4 +524,141 @@ final class ConsentManagerControllerTest extends TestCase
         $savedAfter = Yaml::parseFile($this->sitePath($this->siteId));
         self::assertArrayNotHasKey("precheck_categories", $savedAfter["consent_manager"]);
     }
+    public function testPrivacyRequestsAreSavedShownInThePreviewAndRestoredAfterAnError(): void
+    {
+        $key = 'gsk_'.str_repeat('0123456789abcdef', 2).'01234567';
+        $page = new Crawler((string) $this->index(['site' => $this->siteId])->getContent());
+        self::assertNull($page->filter('#consent-requests-enabled')->attr('checked'));
+        self::assertCount(4, $page->filter('[data-request-kind][checked]'));
+        self::assertNotNull($page->filter('.consent-preview .ac-consent-link')->attr('hidden'));
+        self::assertNotNull($page->filter('[data-pages--consent-manager--index-target="requestPreview"]')->attr('hidden'));
+
+        $form = $this->defaults();
+        $form['privacy_requests'] = ['enabled' => '1', 'grant_url' => 'https://grant.example.test/', 'site_key' => $key, 'kinds' => ['', 'access', 'delete']];
+        $form['text']['request_link'] = 'Ask about your data';
+        $request = $this->post($form);
+        $this->controller($request)->save($request);
+        self::assertSame([], $request->getSession()->getFlashBag()->get('error'));
+        $saved = Yaml::parseFile($this->sitePath($this->siteId));
+        self::assertSame(['enabled' => true, 'name' => 'First shop', 'privacy_requests' => [
+            'enabled' => true, 'grant_url' => 'https://grant.example.test', 'site_key' => $key, 'kinds' => ['access', 'delete'],
+        ], 'text' => ['request_link' => 'Ask about your data']], $saved['consent_manager']);
+        self::assertSame('ads', $saved['tag_manager']['tags'][0]['id']);
+        self::assertSame('keep me', $saved['operator_note']);
+
+        $page = $this->view($request, $this->siteId);
+        self::assertNotNull($page->filter('#consent-requests-enabled')->attr('checked'));
+        self::assertSame('https://grant.example.test', $page->filter('#consent-requests-grant-url')->attr('value'));
+        self::assertSame(['access', 'delete'], $page->filter('[data-request-kind][checked]')->each(static fn (Crawler $box): string => (string) $box->attr('value')));
+        self::assertSame('Ask about your data', $page->filter('.consent-preview .ac-consent-link')->text());
+        self::assertNull($page->filter('.consent-preview .ac-consent-link')->attr('hidden'));
+        self::assertNull($page->filter('[data-pages--consent-manager--index-target="requestPreview"]')->attr('hidden'));
+        self::assertNotNull($page->filter('[data-request-kind-preview="correct"]')->attr('hidden'));
+
+        // A key that is not GRANT's is rejected; the entries are shown again.
+        $before = file_get_contents($this->sitePath($this->siteId));
+        $form['privacy_requests']['site_key'] = 'gsk_typed';
+        $request = $this->post($form);
+        $this->controller($request)->save($request);
+        $errors = $request->getSession()->getFlashBag()->get('error');
+        self::assertCount(1, $errors);
+        self::assertStringContainsString('consent_manager.privacy_requests.site_key', $errors[0]);
+        self::assertSame($before, file_get_contents($this->sitePath($this->siteId)));
+        $page = $this->view($request, $this->siteId);
+        self::assertSame('gsk_typed', $page->filter('#consent-requests-site-key')->attr('value'));
+
+        // Turning the form off keeps the address and key; defaults remove the mapping.
+        $form['privacy_requests'] = ['enabled' => '0', 'grant_url' => 'https://grant.example.test', 'site_key' => $key, 'kinds' => ['', 'access', 'correct', 'delete', 'opt_out']];
+        $request = $this->post($form);
+        $this->controller($request)->save($request);
+        self::assertSame(['enabled' => false, 'grant_url' => 'https://grant.example.test', 'site_key' => $key],
+            Yaml::parseFile($this->sitePath($this->siteId))['consent_manager']['privacy_requests']);
+        $form = $this->defaults();
+        $form['privacy_requests'] = ['enabled' => '0', 'grant_url' => '', 'site_key' => '', 'kinds' => ['']];
+        $request = $this->post($form);
+        $this->controller($request)->save($request);
+        self::assertSame(['enabled' => true, 'name' => 'First shop'], Yaml::parseFile($this->sitePath($this->siteId))['consent_manager']);
+    }
+
+    public function testAFormspreeFormIsSavedWithoutGrantSettingsAndRestoredAfterAnError(): void
+    {
+        $key = 'gsk_'.str_repeat('0123456789abcdef', 2).'01234567';
+        $page = new Crawler((string) $this->index(['site' => $this->siteId])->getContent());
+        self::assertSame('grant', $page->filter('#consent-requests-provider option[selected]')->attr('value'));
+        self::assertSame(['grant', 'formspree'], $page->filter('#consent-requests-provider option')->each(static fn (Crawler $option): string => (string) $option->attr('value')));
+        self::assertSame('formspree', $page->filter('#consent-requests-formspree-form')->closest('[data-request-provider]')?->attr('data-request-provider'));
+        self::assertSame('formspree', $page->filter('#consent-text-request_formspree_disclosure')->closest('[data-request-provider]')?->attr('data-request-provider'));
+        self::assertSame('grant', $page->filter('#consent-text-request_intro')->closest('[data-request-provider]')?->attr('data-request-provider'));
+
+        $form = $this->defaults();
+        $form['privacy_requests'] = ['enabled' => '1', 'provider' => 'formspree', 'grant_url' => 'https://grant.example.test', 'site_key' => $key,
+            'formspree_form' => 'xyzAbc12', 'kinds' => ['', 'access', 'delete']];
+        $request = $this->post($form);
+        $this->controller($request)->save($request);
+        self::assertSame([], $request->getSession()->getFlashBag()->get('error'));
+        self::assertSame(['enabled' => true, 'provider' => 'formspree', 'formspree_form' => 'xyzAbc12', 'kinds' => ['access', 'delete']],
+            Yaml::parseFile($this->sitePath($this->siteId))['consent_manager']['privacy_requests'], 'the GRANT address and key are not saved');
+        $page = $this->view($request, $this->siteId);
+        self::assertSame('formspree', $page->filter('#consent-requests-provider option[selected]')->attr('value'));
+        self::assertSame('xyzAbc12', $page->filter('#consent-requests-formspree-form')->attr('value'));
+        self::assertNull($page->filter('[data-request-text="request_formspree_disclosure"]')->attr('hidden'));
+        self::assertNotNull($page->filter('[data-request-text="request_intro"]')->attr('hidden'), 'GRANT’s promise of an email is not previewed');
+
+        // A pasted endpoint is not a form ID; the entries are shown again.
+        $before = file_get_contents($this->sitePath($this->siteId));
+        $form['privacy_requests']['formspree_form'] = 'https://formspree.io/f/xyzAbc12';
+        $request = $this->post($form);
+        $this->controller($request)->save($request);
+        $errors = $request->getSession()->getFlashBag()->get('error');
+        self::assertCount(1, $errors);
+        self::assertStringContainsString('consent_manager.privacy_requests.formspree_form must be the Formspree form ID only', $errors[0]);
+        self::assertSame($before, file_get_contents($this->sitePath($this->siteId)));
+        $page = $this->view($request, $this->siteId);
+        self::assertSame('https://formspree.io/f/xyzAbc12', $page->filter('#consent-requests-formspree-form')->attr('value'));
+        self::assertSame('formspree', $page->filter('#consent-requests-provider option[selected]')->attr('value'));
+    }
+
+    public function testTheTrackerListIsSavedPreviewedWithTheSavedTagsAndRestoredAfterAnError(): void
+    {
+        $page = new Crawler((string) $this->index(['site' => $this->siteId])->getContent());
+        self::assertNull($page->filter('#consent-tracker-list-enabled')->attr('checked'));
+        self::assertNotNull($page->filter('[data-pages--consent-manager--index-target="trackerPreview"]')->attr('hidden'));
+        self::assertNotNull($page->filter('[data-pages--consent-manager--index-target="trackerLink"]')->attr('hidden'));
+
+        $form = $this->defaults();
+        $form['tracker_list'] = ['enabled' => '1'];
+        $form['external_tags'] = [['id' => 'chat', 'name' => 'Support chat', 'category' => 'functional']];
+        $form['text']['tracker_list_link'] = 'Our trackers';
+        $request = $this->post($form);
+        $this->controller($request)->save($request);
+        self::assertSame([], $request->getSession()->getFlashBag()->get('error'));
+        $saved = Yaml::parseFile($this->sitePath($this->siteId))['consent_manager'];
+        self::assertSame(['enabled' => true], $saved['tracker_list']);
+        self::assertSame('Our trackers', $saved['text']['tracker_list_link']);
+
+        $page = $this->view($request, $this->siteId);
+        self::assertNotNull($page->filter('#consent-tracker-list-enabled')->attr('checked'));
+        self::assertNull($page->filter('[data-pages--consent-manager--index-target="trackerPreview"]')->attr('hidden'));
+        self::assertSame('Our trackers', $page->filter('[data-pages--consent-manager--index-target="trackerLink"]')->text());
+        $groups = $page->filter('.ac-consent-tracker-groups h3')->each(static fn (Crawler $heading): string => $heading->text());
+        self::assertSame(['Runs without a consent choice', 'Enhanced analytics', 'Functional', 'Marketing'], $groups);
+        $items = $page->filter('.ac-consent-tracker-groups ul')->each(static fn (Crawler $list): array => $list->filter('li')->each(static fn (Crawler $item): string => $item->text()));
+        self::assertSame(ConsentAppearance::DEFAULT_TEXT['builtin']['tracker_list_anonymous'], $items[0][0]);
+        self::assertSame(['Support chat'], $items[2]);
+        self::assertSame(['ads'], $items[3], 'the tag manager tag is listed by its ID');
+
+        // A rejected save keeps the switch as submitted.
+        $form['tracker_list'] = ['enabled' => '0'];
+        $form['privacy_requests'] = ['enabled' => '1', 'grant_url' => '', 'site_key' => '', 'kinds' => ['']];
+        $request = $this->post($form);
+        $this->controller($request)->save($request);
+        self::assertCount(1, $request->getSession()->getFlashBag()->get('error'));
+        self::assertSame(['enabled' => true], Yaml::parseFile($this->sitePath($this->siteId))['consent_manager']['tracker_list']);
+        self::assertNull($this->view($request, $this->siteId)->filter('#consent-tracker-list-enabled')->attr('checked'));
+
+        unset($form['privacy_requests']);
+        $request = $this->post($form);
+        $this->controller($request)->save($request);
+        self::assertArrayNotHasKey('tracker_list', Yaml::parseFile($this->sitePath($this->siteId))['consent_manager']);
+    }
 }

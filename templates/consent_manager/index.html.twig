@@ -429,6 +429,99 @@
                 </div>
             </fieldset></div>
 
+            {% set requests = form.privacy_requests %}
+            <div class="box"><fieldset class="consent-settings-fieldset">
+                <legend class="title is-5">Privacy requests</legend>
+                <p class="help mb-4">Optional. Adds a link to the banner that opens a form for data privacy requests: a copy of a visitor’s data, a correction, deletion, or an opt-out of selling or sharing. The form sends each request to the provider you choose: your GRANT by Subschema install, which emails the requester a link to confirm it, or a Formspree form, a third-party service that emails you what the visitor typed and sends the visitor no confirmation. Nothing is sent until a visitor submits the form, and the form stores nothing in the browser.{% if docs_url('tracking.consent-manager') %} <a href="{{ docs_url('tracking.consent-manager') }}" target="_blank" rel="noopener noreferrer">Privacy requests in the consent manager guide<span class="is-sr-only"> (opens in a new tab)</span></a>{% endif %}</p>
+                <div class="field">
+                    <input type="hidden" name="privacy_requests[enabled]" value="0">
+                    <label class="checkbox" for="consent-requests-enabled">
+                        <input type="checkbox" id="consent-requests-enabled" name="privacy_requests[enabled]" value="1"{% if requests.enabled %} checked{% endif %}>
+                        Show the privacy request form
+                    </label>
+                </div>
+                <div class="field">
+                    <label class="label" for="consent-requests-provider">Send requests to</label>
+                    <div class="control"><div class="select"><select id="consent-requests-provider" name="privacy_requests[provider]" aria-describedby="consent-requests-provider-help">
+                        {% for provider, label in request_providers %}<option value="{{ provider }}"{% if provider == requests.provider %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                    </select></div></div>
+                    <p class="help" id="consent-requests-provider-help">Only the chosen provider’s settings and wording apply, and only its settings are saved: saving with Formspree chosen removes the GRANT address and site key, and saving with GRANT removes the Formspree form ID.</p>
+                </div>
+                <div data-request-provider="grant">
+                <div class="field">
+                    <label class="label" for="consent-requests-grant-url">GRANT address</label>
+                    <div class="control"><input class="input" type="url" id="consent-requests-grant-url" name="privacy_requests[grant_url]" value="{{ requests.grant_url }}" maxlength="2048" placeholder="https://grant.example.com" pattern="https://[^?#]+" autocomplete="off" aria-describedby="consent-requests-grant-url-help"></div>
+                    <p class="help" id="consent-requests-grant-url-help">The HTTPS address of your GRANT install, without a query or fragment. Requests go to this address followed by <code>/intake/privacy-requests</code>. If your website sends a Content-Security-Policy, add this address to its <code>connect-src</code>.</p>
+                </div>
+                <div class="field">
+                    <label class="label" for="consent-requests-site-key">Site key</label>
+                    <div class="control"><input class="input" id="consent-requests-site-key" name="privacy_requests[site_key]" value="{{ requests.site_key }}" maxlength="44" placeholder="gsk_…" pattern="gsk_[0-9a-f]{40}" autocomplete="off" spellcheck="false" aria-describedby="consent-requests-site-key-help"></div>
+                    <p class="help" id="consent-requests-site-key-help">From <strong>Privacy requests</strong> in GRANT’s settings. It is public: it sits in the banner and only lets the website addresses GRANT lists send requests, which the requester must confirm by email.</p>
+                </div>
+                </div>
+                <div class="field" data-request-provider="formspree">
+                    <label class="label" for="consent-requests-formspree-form">Formspree form ID</label>
+                    <div class="control"><input class="input" id="consent-requests-formspree-form" name="privacy_requests[formspree_form]" value="{{ requests.formspree_form }}" maxlength="40" placeholder="xyzabcde" pattern="[A-Za-z0-9]{1,40}" autocomplete="off" spellcheck="false" aria-describedby="consent-requests-formspree-form-help"></div>
+                    <p class="help" id="consent-requests-formspree-form-help">Only the ID: the letters and digits after <code>https://formspree.io/f/</code> in your form’s endpoint. The banner posts each request there. Formspree receives what the visitor typed and emails it to you; the banner says so above the form. If your website sends a Content-Security-Policy, add <code>https://formspree.io</code> to its <code>connect-src</code>.</p>
+                </div>
+                <fieldset class="field">
+                    <legend class="label">Request types</legend>
+                    <input type="hidden" name="privacy_requests[kinds][]" value="">
+                    <div class="control">
+                        {% for kind, label in request_kinds %}
+                            <label class="checkbox mr-4" for="consent-requests-kind-{{ kind }}">
+                                <input type="checkbox" id="consent-requests-kind-{{ kind }}" name="privacy_requests[kinds][]" value="{{ kind }}"{% if kind in requests.kinds %} checked{% endif %} data-request-kind="{{ kind }}">
+                                {{ label }}
+                            </label>
+                        {% endfor %}
+                    </div>
+                    <p class="help">At least one while the form is shown. Visitors choose one per request.</p>
+                </fieldset>
+                <div class="columns is-multiline">
+                    {% for key, label in {request_link: 'Link in the banner', request_title: 'Form title', request_type: 'Request type heading', request_access: 'Copy of data', request_correct: 'Correction', request_delete: 'Deletion', request_opt_out: 'Opt-out of selling or sharing', request_email: 'Email label', request_name: 'Name label', request_details: 'Details label', request_submit: 'Send button', request_back: 'Back button'} %}
+                        <div class="column is-half">
+                            <label class="label" for="consent-text-{{ key }}">{{ label }}</label>
+                            <div class="control"><input class="input" id="consent-text-{{ key }}" name="text[{{ key }}]" value="{{ form.text[key] }}" placeholder="{{ default_text[key] }}" maxlength="120" data-default="{{ default_text[key] }}"></div>
+                        </div>
+                    {% endfor %}
+                </div>
+                {% for key, label in {request_intro: 'Introduction (GRANT)', request_sent: 'After a request was sent (GRANT)', request_formspree_intro: 'Introduction (Formspree)', request_formspree_disclosure: 'What Formspree receives, shown above the form (Formspree)', request_formspree_sent: 'After a request was sent (Formspree)', request_failed: 'When a request could not be sent', request_sending: 'Announced to screen readers while sending'} %}
+                    <div class="field"{% if key starts with 'request_formspree_' %} data-request-provider="formspree"{% elseif key in ['request_intro', 'request_sent'] %} data-request-provider="grant"{% endif %}>
+                        <label class="label" for="consent-text-{{ key }}">{{ label }}</label>
+                        <div class="control"><textarea class="textarea" id="consent-text-{{ key }}" name="text[{{ key }}]" rows="2" maxlength="1000" placeholder="{{ default_text[key] }}" data-default="{{ default_text[key] }}">{{ form.text[key] }}</textarea></div>
+                    </div>
+                {% endfor %}
+                <p class="help" data-request-provider="grant">GRANT’s own explanation is shown when it refuses a request, for example an invalid email address.</p>
+                <p class="help" data-request-provider="formspree">GRANT’s wording promises a confirmation email, so it never shows with Formspree, which sends none.</p>
+            </fieldset></div>
+
+            <div class="box"><fieldset class="consent-settings-fieldset">
+                <legend class="title is-5">Tracker list</legend>
+                <p class="help mb-4">Optional. Adds a link to the banner that opens a read-only list of the trackers this website accounts for in its settings, grouped by consent category: this website’s anonymous measurement and enhanced analytics, the enabled tag manager tags and the other tags above. Nothing scans the website, so a script loaded outside these settings is not listed. Opening the list sends nothing and stores nothing.{% if docs_url('tracking.consent-manager') %} <a href="{{ docs_url('tracking.consent-manager') }}" target="_blank" rel="noopener noreferrer">Extra views in the consent manager guide<span class="is-sr-only"> (opens in a new tab)</span></a>{% endif %}</p>
+                <div class="field">
+                    <input type="hidden" name="tracker_list[enabled]" value="0">
+                    <label class="checkbox" for="consent-tracker-list-enabled">
+                        <input type="checkbox" id="consent-tracker-list-enabled" name="tracker_list[enabled]" value="1"{% if form.tracker_list %} checked{% endif %}>
+                        Show the tracker list
+                    </label>
+                </div>
+                <div class="columns is-multiline">
+                    {% for key, label in {tracker_list_link: 'Link in the banner', tracker_list_title: 'List title', tracker_list_no_consent: 'Heading for trackers that need no consent', tracker_list_empty: 'A category with nothing listed', tracker_list_allowed: 'A category the visitor allows', tracker_list_denied: 'A category the visitor does not allow', tracker_list_back: 'Back button'} %}
+                        <div class="column is-half">
+                            <label class="label" for="consent-text-{{ key }}">{{ label }}</label>
+                            <div class="control"><input class="input" id="consent-text-{{ key }}" name="text[{{ key }}]" value="{{ form.text[key] }}" placeholder="{{ default_text[key] }}" maxlength="120" data-default="{{ default_text[key] }}"></div>
+                        </div>
+                    {% endfor %}
+                </div>
+                {% for key, label in {tracker_list_intro: 'Introduction', tracker_list_anonymous: 'This website’s anonymous measurement', tracker_list_enhanced: 'This website’s enhanced analytics'} %}
+                    <div class="field">
+                        <label class="label" for="consent-text-{{ key }}">{{ label }}</label>
+                        <div class="control"><textarea class="textarea" id="consent-text-{{ key }}" name="text[{{ key }}]" rows="2" maxlength="1000" placeholder="{{ default_text[key] }}" data-default="{{ default_text[key] }}">{{ form.text[key] }}</textarea></div>
+                    </div>
+                {% endfor %}
+                <p class="help">Keep the introduction honest: the list shows only what these settings name. Tag manager tags have no separate display name, so the list shows each tag’s ID.</p>
+            </fieldset></div>
+
             <button class="button is-primary" type="submit">Save consent manager settings</button>
         {% endblock %}
         {% endcomponent %}
@@ -446,7 +539,7 @@
                         <h2 data-pages--consent-manager--index-target="title">{{ form.text.title|replace({'{name}': form.name}) }}</h2>
                         <p data-pages--consent-manager--index-target="description">{{ form.text.description }}</p>
                         <div data-pages--consent-manager--index-target="details">{% for paragraph in form.details|filter(p => p|trim is not empty) %}<p>{{ paragraph }}</p>{% endfor %}</div>
-                        <p data-pages--consent-manager--index-target="privacy"{% if not form.privacy_policy_url %} hidden{% endif %}><a href="#">{{ form.text.privacy_link }}</a></p>
+                        <p class="ac-consent-links" data-pages--consent-manager--index-target="privacy"{% if not form.privacy_policy_url and not form.privacy_requests.enabled and not form.tracker_list %} hidden{% endif %}><a href="#"{% if not form.privacy_policy_url %} hidden{% endif %}>{{ form.text.privacy_link }}</a><button type="button" class="ac-consent-link"{% if not form.privacy_requests.enabled %} hidden{% endif %} data-pages--consent-manager--index-target="requestLink">{{ form.text.request_link }}</button><button type="button" class="ac-consent-link"{% if not form.tracker_list %} hidden{% endif %} data-pages--consent-manager--index-target="trackerLink">{{ form.text.tracker_list_link }}</button></p>
                         <fieldset data-pages--consent-manager--index-target="categories"{% if 'save' not in form.show %} hidden{% endif %}>
                             <legend data-pages--consent-manager--index-target="legend">{{ form.text.categories_legend }}</legend>
                             {% for category, label in form.categories %}<label class="ac-consent-category"><input type="checkbox"{% if category in form.precheck_categories %} checked{% endif %} data-preview-checkbox="{{ category }}"> <span data-category="{{ category }}">{{ label }}</span>{% if form.category_tags[category] is defined %}<span class="ac-consent-category-tags" data-category-tags="{{ form.category_tags[category] }}">{{ form.text.category_tags|replace({'{tags}': form.category_tags[category]}) }}</span>{% endif %}</label>{% endfor %}
@@ -456,6 +549,45 @@
                         </div>
                     </section>
                     <button type="button" class="ac-consent-open{% if form.reopen == 'bottom-right' %} ac-consent-open--right{% endif %}" style="{{ theme_style|trim }}"{% if form.reopen == 'hidden' %} hidden{% endif %} data-pages--consent-manager--index-target="reopen">{{ form.text.reopen }}</button>
+                </div>
+                <div data-pages--consent-manager--index-target="requestPreview"{% if not form.privacy_requests.enabled %} hidden{% endif %}>
+                    <p class="help mt-4 mb-3">The privacy request form, which replaces the choices when a visitor follows the link.</p>
+                    <div class="consent-request-preview" inert>
+                        <section class="ac-consent" style="{{ theme_style|trim }}" data-pages--consent-manager--index-target="requestBanner">
+                            <h2 data-request-text="request_title">{{ form.text.request_title }}</h2>
+                            <p data-request-text="request_intro" data-request-provider="grant"{% if form.privacy_requests.provider != 'grant' %} hidden{% endif %}>{{ form.text.request_intro }}</p>
+                            {% for key in ['request_formspree_intro', 'request_formspree_disclosure'] %}<p data-request-text="{{ key }}" data-request-provider="formspree"{% if form.privacy_requests.provider != 'formspree' %} hidden{% endif %}>{{ form.text[key] }}</p>{% endfor %}
+                            <fieldset>
+                                <legend data-request-text="request_type">{{ form.text.request_type }}</legend>
+                                {% for kind in request_kinds|keys %}<label class="ac-consent-category" data-request-kind-preview="{{ kind }}"{% if kind not in form.privacy_requests.kinds %} hidden{% endif %}><input type="radio" name="consent-preview-kind"> <span data-request-text="request_{{ kind }}">{{ form.text['request_' ~ kind] }}</span></label>{% endfor %}
+                            </fieldset>
+                            <div class="ac-consent-request-form">
+                                {% for key in ['request_email', 'request_name'] %}<label><span data-request-text="{{ key }}">{{ form.text[key] }}</span><input type="text"></label>{% endfor %}
+                                <label><span data-request-text="request_details">{{ form.text.request_details }}</span><textarea rows="2"></textarea></label>
+                            </div>
+                            <div class="ac-consent-actions"><button type="button" data-request-text="request_submit">{{ form.text.request_submit }}</button><button type="button" data-request-text="request_back">{{ form.text.request_back }}</button></div>
+                        </section>
+                    </div>
+                </div>
+                <div data-pages--consent-manager--index-target="trackerPreview"{% if not form.tracker_list %} hidden{% endif %}>
+                    <p class="help mt-4 mb-3">The tracker list, which replaces the choices when a visitor follows the link. It shows the saved tags; save to update them. On the website each category also says whether the visitor allows it.</p>
+                    <div class="consent-request-preview" inert>
+                        <section class="ac-consent" style="{{ theme_style|trim }}" data-pages--consent-manager--index-target="trackerBanner">
+                            <h2 data-tracker-text="tracker_list_title">{{ form.text.tracker_list_title }}</h2>
+                            <p data-tracker-text="tracker_list_intro">{{ form.text.tracker_list_intro }}</p>
+                            <div class="ac-consent-tracker-groups">
+                                {% for group in tracker_groups %}
+                                    <h3>{% if group.category == '' %}<span data-tracker-text="tracker_list_no_consent">{{ form.text.tracker_list_no_consent }}</span>{% else %}<span data-category-label="{{ group.category }}">{{ form.categories[group.category] ?? group.category }}</span>{% endif %}</h3>
+                                    <ul>
+                                        {% if group.category == '' %}<li data-tracker-text="tracker_list_anonymous">{{ form.text.tracker_list_anonymous }}</li>{% elseif group.category == 'analytics' %}<li data-tracker-text="tracker_list_enhanced">{{ form.text.tracker_list_enhanced }}</li>{% endif %}
+                                        {% for name in group.tags %}<li>{{ name }}</li>{% endfor %}
+                                        {% if group.tags is empty and group.category not in ['', 'analytics'] %}<li data-tracker-text="tracker_list_empty">{{ form.text.tracker_list_empty }}</li>{% endif %}
+                                    </ul>
+                                {% endfor %}
+                            </div>
+                            <div class="ac-consent-actions"><button type="button" data-tracker-text="tracker_list_back">{{ form.text.tracker_list_back }}</button></div>
+                        </section>
+                    </div>
                 </div>
             </figure>
         </div>

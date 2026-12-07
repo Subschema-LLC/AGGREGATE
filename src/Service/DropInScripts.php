@@ -127,7 +127,7 @@ final class DropInScripts
             + (($consent['privacy_policy_url'] ?? '') !== '' ? ['privacyPolicyUrl' => $consent['privacy_policy_url']] : [])
             + (($consent['precheck_categories'] ?? []) !== [] ? ['precheckCategories' => $consent['precheck_categories']] : [])
             + (($consent['respect_gpc'] ?? true) === false ? ['respectGpc' => false] : [])
-            + ConsentAppearance::browser($consent));
+            + ConsentAppearance::browser($consent, $this->tags?->consentTags($siteId) ?? []));
         if ($minified) {
             $template = BrowserBuild::template($this->projectDir, 'consent-manifest.json', 'consent.template.min.js',
                 ['sourceSha256' => $source, 'stylesheetSha256' => $styles], ['__AGGREGATE_CONSENT_CONFIG__', '__AGGREGATE_CONSENT_STYLES__']);

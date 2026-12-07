@@ -6,6 +6,7 @@ namespace App\Service;
 
 use App\Entities\TagManager\CustomCodeSyntax;
 use App\Entities\TagManager\CustomDataProperties;
+use App\Entities\TagManager\TagBrowserConfig;
 use App\Entities\TagManager\TagManager as EntityTagManager;
 use App\Entities\TagManager\TagManagers;
 use App\Features\TagManager\SaveTagManager\SaveTagManager;
@@ -115,6 +116,17 @@ final class TagManagerSettings
     public function consentCategories(?string $siteId = null): array
     {
         return EntityTagManager::consentCategories($this->all($siteId), $this->customScriptsEnabled());
+    }
+
+    /**
+     * The name (its ID) and consent category of each tag that is served; none
+     * means a tag runs without a consent choice. For the banner's tracker list.
+     *
+     * @return list<array{name: string, category: string}>
+     */
+    public function consentTags(?string $siteId = null): array
+    {
+        return TagBrowserConfig::consentTags($this->all($siteId), $this->customScriptsEnabled());
     }
 
     public function properties(): CustomDataProperties

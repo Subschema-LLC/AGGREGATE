@@ -35,6 +35,50 @@ final class ConsentDefaultText
         'status_applied' => 'Your privacy choices have been applied.',
         'status_not_saved' => 'This choice could not be saved; choose again on your next visit.',
         'status_other_tab' => 'Your privacy choices were updated in another tab.',
+        'request_link' => 'Make a privacy request',
+        'request_title' => 'Privacy request',
+        'request_intro' => 'Ask this website about the personal data it holds about you. '
+            .'We email you a link to confirm the request before anyone acts on it.',
+        'request_type' => 'What would you like to ask for?',
+        'request_access' => 'Get a copy of my data',
+        'request_correct' => 'Correct my data',
+        'request_delete' => 'Delete my data',
+        'request_opt_out' => 'Stop selling or sharing my data',
+        'request_email' => 'Email address',
+        'request_name' => 'Name (optional)',
+        'request_details' => 'Details (optional)',
+        'request_submit' => 'Send request',
+        'request_back' => 'Back to privacy choices',
+        'request_sending' => 'Sending your request…',
+        'request_sent' => 'Check your email. We sent a link to confirm this request; '
+            .'it is not sent on until you open it.',
+        'request_failed' => 'This request could not be sent. Try again later or contact '
+            .'this website another way.',
+        // Shown in place of request_intro and request_sent when the form posts
+        // to Formspree, which sends no confirmation email.
+        'request_formspree_intro' => 'Ask this website’s operator about the personal data '
+            .'it holds about you. The operator reviews each request.',
+        'request_formspree_disclosure' => 'Submitting this form sends your request type, email '
+            .'address, and optional name and details to Formspree, a third-party form service, '
+            .'for this website’s operator. Nothing is sent until you submit. No visitor '
+            .'identifier or page address is added. Do not include sensitive information.',
+        'request_formspree_sent' => 'Your request was sent to Formspree for this website’s '
+            .'operator, who must review and process it. Sending it does not erase stored data.',
+        'tracker_list_link' => 'Trackers on this website',
+        'tracker_list_title' => 'Trackers this website lists',
+        'tracker_list_intro' => 'This is the list of trackers this website’s operator set up '
+            .'in this banner, grouped by consent category. It may not be complete: anything '
+            .'the website loads outside these settings is not listed.',
+        'tracker_list_anonymous' => 'This website’s anonymous measurement: coarse counts of '
+            .'pages and events, without browser identifiers. It may continue when you reject '
+            .'optional categories.',
+        'tracker_list_enhanced' => 'This website’s enhanced analytics: browser identifiers and '
+            .'additional event details.',
+        'tracker_list_no_consent' => 'Runs without a consent choice',
+        'tracker_list_empty' => 'Nothing is listed in this category.',
+        'tracker_list_allowed' => 'Allowed now',
+        'tracker_list_denied' => 'Not allowed now',
+        'tracker_list_back' => 'Back to privacy choices',
     ];
 
     public const STANDALONE = [
