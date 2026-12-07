@@ -69,7 +69,7 @@ final class SiteScriptConfig
      * The website's validated consent_manager settings. Optional keys appear
      * only when configured; respect_gpc only when turned off.
      *
-     * @return array{enabled: bool, name: string, privacy_policy_url?: string, precheck_categories?: list<string>, categories?: list<string>, respect_gpc?: false, text?: array, theme?: array<string, string>, buttons?: array{show?: list<string>, reopen?: string}, layout?: string, external_tags?: list<array{id: string, name: string, category: string}>, consent_type?: string, close_button?: string, default_granted?: list<string>, regions?: list<array>, default_region?: string}
+     * @return array{enabled: bool, name: string, privacy_policy_url?: string, precheck_categories?: list<string>, categories?: list<string>, respect_gpc?: false, text?: array, theme?: array<string, string>, buttons?: array{show?: list<string>, reopen?: string}, layout?: string, external_tags?: list<array{id: string, name: string, category: string}>, consent_type?: string, close_button?: string, default_granted?: list<string>, regions?: list<array>, default_region?: string, privacy_requests?: array{enabled: bool, grant_url?: string, site_key?: string, kinds?: list<string>}}
      */
     public function consent(string $id): array
     {
@@ -148,7 +148,7 @@ final class SiteScriptConfig
     /** Drops optional keys set to null; a null enabled or name stays invalid. */
     private static function withoutRemovals(array $consent): array
     {
-        foreach (['privacy_policy_url', 'precheck_categories', 'respect_gpc', 'categories', ...ConsentAppearance::KEYS] as $key) {
+        foreach (['privacy_policy_url', 'precheck_categories', 'respect_gpc', 'categories', 'privacy_requests', ...ConsentAppearance::KEYS] as $key) {
             if (array_key_exists($key, $consent) && $consent[$key] === null) {
                 unset($consent[$key]);
             }

@@ -98,6 +98,7 @@ final class ConsentManagerController extends AbstractController
             'max_details' => ConsentAppearance::MAX_DETAILS,
             'layouts' => ConsentManagerForm::LAYOUT_LABELS,
             'max_external_tags' => ConsentAppearance::MAX_EXTERNAL_TAGS,
+            'request_kinds' => ConsentManagerForm::REQUEST_KIND_LABELS,
         ]));
     }
 

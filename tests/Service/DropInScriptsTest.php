@@ -348,6 +348,14 @@ final class DropInScriptsTest extends TestCase
         self::assertStringContainsString('"privacyPolicyUrl":"https://www.example.test/privacy","text":{"privacyLink":"Notice"},"theme":{"buttonBackground":"#FFFFFF"},"buttons":{"reopen":"hidden"}', $builtIn);
         $sites->saveConsent($siteId, ['privacy_policy_url' => '']);
         self::assertStringNotContainsString('"privacyPolicyUrl":', $scripts->consentScript(false, $siteId)['content']);
+        // The privacy request form reaches the built-in banner only while it is on.
+        $key = 'gsk_'.str_repeat('0123456789abcdef', 2).'01234567';
+        $sites->saveConsent($siteId, ['privacy_requests' => ['grant_url' => 'https://grant.example.test/', 'site_key' => $key]]);
+        self::assertStringNotContainsString('"privacyRequests"', $scripts->consentScript(false, $siteId)['content']);
+        $sites->saveConsent($siteId, ['privacy_requests' => ['enabled' => true, 'grant_url' => 'https://grant.example.test/', 'site_key' => $key, 'kinds' => ['delete']]]);
+        self::assertStringContainsString('"privacyRequests":{"url":"https://grant.example.test/intake/privacy-requests","siteKey":"'.$key.'","kinds":["delete"]}', $scripts->consentScript(false, $siteId)['content']);
+        self::assertStringNotContainsString('"privacyRequests"', $scripts->standaloneConsentScript(false, $siteId)['content']);
+        $sites->saveConsent($siteId, ['privacy_requests' => null]);
         // Consent behavior reaches both banners.
         $sites->saveConsent($siteId, ['consent_type' => 'implicit_us', 'close_button' => 'dismiss', 'default_granted' => ['analytics', 'marketing'], 'respect_gpc' => false]);
         $builtIn = $scripts->consentScript(false, $siteId)['content'];

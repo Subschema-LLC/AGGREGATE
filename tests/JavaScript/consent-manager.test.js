@@ -65,6 +65,7 @@ function runtime(options = {}) {
   });
   const window = eventTarget({localStorage: storage, sessionStorage, innerWidth: 1280, navigator: {globalPrivacyControl: options.gpc === true}});
   window[namespace] = {endpoint: 'https://analytics.example.test/api/receive', websiteToken: 'public-site-token'};
+  if (options.fetch) window.fetch = options.fetch;
   const tagChoices = [];
   if (options.tags !== false) window.AggregateTags = {setConsent: (value) => tagChoices.push(JSON.parse(JSON.stringify(value)))};
   const context = vm.createContext({
@@ -907,4 +908,162 @@ test('an existing dataLayer hears each change of choices once; none is created o
   assert.equal(runtime().window.dataLayer, undefined);
   const object = runtime({before: ({window}) => { window.dataLayer = {push: () => assert.fail('not an array')}; }});
   assert.equal(typeof object.window.dataLayer.push, 'function');
+});
+
+const siteKey = 'gsk_' + '0123456789abcdef'.repeat(2) + '01234567';
+const grant = {url: 'https://grant.example.test/intake/privacy-requests', siteKey};
+const byId = (app, id) => app.allNodes.find((node) => node.id === id);
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+// A banner with the privacy request form, whose fetch answers with `answer`.
+function requestRuntime(answer, options = {}) {
+  const calls = [];
+  const fetch = (url, init) => {
+    calls.push({url, init});
+    return typeof answer === 'function' ? answer() : Promise.resolve(answer);
+  };
+  const app = runtime({...options, fetch, config: {privacyRequests: grant, ...(options.config || {})}});
+  const form = app.allNodes.find((node) => node.tagName === 'FORM');
+  const submit = () => form.dispatchEvent({type: 'submit', preventDefault() {}});
+  const fill = (kind, email, extra = {}) => {
+    byId(app, 'ac-consent-request-kind-' + kind).checked = true;
+    byId(app, 'ac-consent-request-email').value = email;
+    for (const [name, value] of Object.entries(extra)) byId(app, 'ac-consent-request-' + name).value = value;
+  };
+  return {app, calls, form, submit, fill, result: () => app.allNodes.find((node) => node.className === 'ac-consent-request-result')};
+}
+
+test('the privacy request form stays out of the banner unless configured completely', () => {
+  const malformed = [undefined, {url: 'http://grant.example.test/intake/privacy-requests', siteKey},
+    {url: grant.url, siteKey: 'gsk_short'}, {url: grant.url, siteKey: siteKey.toUpperCase()},
+    {...grant, kinds: []}, {...grant, kinds: ['refund']}, {...grant, kinds: 'access'}];
+  for (const privacyRequests of malformed) {
+    const app = runtime({config: privacyRequests ? {privacyRequests} : {}});
+    assert.equal(app.findText('Make a privacy request'), undefined, JSON.stringify(privacyRequests));
+    assert.equal(app.allNodes.some((node) => node.tagName === 'FORM'), false);
+    app.window.AggregateConsent.openPrivacyRequest();
+    assert.equal(byId(app, 'ac-consent-request'), undefined);
+    assert.deepEqual(app.requests, []);
+  }
+});
+
+test('the privacy request link opens the form in the dialog and Back returns to the choices', () => {
+  const {app} = requestRuntime({status: 202}, {before: ({window}) => { window.dataLayer = []; }});
+  const panel = app.panel();
+  const view = byId(app, 'ac-consent-request');
+  const link = app.findText('Make a privacy request');
+  const layer = app.window.dataLayer.length;
+  const choices = app.tagChoices.length;
+  assert.equal(link.tagName, 'BUTTON');
+  assert.equal(link.className, 'ac-consent-link');
+  assert.equal(view.hidden, true);
+  link.dispatchEvent({type: 'click'});
+  assert.equal(view.hidden, false);
+  assert.equal(app.document.activeElement, byId(app, 'ac-consent-request-title'));
+  assert.equal(panel.attributes['aria-labelledby'], 'ac-consent-request-title');
+  assert.equal(panel.children.filter((node) => node !== view).every((node) => node.hidden), true);
+  const legend = view.children[2].children[0].children[0].children[0];
+  assert.equal(legend.tagName, 'LEGEND');
+  assert.deepEqual(['access', 'correct', 'delete', 'opt_out'].map((kind) => byId(app, 'ac-consent-request-kind-' + kind).type), ['radio', 'radio', 'radio', 'radio']);
+  const email = byId(app, 'ac-consent-request-email');
+  assert.equal(email.type, 'email');
+  assert.equal(email.required, true);
+  app.findText('Back to privacy choices').dispatchEvent({type: 'click'});
+  assert.equal(view.hidden, true);
+  assert.equal(app.document.activeElement, byId(app, 'ac-consent-title'));
+  assert.equal(panel.attributes['aria-labelledby'], 'ac-consent-title');
+  assert.equal(byId(app, 'ac-consent-title').hidden, false);
+  assert.equal(panel.children[0].hidden, false, 'the close button is back');
+  // A website's own footer link opens it too; neither way is a consent choice.
+  panel.hidden = true;
+  app.window.AggregateConsent.openPrivacyRequest();
+  assert.equal(panel.hidden, false);
+  assert.equal(view.hidden, false);
+  app.window.AggregateConsent.open();
+  assert.equal(view.hidden, true);
+  assert.equal(app.window.dataLayer.length, layer);
+  assert.equal(app.tagChoices.length, choices);
+  assert.equal(app.window.AggregateConsent.getState().analytics, false);
+});
+
+test('a privacy request posts exactly the GRANT contract body without credentials', async () => {
+  let answer;
+  const {app, calls, submit, fill, result} = requestRuntime(() => new Promise((resolve) => { answer = resolve; }));
+  app.window.AggregateConsent.openPrivacyRequest();
+  fill('delete', ' visitor@example.test ', {name: 'Pat Doe', details: 'Account from 2024'});
+  submit();
+  submit();
+  assert.equal(calls.length, 1, 'a second submit while sending is ignored');
+  const submitButton = app.findText('Send request');
+  assert.equal(submitButton.disabled, true);
+  assert.equal(app.allNodes.find((node) => node.attributes.role === 'status' && node.tagName === 'SPAN').textContent, 'Sending your request…');
+  const [{url, init}] = calls;
+  assert.equal(url, 'https://grant.example.test/intake/privacy-requests');
+  assert.deepEqual({...init, body: undefined, headers: {...init.headers}}, {
+    method: 'POST', mode: 'cors', credentials: 'omit', cache: 'no-store', referrerPolicy: 'strict-origin',
+    headers: {'Content-Type': 'application/json'}, body: undefined
+  });
+  assert.deepEqual(JSON.parse(init.body), {site_key: siteKey, kind: 'delete', email: 'visitor@example.test',
+    name: 'Pat Doe', details: 'Account from 2024', website: ''});
+  answer({status: 202, json: () => Promise.resolve({data: {status: 'awaiting_confirmation', message: 'ignored'}})});
+  await settle();
+  assert.equal(result().textContent, 'Check your email. We sent a link to confirm this request; it is not sent on until you open it.');
+  assert.equal(result().hidden, false);
+  assert.equal(submitButton.hidden, true);
+  assert.equal(byId(app, 'ac-consent-request-email').value, '', 'nothing typed is kept after sending');
+  assert.equal(app.values.size, 0);
+  assert.equal(app.sessionValues.size, 0);
+  assert.equal(app.cookies.size, 0);
+  assert.deepEqual(app.requests, []);
+});
+
+test('privacy request answers show the configured texts, and GRANT errors as plain text', async () => {
+  const cases = [
+    [{status: 422, json: () => Promise.resolve({error: '<b>Enter a valid email address.</b>'})}, '<b>Enter a valid email address.</b>'],
+    [{status: 422, json: () => Promise.resolve({})}, 'Request failed here.'],
+    [{status: 422, json: () => Promise.reject(new Error('not JSON'))}, 'Request failed here.'],
+    [{status: 403}, 'Request failed here.'], [{status: 429}, 'Request failed here.'],
+    [{status: 503}, 'Request failed here.'], [{status: 200}, 'Request failed here.'],
+    [() => Promise.reject(new TypeError('network')), 'Request failed here.']
+  ];
+  for (const [answer, expected] of cases) {
+    const {app, calls, submit, fill, result} = requestRuntime(answer, {config: {text: {requestFailed: 'Request failed here.'}}});
+    fill('access', 'visitor@example.test');
+    submit();
+    await settle();
+    assert.equal(result().textContent, expected);
+    assert.equal(app.findText('Send request').disabled, false, 'the visitor can try again');
+    assert.equal(byId(app, 'ac-consent-request-email').value, 'visitor@example.test', 'entries stay after a failure');
+    submit();
+    assert.equal(calls.length, 2);
+  }
+  const sent = requestRuntime({status: 202}, {config: {text: {requestSent: 'Done, check your inbox.'}}});
+  sent.fill('access', 'visitor@example.test');
+  sent.submit();
+  await settle();
+  assert.equal(sent.result().textContent, 'Done, check your inbox.');
+});
+
+test('a filled honeypot is sent as typed, and nothing is sent without a kind and an email', async () => {
+  const {calls, submit, fill, app} = requestRuntime({status: 202});
+  byId(app, 'ac-consent-request-email').value = 'visitor@example.test';
+  submit();
+  assert.equal(calls.length, 0, 'no kind chosen');
+  const trap = byId(app, 'ac-consent-request-website');
+  assert.equal(trap.tabIndex, -1);
+  assert.equal(app.allNodes.find((node) => node.className === 'ac-consent-request-trap').attributes['aria-hidden'], 'true');
+  fill('opt_out', 'visitor@example.test', {website: 'https://spam.example'});
+  submit();
+  assert.equal(JSON.parse(calls[0].init.body).website, 'https://spam.example');
+  assert.equal(JSON.parse(calls[0].init.body).kind, 'opt_out');
+});
+
+test('privacy request kinds follow the configured list and wording follows the region', () => {
+  const app = runtime({config: {privacyRequests: {...grant, kinds: ['opt_out', 'access']}, text: {requestOptOut: 'Do not sell my data'},
+    regions: [{id: 'eu', name: 'EU', consentType: 'explicit_eu', text: {requestLink: 'Exercise your GDPR rights'}}]}});
+  assert.equal(byId(app, 'ac-consent-request-kind-delete'), undefined);
+  assert.equal(app.findText('Do not sell my data').tagName, 'SPAN');
+  assert.ok(app.findText('Exercise your GDPR rights'));
+  const fieldset = byId(app, 'ac-consent-request').children[2].children[0].children[0];
+  assert.deepEqual(fieldset.children.slice(1).map((label) => label.children[0].value), ['opt_out', 'access']);
 });

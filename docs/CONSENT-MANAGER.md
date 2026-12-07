@@ -6,8 +6,9 @@ every consent category used by the website's enabled tags, and any categories
 and [other tags](#categories-and-other-tags) you add. It remembers the choice in
 the browser, passes it to the tracker and tag manager, and starts the scripts
 your website marks once their category is allowed. It makes no network requests
-of its own. Each registered website has its own settings and its own
-hosted script:
+of its own, except to send a [privacy request](#privacy-requests) a visitor
+submits, when you turn that form on. Each registered website has its own
+settings and its own hosted script:
 
 ```text
 https://analytics.example.com/cmp-lite/sites/<site-id>/consent.js
@@ -27,12 +28,13 @@ only one banner per page.
 - [Buttons](#buttons)
 - [Consent behavior](#consent-behavior)
 - [Regions and the close button](#regions-and-the-close-button)
+- [Privacy requests](#privacy-requests)
 - [Behavior and limits](#behavior-and-limits)
 
 ## Configure it in the dashboard
 
 Open **Collection → Consent manager lite** and choose a website. The page has
-seven parts, and a preview that updates as you edit:
+eight parts, and a preview that updates as you edit:
 
 - **Banner**: whether the built-in banner is enabled, the name shown in its
   title, and an optional link to your privacy notice.
@@ -52,6 +54,9 @@ seven parts, and a preview that updates as you edit:
   see [Consent behavior](#consent-behavior).
 - **Regional consent rules**: optional regions, each with its own consent
   behavior and wording; see [Regions and the close button](#regions-and-the-close-button).
+- **Privacy requests**: an optional form that sends data privacy requests to
+  your GRANT by Subschema install, with its address, site key, request types
+  and wording; see [Privacy requests](#privacy-requests).
 
 Fields start with their current wording. Text that matches the default is not
 saved, so later improvements to the default wording still reach your banner;
@@ -125,6 +130,7 @@ consent_manager:
 | `respect_gpc` | `true`. A YAML boolean. When true, Global Privacy Control withholds `default_granted`. |
 | `regions` | None. Up to 10 regions; see [Regions and the close button](#regions-and-the-close-button). |
 | `default_region` | The region marked `default: true`, otherwise the first. The region shown to visitors who have not picked one. |
+| `privacy_requests` | Off. The privacy request form; see [Privacy requests](#privacy-requests). |
 
 Within `text`, `theme` and `buttons`, each key you supply replaces its default.
 An invalid value fails closed like the rest of the site's script settings: the
@@ -216,6 +222,7 @@ characters.
 | `status_applied` | Your privacy choices have been applied. |
 | `status_not_saved` | This choice could not be saved; choose again on your next visit. |
 | `status_other_tab` | Your privacy choices were updated in another tab. |
+| `request_*` | The [privacy request form](#privacy-requests)’s wording. |
 
 The three `status_*` messages are announced to screen readers, not shown. The
 close button shows only ×; `dismiss` and `dismiss_reject` are its accessible
@@ -369,19 +376,129 @@ key with `:dismissed` appended. It holds only `1`, identifies no one and is
 never sent anywhere; nothing is stored when the close button saves a rejection
 instead. The Escape key hides the banner for the current page in every type.
 
+## Privacy requests
+
+The banner can offer a form for data privacy requests: a copy of a visitor’s
+data, a correction, deletion, or an opt-out of selling or sharing. It sends
+each request straight to a GRANT by Subschema install, a separate
+consent-first CRM, which emails the requester a link to confirm it; GRANT
+passes nothing on until they do. The form is off by default.
+
+```yaml
+consent_manager:
+  privacy_policy_url: 'https://www.example.com/privacy'
+  privacy_requests:
+    enabled: true
+    grant_url: 'https://grant.example.com'
+    site_key: gsk_0123456789abcdef0123456789abcdef01234567
+    kinds: [access, delete, opt_out]
+  text:
+    request_link: Make a privacy request
+```
+
+| Key | Default and rules |
+| --- | --- |
+| `enabled` | `false`. A YAML boolean. While false the banner shows nothing new and never sends a request. |
+| `grant_url` | None; required while enabled. The absolute HTTPS address of your GRANT install, without credentials, a query or a fragment; a trailing slash is removed. The form posts to this address followed by `/intake/privacy-requests`. |
+| `site_key` | None; required while enabled. The key from **Privacy requests** in GRANT’s settings: `gsk_` followed by 40 lowercase hexadecimal digits. |
+| `kinds` | `[access, correct, delete, opt_out]`. The request types offered, in this order, each at most once; at least one. |
+
+The site key is public: it sits in the banner, and it only lets the website
+addresses GRANT lists for it send requests that the requester must confirm by
+email. Keep GRANT’s list of allowed addresses to your website’s own origins.
+Invalid values fail closed like the rest of the banner’s settings.
+
+When enabled, a link-styled button sits beside the privacy notice link. It
+opens the form in the same dialog; **Back** returns to the choices. A website
+can also open the form from its own link, for example in the footer:
+
+```html
+<a href="#privacy-request" id="privacy-request-link">Make a privacy request</a>
+<script nonce="YOUR_NONCE">
+  document.getElementById('privacy-request-link').addEventListener('click', function (event) {
+    event.preventDefault();
+    if (window.AggregateConsent) window.AggregateConsent.openPrivacyRequest();
+  });
+</script>
+```
+
+Opening the form is not a consent choice: it changes no category, stores
+nothing, and fires no analytics, tag manager or `dataLayer` event.
+
+### What is sent
+
+Nothing is sent until the visitor submits the form. Then the banner sends one
+`POST` request with a JSON body to `grant_url` followed by
+`/intake/privacy-requests`, without cookies or other credentials and with only
+the website’s origin as the referrer:
+
+```json
+{"site_key": "gsk_…", "kind": "delete", "email": "visitor@example.com", "name": "", "details": "", "website": ""}
+```
+
+`kind` is the type the visitor chose; `email`, `name` (up to 120 characters)
+and `details` (up to 2,000 characters) are what they typed, empty when left
+blank. `website` is a hidden field people never see; it stays empty unless a
+bot fills it. Nothing else is sent: no visitor or analytics identifier, no
+consent state, region or page address. The form stores nothing in the browser,
+and clears what was typed once a request is sent.
+
+GRANT answers `202` when it has emailed the confirmation link, whether or not
+it knows the address; the form then shows the `request_sent` text. When GRANT
+refuses a request (`422`, for example an invalid email address), the form
+shows GRANT’s explanation as plain text. Any other answer, or no answer, shows
+`request_failed`, and the entries stay for another try.
+
+Without the form, the banner still makes no network requests of its own. If
+your website sends a Content Security Policy, allow the GRANT address in
+`connect-src`, for example:
+
+```text
+Content-Security-Policy: connect-src 'self' https://grant.example.com
+```
+
+### Wording
+
+The form’s wording sits with the rest of the banner’s under `text`, and a
+region’s `text` can replace it like any other key. The same plain-text rules
+and limits apply.
+
+| Key | Default |
+| --- | --- |
+| `request_link` | Make a privacy request |
+| `request_title` | Privacy request |
+| `request_intro` | Ask this website about the personal data it holds about you. We email you a link to confirm the request before anyone acts on it. |
+| `request_type` | What would you like to ask for? (the heading of the request types) |
+| `request_access` | Get a copy of my data |
+| `request_correct` | Correct my data |
+| `request_delete` | Delete my data |
+| `request_opt_out` | Stop selling or sharing my data |
+| `request_email` | Email address |
+| `request_name` | Name (optional) |
+| `request_details` | Details (optional) |
+| `request_submit` | Send request |
+| `request_back` | Back to privacy choices |
+| `request_sending` | Sending your request… (announced to screen readers, not shown) |
+| `request_sent` | Check your email. We sent a link to confirm this request; it is not sent on until you open it. |
+| `request_failed` | This request could not be sent. Try again later or contact this website another way. |
+
 ## Behavior and limits
 
 Every optional category starts denied, except the `default_granted` categories
 in `implicit_us`. Choices are stored in the browser's local
 storage for that origin, tracker namespace and website, and apply across tabs. The
-banner sends nothing to the server; the tracker and tag manager receive the choice
+banner sends nothing to the server, apart from a privacy request a visitor submits
+to GRANT; the tracker and tag manager receive the choice
 through `AggregateConsent`, documented with the
 [tag manager's consent integration](TAG-MANAGER.md#install-and-connect-consent).
 
 This is a lightweight category chooser, not a consent-records system. It does not
 detect a visitor's region, implement Google Consent Mode or IAB TCF, keep
 provider-level consent, or hold back scripts that are neither loaded through the
-tag manager nor [marked for it](#categories-and-other-tags). For a Global Privacy Control advertising opt-out, a request form, or regional examples, see the
+tag manager nor [marked for it](#categories-and-other-tags). Its
+[privacy request form](#privacy-requests) only hands requests to GRANT, which
+records and confirms them. For a Global Privacy Control advertising opt-out, a
+Formspree request form, or regional examples, see the
 [standalone banner](../micro-consent-dropins/README.md) and the
 [regional consent examples](CONSENT-REGIONS.md). These are engineering notes, not
 legal advice.

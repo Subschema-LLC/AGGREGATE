@@ -16,7 +16,8 @@ use App\Service\SiteScriptConfig;
 final class ConsentManagerSection extends AbstractSection
 {
     public const KEYS = ['enabled', 'name', 'privacy_policy_url', 'consent_type', 'regions', 'default_region', 'default_granted',
-        'precheck_categories', 'categories', 'respect_gpc', 'external_tags', 'text', 'theme', 'buttons', 'layout', 'close_button'];
+        'precheck_categories', 'categories', 'respect_gpc', 'external_tags', 'text', 'theme', 'buttons', 'layout', 'close_button',
+        'privacy_requests'];
 
     public function __construct(
         private readonly AggregateConfigLoader $config,

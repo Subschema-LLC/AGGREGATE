@@ -47,6 +47,12 @@ final class ConsentForm
         $precheck = ConsentFormExtract::precheck($form['precheck_categories'] ?? []);
         $behavior = ConsentFormBehavior::behavior($form);
         $regions = ConsentFormRegions::regions($form, $saved);
+        if (array_key_exists('privacy_requests', $form)) {
+            $extras['privacy_requests'] = ConsentFormPrivacyRequests::changes(
+                $form['privacy_requests'],
+                $saved,
+            );
+        }
 
         return [
             'enabled' => $form['enabled'] === '1', 'name' => $form['name'],
@@ -70,6 +76,7 @@ final class ConsentForm
             'precheck_categories', 'text', 'theme', 'buttons', 'regions',
             'default_region', 'consent_type', 'close_button', 'default_granted',
             'respect_gpc', 'layout', 'categories', 'external_tags',
+            'privacy_requests',
         ];
         $precheck = $form['precheck_categories'] ?? null;
         $precheckOk = $precheck === null || (is_array($precheck)

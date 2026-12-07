@@ -18,7 +18,7 @@ export function contrastRatio(first, second) {
 
 /** Live preview of the built-in banner. Nothing here is saved; the form is. */
 export default class extends Controller {
-    static targets = ['banner', 'close', 'title', 'description', 'details', 'privacy', 'categories', 'legend', 'buttons', 'reopen', 'contrast', 'colorValue', 'nameInput', 'barNote'];
+    static targets = ['banner', 'close', 'title', 'description', 'details', 'privacy', 'categories', 'legend', 'buttons', 'reopen', 'contrast', 'colorValue', 'nameInput', 'barNote', 'requestLink', 'requestPreview', 'requestBanner'];
 
     connect() {
         this.update();
@@ -54,8 +54,16 @@ export default class extends Controller {
         }));
 
         const url = (this.field('privacy_policy_url')?.value || '').trim();
-        this.privacyTarget.hidden = !url.startsWith('https://');
-        this.privacyTarget.querySelector('a').textContent = this.text('text[privacy_link]');
+        const privacyLink = this.privacyTarget.querySelector('a');
+        privacyLink.hidden = !url.startsWith('https://');
+        privacyLink.textContent = this.text('text[privacy_link]');
+        const requests = this.element.querySelector('#consent-requests-enabled')?.checked === true;
+        if (this.hasRequestLinkTarget) {
+            this.requestLinkTarget.hidden = !requests;
+            this.requestLinkTarget.textContent = this.text('text[request_link]');
+        }
+        this.privacyTarget.hidden = privacyLink.hidden && !requests;
+        this.updateRequestPreview(requests);
 
         const show = (this.field('buttons[show]')?.value || 'reject,accept,save').split(',');
         this.categoriesTarget.hidden = !show.includes('save');
@@ -95,10 +103,24 @@ export default class extends Controller {
         for (const input of this.element.querySelectorAll('input[type="color"][data-theme-key]')) {
             const key = input.dataset.themeKey;
             colors[key] = input.value.toUpperCase();
-            for (const node of [this.bannerTarget, this.reopenTarget]) node.style.setProperty('--ac-' + key.replaceAll('_', '-'), input.value);
+            const nodes = [this.bannerTarget, this.reopenTarget, ...(this.hasRequestBannerTarget ? [this.requestBannerTarget] : [])];
+            for (const node of nodes) node.style.setProperty('--ac-' + key.replaceAll('_', '-'), input.value);
         }
         for (const code of this.colorValueTargets) code.textContent = colors[code.dataset.themeKey] || '';
         this.contrastTarget.textContent = this.contrastMessage(colors);
+    }
+
+    // The privacy request form as visitors see it: its wording and the chosen request types.
+    updateRequestPreview(enabled) {
+        if (!this.hasRequestPreviewTarget) return;
+        this.requestPreviewTarget.hidden = !enabled;
+        for (const node of this.requestPreviewTarget.querySelectorAll('[data-request-text]')) {
+            node.textContent = this.text(`text[${node.dataset.requestText}]`);
+        }
+        for (const label of this.requestPreviewTarget.querySelectorAll('[data-request-kind-preview]')) {
+            const box = this.element.querySelector(`[data-request-kind="${label.dataset.requestKindPreview}"]`);
+            label.hidden = !box?.checked;
+        }
     }
 
     contrastMessage(colors) {

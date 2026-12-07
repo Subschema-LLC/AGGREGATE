@@ -34,6 +34,12 @@ final class ConsentBrowserConfig
         if (($validated['external_tags'] ?? []) !== []) {
             $browser['externalTags'] = $validated['external_tags'];
         }
+        $privacyRequests = ConsentPrivacyRequests::toBrowserConfig(
+            $validated['privacy_requests'] ?? [],
+        );
+        if ($privacyRequests !== null) {
+            $browser['privacyRequests'] = $privacyRequests;
+        }
         if (array_key_exists('regions', $validated)) {
             $browser['regions'] = self::browserRegions($validated['regions']);
         }

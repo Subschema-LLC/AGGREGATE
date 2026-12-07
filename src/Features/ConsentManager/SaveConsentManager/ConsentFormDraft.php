@@ -40,6 +40,10 @@ final class ConsentFormDraft
         }
         self::applyWording($submitted, $form, $text);
         self::applyAppearance($submitted, $form);
+        $form['privacy_requests'] = ConsentFormPrivacyRequests::fromSubmission(
+            $submitted['privacy_requests'] ?? null,
+            $form['privacy_requests'],
+        );
 
         return $form;
     }

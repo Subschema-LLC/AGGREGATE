@@ -524,4 +524,59 @@ final class ConsentManagerControllerTest extends TestCase
         $savedAfter = Yaml::parseFile($this->sitePath($this->siteId));
         self::assertArrayNotHasKey("precheck_categories", $savedAfter["consent_manager"]);
     }
+    public function testPrivacyRequestsAreSavedShownInThePreviewAndRestoredAfterAnError(): void
+    {
+        $key = 'gsk_'.str_repeat('0123456789abcdef', 2).'01234567';
+        $page = new Crawler((string) $this->index(['site' => $this->siteId])->getContent());
+        self::assertNull($page->filter('#consent-requests-enabled')->attr('checked'));
+        self::assertCount(4, $page->filter('[data-request-kind][checked]'));
+        self::assertNotNull($page->filter('.consent-preview .ac-consent-link')->attr('hidden'));
+        self::assertNotNull($page->filter('[data-pages--consent-manager--index-target="requestPreview"]')->attr('hidden'));
+
+        $form = $this->defaults();
+        $form['privacy_requests'] = ['enabled' => '1', 'grant_url' => 'https://grant.example.test/', 'site_key' => $key, 'kinds' => ['', 'access', 'delete']];
+        $form['text']['request_link'] = 'Ask about your data';
+        $request = $this->post($form);
+        $this->controller($request)->save($request);
+        self::assertSame([], $request->getSession()->getFlashBag()->get('error'));
+        $saved = Yaml::parseFile($this->sitePath($this->siteId));
+        self::assertSame(['enabled' => true, 'name' => 'First shop', 'privacy_requests' => [
+            'enabled' => true, 'grant_url' => 'https://grant.example.test', 'site_key' => $key, 'kinds' => ['access', 'delete'],
+        ], 'text' => ['request_link' => 'Ask about your data']], $saved['consent_manager']);
+        self::assertSame('ads', $saved['tag_manager']['tags'][0]['id']);
+        self::assertSame('keep me', $saved['operator_note']);
+
+        $page = $this->view($request, $this->siteId);
+        self::assertNotNull($page->filter('#consent-requests-enabled')->attr('checked'));
+        self::assertSame('https://grant.example.test', $page->filter('#consent-requests-grant-url')->attr('value'));
+        self::assertSame(['access', 'delete'], $page->filter('[data-request-kind][checked]')->each(static fn (Crawler $box): string => (string) $box->attr('value')));
+        self::assertSame('Ask about your data', $page->filter('.consent-preview .ac-consent-link')->text());
+        self::assertNull($page->filter('.consent-preview .ac-consent-link')->attr('hidden'));
+        self::assertNull($page->filter('[data-pages--consent-manager--index-target="requestPreview"]')->attr('hidden'));
+        self::assertNotNull($page->filter('[data-request-kind-preview="correct"]')->attr('hidden'));
+
+        // A key that is not GRANT's is rejected; the entries are shown again.
+        $before = file_get_contents($this->sitePath($this->siteId));
+        $form['privacy_requests']['site_key'] = 'gsk_typed';
+        $request = $this->post($form);
+        $this->controller($request)->save($request);
+        $errors = $request->getSession()->getFlashBag()->get('error');
+        self::assertCount(1, $errors);
+        self::assertStringContainsString('consent_manager.privacy_requests.site_key', $errors[0]);
+        self::assertSame($before, file_get_contents($this->sitePath($this->siteId)));
+        $page = $this->view($request, $this->siteId);
+        self::assertSame('gsk_typed', $page->filter('#consent-requests-site-key')->attr('value'));
+
+        // Turning the form off keeps the address and key; defaults remove the mapping.
+        $form['privacy_requests'] = ['enabled' => '0', 'grant_url' => 'https://grant.example.test', 'site_key' => $key, 'kinds' => ['', 'access', 'correct', 'delete', 'opt_out']];
+        $request = $this->post($form);
+        $this->controller($request)->save($request);
+        self::assertSame(['enabled' => false, 'grant_url' => 'https://grant.example.test', 'site_key' => $key],
+            Yaml::parseFile($this->sitePath($this->siteId))['consent_manager']['privacy_requests']);
+        $form = $this->defaults();
+        $form['privacy_requests'] = ['enabled' => '0', 'grant_url' => '', 'site_key' => '', 'kinds' => ['']];
+        $request = $this->post($form);
+        $this->controller($request)->save($request);
+        self::assertSame(['enabled' => true, 'name' => 'First shop'], Yaml::parseFile($this->sitePath($this->siteId))['consent_manager']);
+    }
 }

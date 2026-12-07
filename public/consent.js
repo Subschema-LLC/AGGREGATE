@@ -30,7 +30,23 @@
     "privacyLink": "Read this website’s privacy notice",
     "statusApplied": "Your privacy choices have been applied.",
     "statusNotSaved": "This choice could not be saved; choose again on your next visit.",
-    "statusOtherTab": "Your privacy choices were updated in another tab."
+    "statusOtherTab": "Your privacy choices were updated in another tab.",
+    "requestLink": "Make a privacy request",
+    "requestTitle": "Privacy request",
+    "requestIntro": "Ask this website about the personal data it holds about you. We email you a link to confirm the request before anyone acts on it.",
+    "requestType": "What would you like to ask for?",
+    "requestAccess": "Get a copy of my data",
+    "requestCorrect": "Correct my data",
+    "requestDelete": "Delete my data",
+    "requestOptOut": "Stop selling or sharing my data",
+    "requestEmail": "Email address",
+    "requestName": "Name (optional)",
+    "requestDetails": "Details (optional)",
+    "requestSubmit": "Send request",
+    "requestBack": "Back to privacy choices",
+    "requestSending": "Sending your request…",
+    "requestSent": "Check your email. We sent a link to confirm this request; it is not sent on until you open it.",
+    "requestFailed": "This request could not be sent. Try again later or contact this website another way."
   };
   function own(value, key) {
     try {
@@ -120,6 +136,20 @@
     var value = own(consentConfig, 'privacyPolicyUrl');
     try { return typeof value === 'string' && new URL(value).protocol === 'https:' ? value : ''; }
     catch (error) { return ''; }
+  })();
+  // The optional privacy request form: the website's GRANT intake URL, its
+  // public site key and the request kinds offered. Anything malformed shows no form.
+  var requestKinds = ['access', 'correct', 'delete', 'opt_out'];
+  var privacyRequests = (function () {
+    var value = own(consentConfig, 'privacyRequests');
+    var url = own(value, 'url'), siteKey = own(value, 'siteKey'), kinds = own(value, 'kinds');
+    try { if (typeof url !== 'string' || new URL(url).protocol !== 'https:') return null; }
+    catch (error) { return null; }
+    if (typeof siteKey !== 'string' || !/^gsk_[0-9a-f]{40}$/.test(siteKey)) return null;
+    if (kinds === undefined) kinds = requestKinds;
+    if (!Array.isArray(kinds)) return null;
+    kinds = kinds.filter(function (kind, index) { return requestKinds.indexOf(kind) !== -1 && kinds.indexOf(kind) === index; });
+    return kinds.length ? {url: url, siteKey: siteKey, kinds: kinds} : null;
   })();
   function applyTheme(node) {
     var theme = own(consentConfig, 'theme');
@@ -580,15 +610,27 @@
 
   function open() {
     if (!panel) return;
+    showRequest(false);
     showPanel(true);
     syncCheckboxes();
     heading.focus();
+  }
+
+  // Opening the privacy request form is not a consent choice: it changes no
+  // category, stores nothing and fires no event.
+  function openPrivacyRequest() {
+    if (!panel || !requestView) return;
+    resetRequest();
+    showPanel(true);
+    showRequest(true);
+    requestHeading.focus();
   }
 
   window.AggregateConsent = {
     getState: state,
     setConsent: setConsent,
     open: open,
+    openPrivacyRequest: openPrivacyRequest,
     getRegion: function () { return currentRegion ? currentRegion.id : null; },
     setRegion: setRegion,
     subscribe: function (callback) {
@@ -703,6 +745,176 @@
     if (regionSelect && currentRegion) {
       regionSelect.value = currentRegion.id;
     }
+    requestTexts.forEach(function (entry) { entry.node.textContent = text(entry.key); });
+  }
+
+  // The privacy request form replaces the choices in the same dialog until
+  // Back. It sends only what the visitor typed, the site key and the kind to
+  // the website's GRANT install: no identifier, consent state or page address.
+  var requestView;
+  var requestHeading;
+  var choiceNodes = [];
+  var choiceHidden = [];
+  var requestTexts = [];
+  var resetRequest = function () {};
+  function requestText(node, key) {
+    node.textContent = text(key);
+    requestTexts.push({node: node, key: key});
+    return node;
+  }
+  function showRequest(visible) {
+    if (!requestView || requestView.hidden === !visible) return;
+    if (visible) choiceHidden = choiceNodes.map(function (node) { var was = node.hidden; node.hidden = true; return was; });
+    else choiceNodes.forEach(function (node, index) { node.hidden = choiceHidden[index] === true; });
+    requestView.hidden = !visible;
+    panel.setAttribute('aria-labelledby', visible ? 'ac-consent-request-title' : 'ac-consent-title');
+    panel.setAttribute('aria-describedby', visible ? 'ac-consent-request-intro' : 'ac-consent-description');
+  }
+  function requestField(parent, tag, name, key) {
+    var label = requestText(element('label'), key);
+    label.setAttribute('for', 'ac-consent-request-' + name);
+    var input = element(tag);
+    input.id = 'ac-consent-request-' + name;
+    input.name = name;
+    parent.appendChild(label);
+    parent.appendChild(input);
+    return input;
+  }
+  function buildRequestView() {
+    requestView = element('div');
+    requestView.id = 'ac-consent-request';
+    requestView.className = 'ac-consent-request';
+    requestView.hidden = true;
+    requestHeading = requestText(element('h2'), 'requestTitle');
+    requestHeading.id = 'ac-consent-request-title';
+    requestHeading.tabIndex = -1;
+    requestView.appendChild(requestHeading);
+    var intro = requestText(element('p'), 'requestIntro');
+    intro.id = 'ac-consent-request-intro';
+    requestView.appendChild(intro);
+    var form = element('form');
+    form.className = 'ac-consent-request-form';
+    var fields = element('div');
+    var kinds = element('fieldset');
+    kinds.appendChild(requestText(element('legend'), 'requestType'));
+    var radios = privacyRequests.kinds.map(function (kind) {
+      var label = element('label');
+      label.className = 'ac-consent-category';
+      var radio = element('input');
+      radio.type = 'radio';
+      radio.name = 'kind';
+      radio.value = kind;
+      radio.required = true;
+      radio.id = 'ac-consent-request-kind-' + kind;
+      label.appendChild(radio);
+      label.appendChild(requestText(element('span'), 'request' + kind.replace(/(^|_)(.)/g, function (match, separator, letter) { return letter.toUpperCase(); })));
+      kinds.appendChild(label);
+      return radio;
+    });
+    fields.appendChild(kinds);
+    var email = requestField(fields, 'input', 'email', 'requestEmail');
+    email.type = 'email';
+    email.required = true;
+    email.autocomplete = 'email';
+    email.maxLength = 254;
+    var name = requestField(fields, 'input', 'name', 'requestName');
+    name.type = 'text';
+    name.autocomplete = 'name';
+    name.maxLength = 120;
+    var details = requestField(fields, 'textarea', 'details', 'requestDetails');
+    details.rows = 3;
+    details.maxLength = 2000;
+    // A field people never see: GRANT drops a request whose website field is filled.
+    var trap = element('div');
+    trap.className = 'ac-consent-request-trap';
+    trap.setAttribute('aria-hidden', 'true');
+    var trapLabel = element('label', 'Website');
+    trapLabel.setAttribute('for', 'ac-consent-request-website');
+    var website = element('input');
+    website.id = 'ac-consent-request-website';
+    website.name = 'website';
+    website.type = 'text';
+    website.tabIndex = -1;
+    website.autocomplete = 'off';
+    trap.appendChild(trapLabel);
+    trap.appendChild(website);
+    fields.appendChild(trap);
+    form.appendChild(fields);
+    var result = element('p');
+    result.className = 'ac-consent-request-result';
+    result.tabIndex = -1;
+    result.hidden = true;
+    form.appendChild(result);
+    var row = element('div');
+    row.className = 'ac-consent-actions';
+    var submit = requestText(element('button'), 'requestSubmit');
+    submit.type = 'submit';
+    var back = requestText(element('button'), 'requestBack');
+    back.type = 'button';
+    back.addEventListener('click', open);
+    // After a request was sent, the next visit to the form starts empty.
+    resetRequest = function () {
+      if (!fields.hidden) return;
+      fields.hidden = false;
+      submit.hidden = false;
+      result.hidden = true;
+    };
+    row.appendChild(submit);
+    row.appendChild(back);
+    form.appendChild(row);
+    var sending = false;
+    function finish(message, sent) {
+      sending = false;
+      submit.disabled = false;
+      status.textContent = '';
+      result.textContent = message;
+      result.hidden = false;
+      if (sent) {
+        fields.hidden = true;
+        submit.hidden = true;
+        radios.forEach(function (radio) { radio.checked = false; });
+        email.value = name.value = details.value = website.value = '';
+      }
+      result.focus();
+    }
+    form.addEventListener('submit', function (event) {
+      if (event && typeof event.preventDefault === 'function') event.preventDefault();
+      if (sending) return;
+      var kind = null;
+      radios.forEach(function (radio) { if (radio.checked) kind = radio.value; });
+      var address = String(email.value || '').trim();
+      if (!kind || !address) { (kind ? email : radios[0]).focus(); return; }
+      var body = JSON.stringify({
+        site_key: privacyRequests.siteKey, kind: kind, email: address,
+        name: String(name.value || '').trim(), details: String(details.value || '').trim(),
+        website: String(website.value || '')
+      });
+      var failed = function () { finish(text('requestFailed'), false); };
+      if (typeof window.fetch !== 'function') { failed(); return; }
+      sending = true;
+      submit.disabled = true;
+      result.hidden = true;
+      status.textContent = text('requestSending');
+      var sent;
+      try {
+        sent = window.fetch(privacyRequests.url, {
+          method: 'POST', mode: 'cors', credentials: 'omit', cache: 'no-store',
+          referrerPolicy: 'strict-origin', headers: {'Content-Type': 'application/json'}, body: body
+        });
+      } catch (error) { failed(); return; }
+      Promise.resolve(sent).then(function (response) {
+        if (response && response.status === 202) { finish(text('requestSent'), true); return; }
+        if (!response || response.status !== 422 || typeof response.json !== 'function') { failed(); return; }
+        // GRANT's own explanation, shown as plain text.
+        return response.json().then(function (data) {
+          var message = own(data, 'error');
+          if (typeof message === 'string' && message.trim() !== '') finish(message.trim().slice(0, 1000), false);
+          else failed();
+        }, failed);
+      }, failed);
+    });
+    requestView.appendChild(form);
+    return requestView;
   }
 
   function mount() {
@@ -769,12 +981,23 @@
     paragraphs().forEach(function (paragraph) { detailParagraphsContainer.appendChild(element('p', paragraph)); });
     panel.appendChild(detailParagraphsContainer);
 
-    if (privacyPolicyUrl) {
+    if (privacyPolicyUrl || privacyRequests) {
       var notice = element('p');
-      var link = element('a', text('privacyLink'));
-      link.href = privacyPolicyUrl;
-      link.referrerPolicy = 'no-referrer';
-      notice.appendChild(link);
+      notice.className = 'ac-consent-links';
+      if (privacyPolicyUrl) {
+        var link = element('a', text('privacyLink'));
+        link.href = privacyPolicyUrl;
+        link.referrerPolicy = 'no-referrer';
+        notice.appendChild(link);
+      }
+      if (privacyRequests) {
+        var requestLink = requestText(element('button'), 'requestLink');
+        requestLink.type = 'button';
+        requestLink.className = 'ac-consent-link';
+        requestLink.setAttribute('aria-controls', 'ac-consent-request');
+        requestLink.addEventListener('click', openPrivacyRequest);
+        notice.appendChild(requestLink);
+      }
       panel.appendChild(notice);
     }
     // Without a save button there is nothing to select, so the choice is all or nothing.
@@ -811,6 +1034,8 @@
       actionsRow.appendChild(button);
     });
     panel.appendChild(actionsRow);
+    choiceNodes = Array.prototype.slice.call(panel.children);
+    if (privacyRequests) panel.appendChild(buildRequestView());
     panel.addEventListener('keydown', function (event) {
       if (event.key !== 'Escape') return;
       showPanel(false);
