@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Features\ConsentManager\SaveConsentManager\ConsentForm;
+use App\Features\ConsentManager\SaveConsentManager\ConsentFormPrivacyRequests;
 
 /**
  * Adapter delegating to App\Features\Cmp\ConsentForm\ConsentForm.
@@ -15,6 +16,7 @@ final class ConsentManagerForm
     public const CONSENT_TYPE_LABELS = ConsentForm::CONSENT_TYPE_LABELS;
     public const CLOSE_BUTTON_LABELS = ConsentForm::CLOSE_BUTTON_LABELS;
     public const LAYOUT_LABELS = ConsentForm::LAYOUT_LABELS;
+    public const REQUEST_KIND_LABELS = ConsentFormPrivacyRequests::KIND_LABELS;
 
     /**
      * @param array<string, mixed> $form

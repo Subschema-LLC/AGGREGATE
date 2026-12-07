@@ -35,6 +35,25 @@ final class ConsentDefaultText
         'status_applied' => 'Your privacy choices have been applied.',
         'status_not_saved' => 'This choice could not be saved; choose again on your next visit.',
         'status_other_tab' => 'Your privacy choices were updated in another tab.',
+        'request_link' => 'Make a privacy request',
+        'request_title' => 'Privacy request',
+        'request_intro' => 'Ask this website about the personal data it holds about you. '
+            .'We email you a link to confirm the request before anyone acts on it.',
+        'request_type' => 'What would you like to ask for?',
+        'request_access' => 'Get a copy of my data',
+        'request_correct' => 'Correct my data',
+        'request_delete' => 'Delete my data',
+        'request_opt_out' => 'Stop selling or sharing my data',
+        'request_email' => 'Email address',
+        'request_name' => 'Name (optional)',
+        'request_details' => 'Details (optional)',
+        'request_submit' => 'Send request',
+        'request_back' => 'Back to privacy choices',
+        'request_sending' => 'Sending your request…',
+        'request_sent' => 'Check your email. We sent a link to confirm this request; '
+            .'it is not sent on until you open it.',
+        'request_failed' => 'This request could not be sent. Try again later or contact '
+            .'this website another way.',
     ];
 
     public const STANDALONE = [

@@ -61,6 +61,7 @@ final class ConsentFormValues
             'extra_categories' => implode(', ', $consent['categories'] ?? []),
             'external_tags' => $consent['external_tags'] ?? [],
             'category_tags' => self::tagNamesByCategory($consent['external_tags'] ?? []),
+            'privacy_requests' => ConsentFormPrivacyRequests::values($consent),
         ];
     }
 

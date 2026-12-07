@@ -17,7 +17,7 @@ final class ConsentManager
 
     public const SUPPORTED = [
         'enabled', 'name', 'privacy_policy_url', 'precheck_categories',
-        'respect_gpc', 'categories', ...self::KEYS,
+        'respect_gpc', 'categories', 'privacy_requests', ...self::KEYS,
     ];
 
     /** @param array<string, mixed> $values */
@@ -111,6 +111,12 @@ final class ConsentManager
             if ($categories !== []) {
                 $result['categories'] = $categories;
             }
+        }
+        if (array_key_exists('privacy_requests', $settings)) {
+            $result['privacy_requests'] = ConsentPrivacyRequests::validate(
+                $settings['privacy_requests'],
+                $path.'.privacy_requests',
+            );
         }
         if (array_key_exists('respect_gpc', $settings)) {
             if (!is_bool($settings['respect_gpc'])) {
