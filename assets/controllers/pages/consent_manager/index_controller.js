@@ -18,7 +18,7 @@ export function contrastRatio(first, second) {
 
 /** Live preview of the built-in banner. Nothing here is saved; the form is. */
 export default class extends Controller {
-    static targets = ['banner', 'close', 'title', 'description', 'details', 'privacy', 'categories', 'legend', 'buttons', 'reopen', 'contrast', 'colorValue', 'nameInput', 'barNote', 'requestLink', 'requestPreview', 'requestBanner'];
+    static targets = ['banner', 'close', 'title', 'description', 'details', 'privacy', 'categories', 'legend', 'buttons', 'reopen', 'contrast', 'colorValue', 'nameInput', 'barNote', 'requestLink', 'requestPreview', 'requestBanner', 'trackerLink', 'trackerPreview', 'trackerBanner'];
 
     connect() {
         this.update();
@@ -62,8 +62,14 @@ export default class extends Controller {
             this.requestLinkTarget.hidden = !requests;
             this.requestLinkTarget.textContent = this.text('text[request_link]');
         }
-        this.privacyTarget.hidden = privacyLink.hidden && !requests;
+        const trackers = this.element.querySelector('#consent-tracker-list-enabled')?.checked === true;
+        if (this.hasTrackerLinkTarget) {
+            this.trackerLinkTarget.hidden = !trackers;
+            this.trackerLinkTarget.textContent = this.text('text[tracker_list_link]');
+        }
+        this.privacyTarget.hidden = privacyLink.hidden && !requests && !trackers;
         this.updateRequestPreview(requests);
+        this.updateTrackerPreview(trackers);
 
         const show = (this.field('buttons[show]')?.value || 'reject,accept,save').split(',');
         this.categoriesTarget.hidden = !show.includes('save');
@@ -103,7 +109,7 @@ export default class extends Controller {
         for (const input of this.element.querySelectorAll('input[type="color"][data-theme-key]')) {
             const key = input.dataset.themeKey;
             colors[key] = input.value.toUpperCase();
-            const nodes = [this.bannerTarget, this.reopenTarget, ...(this.hasRequestBannerTarget ? [this.requestBannerTarget] : [])];
+            const nodes = [this.bannerTarget, this.reopenTarget, ...this.requestBannerTargets, ...this.trackerBannerTargets];
             for (const node of nodes) node.style.setProperty('--ac-' + key.replaceAll('_', '-'), input.value);
         }
         for (const code of this.colorValueTargets) code.textContent = colors[code.dataset.themeKey] || '';
@@ -111,7 +117,12 @@ export default class extends Controller {
     }
 
     // The privacy request form as visitors see it: its wording and the chosen request types.
+    // Settings, wording and preview text that belong to the other provider are hidden.
     updateRequestPreview(enabled) {
+        const provider = this.field('privacy_requests[provider]')?.value || 'grant';
+        for (const node of this.element.querySelectorAll('[data-request-provider]')) {
+            node.hidden = node.dataset.requestProvider !== provider;
+        }
         if (!this.hasRequestPreviewTarget) return;
         this.requestPreviewTarget.hidden = !enabled;
         for (const node of this.requestPreviewTarget.querySelectorAll('[data-request-text]')) {
@@ -120,6 +131,19 @@ export default class extends Controller {
         for (const label of this.requestPreviewTarget.querySelectorAll('[data-request-kind-preview]')) {
             const box = this.element.querySelector(`[data-request-kind="${label.dataset.requestKindPreview}"]`);
             label.hidden = !box?.checked;
+        }
+    }
+
+    // The tracker list as visitors see it: its wording and the category labels.
+    updateTrackerPreview(enabled) {
+        if (!this.hasTrackerPreviewTarget) return;
+        this.trackerPreviewTarget.hidden = !enabled;
+        for (const node of this.trackerPreviewTarget.querySelectorAll('[data-tracker-text]')) {
+            node.textContent = this.text(`text[${node.dataset.trackerText}]`);
+        }
+        for (const node of this.trackerPreviewTarget.querySelectorAll('[data-category-label]')) {
+            const label = this.text(`text[categories][${node.dataset.categoryLabel}]`);
+            if (label) node.textContent = label;
         }
     }
 

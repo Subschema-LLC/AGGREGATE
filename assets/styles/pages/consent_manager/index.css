@@ -13,8 +13,8 @@
     padding: .125rem;
 }
 .consent-preview-figure { position: sticky; top: 1rem; }
-/* A plain page behind the banner, and behind the privacy request form. The
-   banner itself uses public/consent.css. */
+/* A plain page behind the banner, and behind each extra view (the privacy
+   request form and the tracker list). The banner itself uses public/consent.css. */
 .consent-preview,
 .consent-request-preview {
     background: var(--bulma-scheme-main-bis, #fafafa);

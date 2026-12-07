@@ -7,26 +7,36 @@ namespace App\Entities\ConsentManager;
 /**
  * The built-in banner's optional privacy request form (consent_manager.privacy_requests).
  *
- * The form sends a visitor's request straight to a GRANT by Subschema install,
- * which the operator names with its address and the public site key GRANT
- * issued. The key only lets the origins GRANT lists submit requests that the
- * requester must confirm by email, so it may sit in the page. Off by default;
- * while off, the browser gets nothing and the banner makes no request.
+ * The form sends a visitor's request to one provider the operator chooses:
+ * - grant (the default): a GRANT by Subschema install, named by its address
+ *   and the public site key GRANT issued. The key only lets the origins GRANT
+ *   lists submit requests that the requester must confirm by email, so it may
+ *   sit in the page.
+ * - formspree: a Formspree form, named by its form ID. Formspree is a third
+ *   party that receives what the visitor typed and passes it to the operator.
+ * Each provider's settings are refused under the other. Off by default; while
+ * off, the browser gets nothing and the banner makes no request.
  */
 final class ConsentPrivacyRequests
 {
-    public const KEYS = ['enabled', 'grant_url', 'site_key', 'kinds'];
-    /** Every request kind GRANT accepts, in default display order. */
+    public const KEYS = ['enabled', 'provider', 'grant_url', 'site_key', 'formspree_form', 'kinds'];
+    public const PROVIDERS = ['grant', 'formspree'];
+    public const DEFAULT_PROVIDER = 'grant';
+    /** The settings that belong to each provider; each is required while enabled. */
+    public const PROVIDER_KEYS = [
+        'grant' => ['grant_url', 'site_key'],
+        'formspree' => ['formspree_form'],
+    ];
+    /** Every request kind the form offers, in default display order. */
     public const KINDS = ['access', 'correct', 'delete', 'opt_out'];
-    public const SITE_KEY_PATTERN = '/^gsk_[0-9a-f]{40}$/D';
-    /** Appended to grant_url: the GRANT endpoint that takes the form. */
-    public const INTAKE_PATH = '/intake/privacy-requests';
 
     /**
      * Validates the mapping. Only configured keys are returned, with enabled
-     * always present; grant_url loses trailing slashes.
+     * always present and provider only when it is not the default; grant_url
+     * loses trailing slashes.
      *
-     * @return array{enabled: bool, grant_url?: string, site_key?: string, kinds?: list<string>}
+     * @return array{enabled: bool, provider?: string, grant_url?: string, site_key?: string,
+     *     formspree_form?: string, kinds?: list<string>}
      */
     public static function validate(mixed $settings, string $path): array
     {
@@ -41,21 +51,25 @@ final class ConsentPrivacyRequests
         if (!is_bool($enabled)) {
             throw new \InvalidArgumentException($path.'.enabled must be a YAML boolean.');
         }
+        $provider = $settings['provider'] ?? self::DEFAULT_PROVIDER;
+        if (!is_string($provider) || !in_array($provider, self::PROVIDERS, true)) {
+            throw new \InvalidArgumentException(
+                $path.'.provider must be '.implode(' or ', self::PROVIDERS).'.',
+            );
+        }
         $result = ['enabled' => $enabled];
-        $url = self::grantUrl($settings['grant_url'] ?? '', $path.'.grant_url');
-        if ($url !== '') {
-            $result['grant_url'] = $url;
+        if ($provider !== self::DEFAULT_PROVIDER) {
+            $result['provider'] = $provider;
         }
-        $key = self::siteKey($settings['site_key'] ?? '', $path.'.site_key');
-        if ($key !== '') {
-            $result['site_key'] = $key;
-        }
+        $result += self::providerSettings($settings, $provider, $path);
         if (array_key_exists('kinds', $settings)) {
             $result['kinds'] = self::kinds($settings['kinds'], $path.'.kinds');
         }
-        if ($enabled && ($url === '' || $key === '')) {
+        $required = self::PROVIDER_KEYS[$provider];
+        if ($enabled && array_diff($required, array_keys($result)) !== []) {
             throw new \InvalidArgumentException(
-                $path.' needs grant_url and site_key while enabled is true.',
+                $path.' needs '.implode(' and ', $required).' while enabled is true'
+                .' with provider '.$provider.'.',
             );
         }
 
@@ -63,62 +77,69 @@ final class ConsentPrivacyRequests
     }
 
     /**
-     * What the banner needs: the full intake URL, the key and the kinds.
-     * Nothing while the form is off.
+     * What the banner needs: where to send a request, how, and the kinds.
+     * A GRANT form gets the full intake URL and the key; a Formspree form its
+     * provider and form URL. Nothing while the form is off.
      *
      * @param array<string, mixed> $validated
-     * @return array{url: string, siteKey: string, kinds: list<string>}|null
+     * @return array{provider?: string, url: string, siteKey?: string, kinds: list<string>}|null
      */
     public static function toBrowserConfig(array $validated): ?array
     {
         if (($validated['enabled'] ?? false) !== true) {
             return null;
         }
+        $kinds = $validated['kinds'] ?? self::KINDS;
+        if (($validated['provider'] ?? self::DEFAULT_PROVIDER) === 'formspree') {
+            return [
+                'provider' => 'formspree',
+                'url' => ConsentFormspreeForm::url($validated['formspree_form']),
+                'kinds' => $kinds,
+            ];
+        }
 
         return [
-            'url' => $validated['grant_url'].self::INTAKE_PATH,
+            'url' => ConsentGrantIntake::url($validated['grant_url']),
             'siteKey' => $validated['site_key'],
-            'kinds' => $validated['kinds'] ?? self::KINDS,
+            'kinds' => $kinds,
         ];
     }
 
-    /** Empty, or an absolute HTTPS URL without credentials, query or fragment. */
-    public static function grantUrl(mixed $value, string $path): string
+    /**
+     * The configured provider settings, empty ones left out. A nonempty setting
+     * of the other provider is refused, so a file never says two things.
+     *
+     * @param array<string, mixed> $settings
+     * @return array<string, string>
+     */
+    private static function providerSettings(array $settings, string $provider, string $path): array
     {
-        $message = $path.' must be empty or an absolute HTTPS URL of at most 2048 bytes, '
-            .'without credentials, a query or a fragment.';
-        if (!is_string($value) || strlen($value) > 2048 || preg_match('//u', $value) !== 1
-            || preg_match('/[\p{Cc}\s\\\\?#]/u', trim($value)) === 1
-        ) {
-            throw new \InvalidArgumentException($message);
-        }
-        $value = rtrim(trim($value), '/');
-        if ($value === '') {
-            return '';
-        }
-        $parts = filter_var($value, FILTER_VALIDATE_URL) === false ? false : parse_url($value);
-        if (!is_array($parts) || strtolower($parts['scheme'] ?? '') !== 'https'
-            || ($parts['host'] ?? '') === '' || isset($parts['user']) || isset($parts['pass'])
-        ) {
-            throw new \InvalidArgumentException($message);
-        }
-
-        return $value;
-    }
-
-    /** Empty, or gsk_ followed by 40 lowercase hexadecimal digits. */
-    public static function siteKey(mixed $value, string $path): string
-    {
-        if (!is_string($value)
-            || ($value !== '' && preg_match(self::SITE_KEY_PATTERN, $value) !== 1)
-        ) {
-            throw new \InvalidArgumentException(
-                $path.' must be the site key from GRANT: gsk_ followed by 40 lowercase '
-                .'hexadecimal digits.',
-            );
+        $values = [
+            'grant_url' => ConsentGrantIntake::grantUrl(
+                $settings['grant_url'] ?? '',
+                $path.'.grant_url',
+            ),
+            'site_key' => ConsentGrantIntake::siteKey(
+                $settings['site_key'] ?? '',
+                $path.'.site_key',
+            ),
+            'formspree_form' => ConsentFormspreeForm::formId(
+                $settings['formspree_form'] ?? '',
+                $path.'.formspree_form',
+            ),
+        ];
+        foreach (self::PROVIDER_KEYS as $owner => $keys) {
+            foreach ($keys as $key) {
+                if ($values[$key] !== '' && $owner !== $provider) {
+                    throw new \InvalidArgumentException(
+                        $path.'.'.$key.' applies only to provider '.$owner
+                        .'; remove it or set provider: '.$owner.'.',
+                    );
+                }
+            }
         }
 
-        return $value;
+        return array_filter($values, static fn (string $value): bool => $value !== '');
     }
 
     /** @return list<string> A nonempty list of KINDS without repeats, in the given order. */

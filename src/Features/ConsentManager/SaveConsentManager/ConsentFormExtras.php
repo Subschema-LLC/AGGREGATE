@@ -7,7 +7,8 @@ namespace App\Features\ConsentManager\SaveConsentManager;
 use App\Entities\ConsentManager\ConsentButtons;
 
 /**
- * Extracts optional layout, custom categories and external tags from consent form inputs.
+ * Extracts optional layout, custom categories, external tags and the tracker
+ * list switch from consent form inputs.
  */
 final class ConsentFormExtras
 {
@@ -31,8 +32,25 @@ final class ConsentFormExtras
         if (array_key_exists('external_tags', $form)) {
             $extras['external_tags'] = self::externalTagRows($form['external_tags']);
         }
+        if (array_key_exists('tracker_list', $form)) {
+            $extras['tracker_list'] = self::trackerList($form['tracker_list']);
+        }
 
         return $extras;
+    }
+
+    /** The tracker list view: on, or removed (off is its default). */
+    private static function trackerList(mixed $value): ?array
+    {
+        if (!is_array($value) || array_diff(array_keys($value), ['enabled']) !== []
+            || !in_array($value['enabled'] ?? '0', ['0', '1'], true)
+        ) {
+            throw new \InvalidArgumentException(
+                'The tracker list setting was malformed. Nothing was saved.',
+            );
+        }
+
+        return ($value['enabled'] ?? '0') === '1' ? ['enabled' => true] : null;
     }
 
     private static function categoryNames(mixed $value): ?array

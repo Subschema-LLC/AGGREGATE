@@ -5,10 +5,12 @@ the [tag manager](TAG-MANAGER.md). It asks visitors about enhanced analytics,
 every consent category used by the website's enabled tags, and any categories
 and [other tags](#categories-and-other-tags) you add. It remembers the choice in
 the browser, passes it to the tracker and tag manager, and starts the scripts
-your website marks once their category is allowed. It makes no network requests
-of its own, except to send a [privacy request](#privacy-requests) a visitor
-submits, when you turn that form on. Each registered website has its own
-settings and its own hosted script:
+your website marks once their category is allowed. Two [extra views](#extra-views)
+can be turned on in the same dialog: a privacy request form and a list of the
+trackers your settings account for. The banner makes no network requests of its
+own, except to send a [privacy request](#privacy-requests) a visitor submits,
+when you turn that form on. Each registered website has its own settings and its
+own hosted script:
 
 ```text
 https://analytics.example.com/cmp-lite/sites/<site-id>/consent.js
@@ -28,13 +30,14 @@ only one banner per page.
 - [Buttons](#buttons)
 - [Consent behavior](#consent-behavior)
 - [Regions and the close button](#regions-and-the-close-button)
-- [Privacy requests](#privacy-requests)
+- [Extra views](#extra-views): [privacy requests](#privacy-requests) and the
+  [tracker list](#tracker-list)
 - [Behavior and limits](#behavior-and-limits)
 
 ## Configure it in the dashboard
 
 Open **Collection → Consent manager lite** and choose a website. The page has
-eight parts, and a preview that updates as you edit:
+nine parts, and a preview that updates as you edit:
 
 - **Banner**: whether the built-in banner is enabled, the name shown in its
   title, and an optional link to your privacy notice.
@@ -55,8 +58,13 @@ eight parts, and a preview that updates as you edit:
 - **Regional consent rules**: optional regions, each with its own consent
   behavior and wording; see [Regions and the close button](#regions-and-the-close-button).
 - **Privacy requests**: an optional form that sends data privacy requests to
-  your GRANT by Subschema install, with its address, site key, request types
-  and wording; see [Privacy requests](#privacy-requests).
+  your GRANT by Subschema install or to a Formspree form. Choose the provider,
+  then fill in only its settings (GRANT's address and site key, or the Formspree
+  form ID), the request types and the wording; see
+  [Privacy requests](#privacy-requests).
+- **Tracker list**: an optional view listing the trackers your settings account
+  for, grouped by consent category, with its wording; see
+  [Tracker list](#tracker-list). The preview shows both views.
 
 Fields start with their current wording. Text that matches the default is not
 saved, so later improvements to the default wording still reach your banner;
@@ -131,6 +139,7 @@ consent_manager:
 | `regions` | None. Up to 10 regions; see [Regions and the close button](#regions-and-the-close-button). |
 | `default_region` | The region marked `default: true`, otherwise the first. The region shown to visitors who have not picked one. |
 | `privacy_requests` | Off. The privacy request form; see [Privacy requests](#privacy-requests). |
+| `tracker_list` | Off. The tracker list view; see [Tracker list](#tracker-list). |
 
 Within `text`, `theme` and `buttons`, each key you supply replaces its default.
 An invalid value fails closed like the rest of the site's script settings: the
@@ -223,6 +232,7 @@ characters.
 | `status_not_saved` | This choice could not be saved; choose again on your next visit. |
 | `status_other_tab` | Your privacy choices were updated in another tab. |
 | `request_*` | The [privacy request form](#privacy-requests)’s wording. |
+| `tracker_list_*` | The [tracker list](#tracker-list)’s wording. |
 
 The three `status_*` messages are announced to screen readers, not shown. The
 close button shows only ×; `dismiss` and `dismiss_reject` are its accessible
@@ -376,13 +386,49 @@ key with `:dismissed` appended. It holds only `1`, identifies no one and is
 never sent anywhere; nothing is stored when the close button saves a rejection
 instead. The Escape key hides the banner for the current page in every type.
 
-## Privacy requests
+## Extra views
 
-The banner can offer a form for data privacy requests: a copy of a visitor’s
-data, a correction, deletion, or an opt-out of selling or sharing. It sends
-each request straight to a GRANT by Subschema install, a separate
-consent-first CRM, which emails the requester a link to confirm it; GRANT
-passes nothing on until they do. The form is off by default.
+The banner can show two more views in its dialog, each off by default: a
+[privacy request form](#privacy-requests) and a [tracker list](#tracker-list).
+Each one you turn on adds a link-styled button beside the privacy notice link.
+The button opens the view in the same dialog and moves focus to its heading;
+the × is hidden while it is shown, and **Back** returns to the choices with
+focus on the banner’s title. Opening a view is not a consent choice: it
+changes no category, stores nothing, and fires no analytics, tag manager or
+`dataLayer` event.
+
+A website can also open either view from its own link, for example in the
+footer:
+
+```html
+<a href="#privacy-request" id="privacy-request-link">Make a privacy request</a>
+<a href="#trackers" id="tracker-list-link">Trackers on this website</a>
+<script nonce="YOUR_NONCE">
+  document.getElementById('privacy-request-link').addEventListener('click', function (event) {
+    event.preventDefault();
+    if (window.AggregateConsent) window.AggregateConsent.openPrivacyRequest();
+  });
+  document.getElementById('tracker-list-link').addEventListener('click', function (event) {
+    event.preventDefault();
+    if (window.AggregateConsent) window.AggregateConsent.openTrackerList();
+  });
+</script>
+```
+
+Each function does nothing while its view is off.
+
+### Privacy requests
+
+The form takes data privacy requests: a copy of a visitor’s data, a
+correction, deletion, or an opt-out of selling or sharing. It sends each
+request to one provider you choose:
+
+- **GRANT by Subschema** (`grant`, the default), a separate consent-first CRM.
+  GRANT emails the requester a link to confirm the request and passes nothing
+  on until they do.
+- **Formspree** (`formspree`), a third-party form service that passes what the
+  visitor typed on to you, by email or in its dashboard. Formspree does not
+  confirm the requester’s email address; you review each request yourself.
 
 ```yaml
 consent_manager:
@@ -396,41 +442,48 @@ consent_manager:
     request_link: Make a privacy request
 ```
 
+With Formspree, give only the form ID, the letters and digits after
+`https://formspree.io/f/` in your form’s endpoint:
+
+```yaml
+consent_manager:
+  privacy_requests:
+    enabled: true
+    provider: formspree
+    formspree_form: xyzabcde
+```
+
 | Key | Default and rules |
 | --- | --- |
 | `enabled` | `false`. A YAML boolean. While false the banner shows nothing new and never sends a request. |
-| `grant_url` | None; required while enabled. The absolute HTTPS address of your GRANT install, without credentials, a query or a fragment; a trailing slash is removed. The form posts to this address followed by `/intake/privacy-requests`. |
-| `site_key` | None; required while enabled. The key from **Privacy requests** in GRANT’s settings: `gsk_` followed by 40 lowercase hexadecimal digits. |
+| `provider` | `grant`. `grant` or `formspree`. |
+| `grant_url` | None; GRANT only, required while enabled. The absolute HTTPS address of your GRANT install, without credentials, a query or a fragment; a trailing slash is removed. The form posts to this address followed by `/intake/privacy-requests`. |
+| `site_key` | None; GRANT only, required while enabled. The key from **Privacy requests** in GRANT’s settings: `gsk_` followed by 40 lowercase hexadecimal digits. |
+| `formspree_form` | None; Formspree only, required while enabled. The form ID: 1–40 letters and digits. The form posts to `https://formspree.io/f/` followed by it, and to no other address. |
 | `kinds` | `[access, correct, delete, opt_out]`. The request types offered, in this order, each at most once; at least one. |
 
-The site key is public: it sits in the banner, and it only lets the website
+A setting of the provider you did not choose is refused rather than ignored,
+so a file never names two destinations; the dashboard saves only the chosen
+provider’s settings. Invalid values fail closed like the rest of the banner’s
+settings.
+
+GRANT’s site key is public: it sits in the banner, and it only lets the website
 addresses GRANT lists for it send requests that the requester must confirm by
 email. Keep GRANT’s list of allowed addresses to your website’s own origins.
-Invalid values fail closed like the rest of the banner’s settings.
+A Formspree form ID is public too: anyone can post to it. Use Formspree’s own
+settings, such as spam filtering or restricting the form to your domain where
+your plan offers it, to limit unwanted submissions.
 
-When enabled, a link-styled button sits beside the privacy notice link. It
-opens the form in the same dialog; **Back** returns to the choices. A website
-can also open the form from its own link, for example in the footer:
-
-```html
-<a href="#privacy-request" id="privacy-request-link">Make a privacy request</a>
-<script nonce="YOUR_NONCE">
-  document.getElementById('privacy-request-link').addEventListener('click', function (event) {
-    event.preventDefault();
-    if (window.AggregateConsent) window.AggregateConsent.openPrivacyRequest();
-  });
-</script>
-```
-
-Opening the form is not a consent choice: it changes no category, stores
-nothing, and fires no analytics, tag manager or `dataLayer` event.
-
-### What is sent
+#### What is sent
 
 Nothing is sent until the visitor submits the form. Then the banner sends one
-`POST` request with a JSON body to `grant_url` followed by
-`/intake/privacy-requests`, without cookies or other credentials and with only
-the website’s origin as the referrer:
+`POST` request, without cookies or other credentials. The form stores nothing
+in the browser, and clears what was typed once a request is sent. Nothing else
+is added: no visitor or analytics identifier, no consent state, region or page
+address.
+
+**GRANT** receives a JSON body at `grant_url` followed by
+`/intake/privacy-requests`, with only the website’s origin as the referrer:
 
 ```json
 {"site_key": "gsk_…", "kind": "delete", "email": "visitor@example.com", "name": "", "details": "", "website": ""}
@@ -439,35 +492,53 @@ the website’s origin as the referrer:
 `kind` is the type the visitor chose; `email`, `name` (up to 120 characters)
 and `details` (up to 2,000 characters) are what they typed, empty when left
 blank. `website` is a hidden field people never see; it stays empty unless a
-bot fills it. Nothing else is sent: no visitor or analytics identifier, no
-consent state, region or page address. The form stores nothing in the browser,
-and clears what was typed once a request is sent.
+bot fills it. GRANT answers `202` when it has emailed the confirmation link,
+whether or not it knows the address; the form then shows the `request_sent`
+text. When GRANT refuses a request (`422`, for example an invalid email
+address), the form shows GRANT’s explanation as plain text.
 
-GRANT answers `202` when it has emailed the confirmation link, whether or not
-it knows the address; the form then shows the `request_sent` text. When GRANT
-refuses a request (`422`, for example an invalid email address), the form
-shows GRANT’s explanation as plain text. Any other answer, or no answer, shows
-`request_failed`, and the entries stay for another try.
+**Formspree** receives form fields at `https://formspree.io/f/<formspree_form>`,
+with `Accept: application/json` and no referrer, as the
+[standalone banner](../micro-consent-dropins/README.md) sends them:
+
+| Field | Value |
+| --- | --- |
+| `request_type` | The type the visitor chose: `access`, `correct`, `delete` or `opt_out` |
+| `email` | The email address they typed |
+| `name` | The name they typed (up to 120 characters), empty when left blank |
+| `details` | The details they typed (up to 2,000 characters), empty when left blank |
+| `_gotcha` | A hidden field people never see; Formspree drops submissions where a bot filled it |
+| `_subject` | The email subject Formspree uses: `request_title`, a colon and the chosen type’s label, for example `Privacy request: Delete my data` |
+
+Any `2xx` answer counts as sent, and the form shows `request_formspree_sent`.
+
+With either provider, any other answer, or no answer, shows `request_failed`,
+and the entries stay for another try.
 
 Without the form, the banner still makes no network requests of its own. If
-your website sends a Content Security Policy, allow the GRANT address in
+your website sends a Content Security Policy, allow the chosen provider in
 `connect-src`, for example:
 
 ```text
 Content-Security-Policy: connect-src 'self' https://grant.example.com
+Content-Security-Policy: connect-src 'self' https://formspree.io
 ```
 
-### Wording
+#### Wording
 
 The form’s wording sits with the rest of the banner’s under `text`, and a
 region’s `text` can replace it like any other key. The same plain-text rules
-and limits apply.
+and limits apply. Each provider shows only the wording that is true for it:
+GRANT’s form promises a confirmation email, and Formspree’s names Formspree as
+a third party and promises none.
 
 | Key | Default |
 | --- | --- |
 | `request_link` | Make a privacy request |
 | `request_title` | Privacy request |
-| `request_intro` | Ask this website about the personal data it holds about you. We email you a link to confirm the request before anyone acts on it. |
+| `request_intro` | Ask this website about the personal data it holds about you. We email you a link to confirm the request before anyone acts on it. (GRANT only) |
+| `request_formspree_intro` | Ask this website’s operator about the personal data it holds about you. The operator reviews each request. (Formspree only) |
+| `request_formspree_disclosure` | Submitting this form sends your request type, email address, and optional name and details to Formspree, a third-party form service, for this website’s operator. Nothing is sent until you submit. No visitor identifier or page address is added. Do not include sensitive information. (Formspree only) |
 | `request_type` | What would you like to ask for? (the heading of the request types) |
 | `request_access` | Get a copy of my data |
 | `request_correct` | Correct my data |
@@ -479,8 +550,58 @@ and limits apply.
 | `request_submit` | Send request |
 | `request_back` | Back to privacy choices |
 | `request_sending` | Sending your request… (announced to screen readers, not shown) |
-| `request_sent` | Check your email. We sent a link to confirm this request; it is not sent on until you open it. |
+| `request_sent` | Check your email. We sent a link to confirm this request; it is not sent on until you open it. (GRANT only) |
+| `request_formspree_sent` | Your request was sent to Formspree for this website’s operator, who must review and process it. Sending it does not erase stored data. (Formspree only) |
 | `request_failed` | This request could not be sent. Try again later or contact this website another way. |
+
+If you change the wording, keep it accurate for the provider you chose.
+
+### Tracker list
+
+The tracker list shows visitors the trackers your settings account for,
+grouped by consent category, with each category labelled as in
+`text.categories` and marked **Allowed now** or **Not allowed now** from the
+visitor’s current choice. That mark is read-only; choices are still made with
+the banner’s buttons.
+
+```yaml
+consent_manager:
+  tracker_list:
+    enabled: true
+```
+
+| Key | Default and rules |
+| --- | --- |
+| `enabled` | `false`. A YAML boolean. While false the banner gets nothing about it. |
+
+The list is built from three sources, all already in your settings:
+
+- **Aggregate’s own measurement**: anonymous measurement is listed under
+  **Runs without a consent choice**, and enhanced analytics under the
+  `analytics` category.
+- **Tag manager tags**: each enabled tag the tag manager serves to the page,
+  listed by its ID under its `consent` category; tags with `consent: none` are
+  listed under **Runs without a consent choice**. Only each tag’s ID and
+  category reach the banner, never its settings or code.
+- **Other tags**: each entry in [`external_tags`](#categories-and-other-tags),
+  listed by its `name` under its `category`.
+
+Nothing scans or crawls the website, and the view sends nothing. A script your
+website loads outside these settings is not listed, and the view says the list
+may not be complete. A category with nothing listed shows `tracker_list_empty`.
+
+| Key | Default |
+| --- | --- |
+| `tracker_list_link` | Trackers on this website |
+| `tracker_list_title` | Trackers this website lists |
+| `tracker_list_intro` | This is the list of trackers this website’s operator set up in this banner, grouped by consent category. It may not be complete: anything the website loads outside these settings is not listed. |
+| `tracker_list_anonymous` | This website’s anonymous measurement: coarse counts of pages and events, without browser identifiers. It may continue when you reject optional categories. |
+| `tracker_list_enhanced` | This website’s enhanced analytics: browser identifiers and additional event details. |
+| `tracker_list_no_consent` | Runs without a consent choice (the heading of the first group) |
+| `tracker_list_empty` | Nothing is listed in this category. |
+| `tracker_list_allowed` | Allowed now |
+| `tracker_list_denied` | Not allowed now |
+| `tracker_list_back` | Back to privacy choices |
 
 ## Behavior and limits
 
@@ -488,7 +609,7 @@ Every optional category starts denied, except the `default_granted` categories
 in `implicit_us`. Choices are stored in the browser's local
 storage for that origin, tracker namespace and website, and apply across tabs. The
 banner sends nothing to the server, apart from a privacy request a visitor submits
-to GRANT; the tracker and tag manager receive the choice
+to GRANT or Formspree; the tracker and tag manager receive the choice
 through `AggregateConsent`, documented with the
 [tag manager's consent integration](TAG-MANAGER.md#install-and-connect-consent).
 
@@ -497,8 +618,10 @@ detect a visitor's region, implement Google Consent Mode or IAB TCF, keep
 provider-level consent, or hold back scripts that are neither loaded through the
 tag manager nor [marked for it](#categories-and-other-tags). Its
 [privacy request form](#privacy-requests) only hands requests to GRANT, which
-records and confirms them. For a Global Privacy Control advertising opt-out, a
-Formspree request form, or regional examples, see the
+records and confirms them, or to Formspree, which passes them to you; neither
+verifies identity, fulfils a request or deletes data for you. Its
+[tracker list](#tracker-list) shows only what your settings list. For a Global
+Privacy Control advertising opt-out, or regional examples, see the
 [standalone banner](../micro-consent-dropins/README.md) and the
 [regional consent examples](CONSENT-REGIONS.md). These are engineering notes, not
 legal advice.

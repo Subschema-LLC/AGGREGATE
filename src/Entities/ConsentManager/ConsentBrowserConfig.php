@@ -6,14 +6,17 @@ namespace App\Entities\ConsentManager;
 
 /**
  * Projects validated consent manager settings into browser script configuration.
+ * An extra view that is off adds nothing.
  */
 final class ConsentBrowserConfig
 {
     /**
-     * @param array<string, mixed> $validated
+     * @param array<string, mixed>                        $validated
+     * @param list<array{name: string, category: string}> $tagManagerTags The enabled tag
+     *     manager tags, which only the tracker list view uses
      * @return array<string, mixed>
      */
-    public static function toBrowserConfig(array $validated): array
+    public static function toBrowserConfig(array $validated, array $tagManagerTags = []): array
     {
         $browser = [];
         foreach (['text', 'theme', 'buttons'] as $group) {
@@ -39,6 +42,13 @@ final class ConsentBrowserConfig
         );
         if ($privacyRequests !== null) {
             $browser['privacyRequests'] = $privacyRequests;
+        }
+        $trackerList = ConsentTrackerList::toBrowserConfig(
+            $validated['tracker_list'] ?? [],
+            $tagManagerTags,
+        );
+        if ($trackerList !== null) {
+            $browser['trackerList'] = $trackerList;
         }
         if (array_key_exists('regions', $validated)) {
             $browser['regions'] = self::browserRegions($validated['regions']);

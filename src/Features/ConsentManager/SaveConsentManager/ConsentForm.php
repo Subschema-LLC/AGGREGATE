@@ -76,7 +76,7 @@ final class ConsentForm
             'precheck_categories', 'text', 'theme', 'buttons', 'regions',
             'default_region', 'consent_type', 'close_button', 'default_granted',
             'respect_gpc', 'layout', 'categories', 'external_tags',
-            'privacy_requests',
+            'privacy_requests', 'tracker_list',
         ];
         $precheck = $form['precheck_categories'] ?? null;
         $precheckOk = $precheck === null || (is_array($precheck)
