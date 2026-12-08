@@ -119,7 +119,7 @@ export default class extends Controller {
     // The privacy request form as visitors see it: its wording and the chosen request types.
     // Settings, wording and preview text that belong to the other provider are hidden.
     updateRequestPreview(enabled) {
-        const provider = this.field('privacy_requests[provider]')?.value || 'grant';
+        const provider = this.element.querySelector('[name="privacy_requests[provider]"]:checked')?.value || 'grant';
         for (const node of this.element.querySelectorAll('[data-request-provider]')) {
             node.hidden = node.dataset.requestProvider !== provider;
         }

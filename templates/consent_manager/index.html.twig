@@ -440,13 +440,18 @@
                         Show the privacy request form
                     </label>
                 </div>
-                <div class="field">
-                    <label class="label" for="consent-requests-provider">Send requests to</label>
-                    <div class="control"><div class="select"><select id="consent-requests-provider" name="privacy_requests[provider]" aria-describedby="consent-requests-provider-help">
-                        {% for provider, label in request_providers %}<option value="{{ provider }}"{% if provider == requests.provider %} selected{% endif %}>{{ label }}</option>{% endfor %}
-                    </select></div></div>
-                    <p class="help" id="consent-requests-provider-help">Only the chosen provider’s settings and wording apply, and only its settings are saved: saving with Formspree chosen removes the GRANT address and site key, and saving with GRANT removes the Formspree form ID.</p>
-                </div>
+                <fieldset class="field" id="consent-requests-provider" aria-describedby="consent-requests-provider-help">
+                    <legend class="label">Send requests to</legend>
+                    <div class="control">
+                        {% for provider, label in request_providers %}
+                            <label class="radio mr-4" for="consent-requests-provider-{{ provider }}">
+                                <input type="radio" id="consent-requests-provider-{{ provider }}" name="privacy_requests[provider]" value="{{ provider }}"{% if provider == requests.provider %} checked{% endif %}>
+                                {{ label }}
+                            </label>
+                        {% endfor %}
+                    </div>
+                    <p class="help" id="consent-requests-provider-help">Choose Formspree to enter your Formspree form ID. Only the chosen provider’s settings and wording apply, and only its settings are saved: saving with Formspree chosen removes the GRANT address and site key, and saving with GRANT removes the Formspree form ID.</p>
+                </fieldset>
                 <div data-request-provider="grant">
                 <div class="field">
                     <label class="label" for="consent-requests-grant-url">GRANT address</label>
