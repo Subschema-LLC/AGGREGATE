@@ -220,7 +220,7 @@ Errors use [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457)
 
 ```json
 {
-  "type": "https://subschema-llc.github.io/aggregate/reporting/reporting-api#errors",
+  "type": "https://subschema-llc.github.io/AGGREGATE/reporting/reporting-api#errors",
   "title": "Unknown column",
   "status": 400,
   "code": "unknown_column",

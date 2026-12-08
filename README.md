@@ -299,7 +299,7 @@ events with named variable references.
 ## Documentation
 
 All guides are also published as a searchable site that needs no account:
-**[subschema-llc.github.io/aggregate](https://subschema-llc.github.io/aggregate/)**.
+**[subschema-llc.github.io/AGGREGATE](https://subschema-llc.github.io/AGGREGATE/)**.
 It is built from these files on `master` and describes the current release.
 
 ### Get started

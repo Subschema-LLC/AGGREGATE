@@ -380,7 +380,7 @@ environments:
 - `server_role`: What this server does when several servers share one database (default: `all`; `SERVER_ROLE` environment override). See [server roles](#server-roles)
 - `administration_url`: The administration server's address, which the other servers of a cluster pull configuration from and name in their messages (default: empty; `ADMINISTRATION_URL` environment override). See [server roles](#server-roles)
 - `cluster`, `cluster_config_max_age_minutes`, `cluster_alert_destinations`, `cluster_server_name`, `cluster_collection_port`: The servers that may pull configuration, with their roles, how long a server may go without the newest configuration before it pauses collection (default `5`), who is alerted, this server's name (`CLUSTER_SERVER_NAME` environment override; default the host name), and the port the balancer reaches the collection servers at (default `80`). The shared key is `CLUSTER_KEY`, in `.env.local` only. Each has a command; see [cluster settings](#cluster-settings)
-- `documentation_url`: Address of the documentation site that dashboard help links and command-line messages point to (default: `https://subschema-llc.github.io/aggregate/`). See [documentation links](#documentation-links)
+- `documentation_url`: Address of the documentation site that dashboard help links and command-line messages point to (default: `https://subschema-llc.github.io/AGGREGATE/`). See [documentation links](#documentation-links)
 - `brand_name`: Application name used in page titles, headings, and explanatory copy (default: `Aggregate Analytics`)
 - `brand_logo_text`: Visible text displayed beside the optional navigation logo; with a valid image, leave it empty for an image-only identity (default: `brand_name`)
 - `brand_logo_path`: Optional PNG, JPEG, or WebP logo path; use an absolute path or a path relative to the project root
@@ -1164,7 +1164,7 @@ which takes precedence and disables the field.
 
 ```yaml
 # Default: the project's public site, built from the master branch.
-documentation_url: "https://subschema-llc.github.io/aggregate/"
+documentation_url: "https://subschema-llc.github.io/AGGREGATE/"
 # Your own copy or a white-labeled site with the same page paths:
 # documentation_url: "https://docs.example.com/analytics/"
 # No links to external documentation:
