@@ -161,11 +161,15 @@ interface and is added to the scheduler; it needs no new cron line. See
 ### 5. Reporting views publish it
 
 Migrations in [migrations/](../migrations) create the reporting views. The
-`bi_anonymous_*` views combine live and archived anonymous counts, release only
-completed hours or days, and hide any cell below the configured minimum count
-from `anonymous_min_cell_count` / `anonymous_geo_min_cell_count` in
-`config/aggregate*.yaml`
-([AnalyticsPrivacySettings](../src/Service/AnalyticsPrivacySettings.php)); the
+`bi_anonymous_*` views combine live and archived anonymous counts with consented
+counts reduced to the same coarse dimensions (a `consent_mode` column says
+which), release only completed hours or days, and hide any cell below the
+configured minimum count from `anonymous_min_cell_count` /
+`anonymous_geo_min_cell_count` in `config/aggregate*.yaml`
+([AnalyticsPrivacySettings](../src/Service/AnalyticsPrivacySettings.php)), with
+`split_out_consented_traffic` deciding whether consented rows are released
+separately at any count
+([YamlConsentedTrafficSplits](../src/Integrations/BiDisclosure/YamlConsentedTrafficSplits.php)); the
 BI disclosure page and `app:analytics:bi-views:regenerate` rebuild the views
 when they change ([AnonymousBiViewManager](../src/Service/AnonymousBiViewManager.php)). The
 geography view also pools small areas into "other" so that a hidden area can't

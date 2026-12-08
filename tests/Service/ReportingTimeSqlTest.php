@@ -71,7 +71,8 @@ final class ReportingTimeSqlTest extends TestCase
     public function testEachEngineQuotesTheZoneAndSqlServerUsesTheWindowsName(): void
     {
         self::assertStringContainsString(
-            "CONVERT_TZ(DATE_ADD(events.created_at, INTERVAL 30 MINUTE), 'UTC', 'America/Chicago')",
+            // Consented events keep their exact time, so a live event is floored to its UTC hour first.
+            "CONVERT_TZ(DATE_ADD(CAST(DATE_FORMAT(events.created_at, '%Y-%m-%d %H:00:00') AS DATETIME), INTERVAL 30 MINUTE), 'UTC', 'America/Chicago')",
             (new AnonymousBiViewSqlBuilder(new MySQL80Platform(), 'America/Chicago'))->eventViewSql(5),
         );
         self::assertStringContainsString(

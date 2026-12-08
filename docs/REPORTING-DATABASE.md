@@ -268,7 +268,7 @@ and user name.
 ## Choose the views
 
 The views are the same ones [BigQuery sync](BIGQUERY.md#choose-the-views)
-offers. **Approved views** (the anonymous counts with small cells withheld, the
+offers. **Approved views** (anonymous and consented counts with small cells withheld, the
 label views and the glossary) are selected by default. **Private views** hold
 individual retained events or unsuppressed counts; each one must be selected
 separately, and the admin page asks you to confirm that it may be copied. In

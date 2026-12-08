@@ -38,7 +38,7 @@ Configuration has separate sources of truth:
 - **`config/website-scopes.yaml`** and **`config/website-scopes/`** (untracked): Named website groups and the collection settings or data models that a group or one website overrides. A missing catalog means every website uses the deployment settings. See [Website groups](#website-groups).
 - **`config/permission-groups.yaml`** (untracked): Permission groups (roles), the named sets of websites and pages that administrators assign to standard users, managed through the Users page, YAML, or `app:permission-groups`. A missing file means no groups. See [Users and permissions](USERS-AND-PERMISSIONS.md#permission-groups).
 - **`config/tag-manager/sites/<site-id>.yaml`** (untracked): Per-website CMP settings, tags, triggers, and variables, managed through the Tag manager page or YAML. Run `app:tag-manager:sites` to list IDs and paths; see [Tag manager](TAG-MANAGER.md).
-- **`anonymous_min_cell_count` / `anonymous_geo_min_cell_count`** (deployment config): BI disclosure thresholds in `config/aggregate*.yaml`, managed through the BI disclosure dashboard form, YAML, or environment overrides, and applied with `app:analytics:bi-views:regenerate` (see [BI disclosure thresholds](#bi-disclosure-thresholds)).
+- **`anonymous_min_cell_count` / `anonymous_geo_min_cell_count` / `split_out_consented_traffic`** (deployment config): BI disclosure settings in `config/aggregate*.yaml`, managed through the BI disclosure dashboard form, YAML, or environment overrides, and applied with `app:analytics:bi-views:regenerate` (see [BI disclosure thresholds](#bi-disclosure-thresholds)).
 
 The database holds no operator settings: it stores collected events, archives, users (with each user's own permission grants) and operational records. Tables such as `analytics_glossary` are generated copies of YAML for BI joins.
 
@@ -49,7 +49,7 @@ Edits to `config/aggregate.yaml`, `config/websites.yaml`, `config/website-scopes
 A few settings are built into Symfony's compiled container or into SQL, and need a step after an edit:
 
 - `dashboard_enabled` or `DASHBOARD_ENABLED`, and Symfony's own files under `config/packages/` and the `services*.yaml` and `routes*.yaml` files: run `php bin/console cache:clear`, then reload PHP-FPM gracefully. `app:dashboard on|off` removes the cache itself. Clearing the cache also removes the parsed-YAML entries, which are rebuilt on the next request. Measured during live traffic, this fails no collection requests when PHP-FPM lets busy workers finish; see [clearing the cache under traffic](LOAD-TESTING.md#clearing-the-cache-under-traffic).
-- The BI disclosure thresholds: run `php bin/console app:analytics:bi-views:regenerate` (see [BI disclosure thresholds](#bi-disclosure-thresholds)).
+- The BI disclosure settings: run `php bin/console app:analytics:bi-views:regenerate` (see [BI disclosure thresholds](#bi-disclosure-thresholds)).
 
 The web installer at `/install` is optional and only needed when you want dashboard-based setup.
 
@@ -463,14 +463,18 @@ The two BI disclosure thresholds are deployment configuration values in `config/
 - `anonymous_min_cell_count`: completed hourly cells in `bi_anonymous_events_v1`, completed daily cells in `bi_anonymous_daily_v1` and `bi_anonymous_daily_rollup_v1`, completed daily goal cells in `bi_anonymous_goals_v1`, and the smallest day `bi_anonymous_coverage_v1` reports (default `5`, range `2`–`1000`)
 - `anonymous_geo_min_cell_count`: completed daily cells in `bi_anonymous_geo_events_v1` (default `25`, range `10`–`1000`)
 
-The thresholds are written into the SQL of the views, so a new value takes effect when the views are regenerated. Saving the **BI disclosure** page writes YAML and regenerates them. After editing YAML directly, or setting an environment override, run:
+The views count anonymous events and consented events (stored as `enhanced`), reduced to the same coarse dimensions. Their last column, `consent_mode`, is `anonymous`, `consented` or `combined` (the coverage view has none). A third setting decides how the two are released:
+
+- `split_out_consented_traffic` (default `false`): off, a cell is checked against the minimum on its total and is split into an `anonymous` and a `consented` row only when each part reaches the minimum on its own; otherwise it is one `combined` row, so totals are no smaller than when both are counted together. On, consented rows are shown at any count, even 1, and always separately, while anonymous rows must meet the minimum and every suppression rule on their own. Leave it off if any site uses implied consent (`implicit_us`), because implied consent is stored as consent too, and these views reach BigQuery, the Reporting API and AI assistants.
+
+The settings are written into the SQL of the views, so a new value takes effect when the views are regenerated. Saving the **BI disclosure** page (its **Split out consented traffic** checkbox is the third setting), or `app:config set bi-disclosure.split_out_consented_traffic true`, writes YAML and regenerates them. After editing YAML directly, or setting an environment override, run:
 
 ```bash
 php bin/console app:analytics:bi-views:regenerate --dry-run   # print the SQL
 php bin/console app:analytics:bi-views:regenerate
 ```
 
-Environment overrides (`ANONYMOUS_MIN_CELL_COUNT`, `ANONYMOUS_GEO_MIN_CELL_COUNT`) take precedence over YAML. An invalid value stops regeneration and leaves the existing views in place. PostgreSQL, MySQL, MariaDB and SQL Server replace each view in place, so the reporting account's grants are kept; SQLite drops and recreates them and has no grants.
+Environment overrides (`ANONYMOUS_MIN_CELL_COUNT`, `ANONYMOUS_GEO_MIN_CELL_COUNT`, `SPLIT_OUT_CONSENTED_TRAFFIC`) take precedence over YAML. An invalid value stops regeneration and leaves the existing views in place. PostgreSQL, MySQL, MariaDB and SQL Server replace each view in place, so the reporting account's grants are kept; SQLite drops and recreates them and has no grants.
 
 `bi_page_groups` (no environment override) lists the [page groups](BI-CONNECTION.md#page-groups) used by `bi_anonymous_daily_v1` and `bi_anonymous_daily_rollup_v1`. It is managed on **Reporting → Page groups** or in YAML, and applied by the same regeneration.
 
@@ -1105,7 +1109,7 @@ administration. Each settings page loads the data needed for its own task.
 | Setup | `/dashboard/setup` | Guided installation, separate built-in/standalone/external consent choice, script copy/download, optional minification |
 | Standalone consent settings | `/dashboard/setup/standalone/<site-id>` | Independent per-site banner settings and optional Formspree or GRANT request form |
 | Tag manager | `/dashboard/tag-manager` | Per-website tags that load scripts, send Aggregate events, call library methods or run custom JavaScript, with consent, triggers, variables and YAML downloads |
-| BI disclosure | `/dashboard/privacy` | YAML-backed event and geography thresholds with BI view regeneration |
+| BI disclosure | `/dashboard/privacy` | YAML-backed event and geography thresholds and the consented-traffic split, with BI view regeneration |
 | Users | `/dashboard/users` | Administrators and standard users: create, change access, reset passwords, delete; the **Permission groups** tab manages roles ([guide](USERS-AND-PERMISSIONS.md)) |
 | Your profile | `/dashboard/profile` | Every user's display name, email, password, and a read-only list of their access |
 | Data model | `/dashboard/data-model` | Properties, types, consent, query mappings |

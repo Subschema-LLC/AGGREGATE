@@ -2,6 +2,8 @@
 
 namespace App\Controller;
 
+use App\Entities\BiDisclosure\ConsentedTrafficSplit;
+use App\Entities\BiDisclosure\ConsentedTrafficSplits;
 use App\Service\AggregateConfigLoader;
 use App\Service\AnalyticsPrivacySettings;
 use App\Service\AnonymousBiViewManager;
@@ -11,7 +13,10 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
 
-/** BI disclosure: the minimum event counts compiled into the anonymous BI views, saved to YAML before the views are regenerated. */
+/**
+ * BI disclosure: the minimum event counts, and whether consented traffic is split out, compiled into
+ * the anonymous BI views and saved to YAML before the views are regenerated.
+ */
 class PrivacySettingsController extends AbstractController
 {
     use DashboardAccess;
@@ -21,6 +26,7 @@ class PrivacySettingsController extends AbstractController
         private readonly AnalyticsPrivacySettings $analyticsPrivacySettings,
         private readonly AnonymousBiViewManager $anonymousBiViewManager,
         private readonly LoggerInterface $logger,
+        private readonly ConsentedTrafficSplits $consentedTraffic,
     ) {}
 
     #[Route('/dashboard/privacy', name: 'app_privacy_settings', methods: ['GET'])]
@@ -39,10 +45,17 @@ class PrivacySettingsController extends AbstractController
             ];
             $privacySettingsError = true;
         }
+        try {
+            $splitOut = $this->consentedTraffic->current()->isSplitOut();
+        } catch (\InvalidArgumentException $e) {
+            $this->logger->error('Failed to load the split-out-consented-traffic setting.', ['exception' => $e]);
+            [$splitOut, $privacySettingsError] = [ConsentedTrafficSplit::DEFAULT, true];
+        }
 
         return $this->renderDashboardPage('settings/privacy.html.twig', [
             'anonymous_min_cell_count' => $minimumCellCounts['anonymous'],
             'anonymous_geo_min_cell_count' => $minimumCellCounts['geo'],
+            'split_out_consented_traffic' => $splitOut,
             'analytics_privacy_settings_error' => $privacySettingsError,
         ]);
     }
@@ -85,15 +98,19 @@ class PrivacySettingsController extends AbstractController
 
         try {
             $this->analyticsPrivacySettings->saveMinimumCellCounts($minimumCellCount, $geoMinimumCellCount);
+            $this->consentedTraffic->save(($submittedSettings[ConsentedTrafficSplit::SETTING] ?? '') === '1'
+                ? ConsentedTrafficSplit::splitOut()
+                : ConsentedTrafficSplit::pooled());
             $effectiveMinimums = $this->analyticsPrivacySettings->getMinimumCellCounts();
             $this->anonymousBiViewManager->regenerate(
                 $effectiveMinimums['anonymous'],
                 $effectiveMinimums['geo'],
             );
-            $this->addFlash('success', 'BI disclosure thresholds were saved to configuration and BI views were regenerated.');
+            $this->addFlash('success', 'BI disclosure settings were saved to configuration and BI views were regenerated.');
             if ($this->analyticsPrivacySettings->hasAnonymousMinimumEnvironmentOverride()
-                || $this->analyticsPrivacySettings->hasGeoMinimumEnvironmentOverride()) {
-                $this->addFlash('warning', 'Environment variables override one or more saved BI threshold values.');
+                || $this->analyticsPrivacySettings->hasGeoMinimumEnvironmentOverride()
+                || $this->consentedTraffic->isOverriddenByEnvironment()) {
+                $this->addFlash('warning', 'Environment variables override one or more saved BI disclosure values.');
             }
         } catch (\InvalidArgumentException $e) {
             $this->addFlash('error', $e->getMessage());

@@ -216,7 +216,7 @@ type and bound, never written into SQL.
 
 For `bi_anonymous_events_v1`, `bi_anonymous_daily_v1` or
 `bi_anonymous_daily_rollup_v1`, returns one row per website and day with the
-share of that day's anonymous events the view releases: `90-100`, `50-90`,
+share of that day's events, anonymous and consented, the view releases: `90-100`, `50-90`,
 `10-50` or `0-10` percent. Days with too little traffic for a band are left
 out; they may be entirely withheld. It reads `bi_anonymous_coverage_v1`, so the
 credential needs that view too. At most 366 days per call.
@@ -392,8 +392,10 @@ Queries have no time limit of their own beyond PHP's and the database's. Use
 - **The same protections as BI users.** Suppression, current-period withholding
   and coverage come from the views. The tools cannot reach raw tables, the
   `events` table or any object outside the view catalog. The approved views
-  hold anonymous counts only; enhanced-mode rows are reachable only through a
-  private view an administrator granted to that assistant.
+  hold counts only, of anonymous events and of consented events reduced to the
+  same coarse dimensions; enhanced-mode rows with their identifiers are
+  reachable only through a private view an administrator granted to that
+  assistant.
 - **Credentials only in the header.** A credential in the address is refused.
   The server uses no cookies and sends no CORS headers, so a web page cannot
   use a visitor's browser to call it.

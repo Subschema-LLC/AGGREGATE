@@ -16,7 +16,7 @@ Routine BI users get `SELECT` on the approved views and nothing else:
 
 | Views | Contents |
 | --- | --- |
-| `bi_anonymous_events_v1`, `bi_anonymous_daily_v1`, `bi_anonymous_daily_rollup_v1`, `bi_anonymous_goals_v1`, `bi_anonymous_geo_events_v1` | Counted anonymous events, with small cells withheld or pooled |
+| `bi_anonymous_events_v1`, `bi_anonymous_daily_v1`, `bi_anonymous_daily_rollup_v1`, `bi_anonymous_goals_v1`, `bi_anonymous_geo_events_v1` | Counted anonymous and consented events, reduced to coarse dimensions, with small cells withheld or pooled |
 | `bi_anonymous_coverage_v1` | How much of each day's events the event views release, in bands |
 | The seven `bi_dim_*_v1` views, `bi_glossary_values_v1`, `bi_glossary_columns_v1` | Labels and definitions for codes, columns and websites; no traffic |
 
@@ -31,6 +31,42 @@ their column names and meanings; a change in meaning would ship as a new version
 (`_v2`) through a migration.
 
 ## Approved views
+
+### Anonymous and consented traffic
+
+The event, daily, roll-up, goal and geography views count anonymous events and
+consented events (stored as `privacy_mode = 'enhanced'`), each reduced to the
+same coarse dimensions: UTC hour or day, sanitized page path, referrer channel,
+device class, viewport bucket, geography area and goal. Identifiers and exact
+values never reach them. Each event is stored once, in one privacy mode, so
+nothing is counted twice. Consented rows whose stored path or referrer is not
+already coarse, such as older or imported rows with full URLs, are left out of
+the page views; they still count in the goal and geography views.
+
+Their last column, `consent_mode`, after any website group column, says which
+events a row counts: `anonymous`, `consented` or `combined`. How a cell is
+released depends on `split_out_consented_traffic` (default `false`):
+
+- **Off.** A cell is checked against the minimum on its total. It is shown as
+  separate `anonymous` and `consented` rows only when each part reaches the
+  minimum on its own (the daily views also need each part's withheld-hourly
+  remainder to be zero or at least the minimum); otherwise it is one `combined`
+  row. Totals are therefore no smaller than when both are counted together.
+  Daily complementary suppression, roll-up pooling, and geography pooling and
+  secondary suppression still apply, and pooled `(other)` roll-up rows are `combined`.
+- **On.** Consented rows are shown at any count, even 1, and always separately.
+  Anonymous rows must meet the minimum and every suppression rule on their own,
+  so small anonymous counts are withheld rather than carried in a combined row.
+  Roll-up `(other)` rows are then `anonymous`, and in the geography view
+  consented rows appear per area at any count while anonymous rows are pooled
+  and suppressed alone.
+
+Leave it off if any site uses implied consent (`implicit_us` in the
+[consent manager](CONSENT-MANAGER.md)), because implied consent is stored as
+consent too, and these views reach BigQuery, the Reporting API and AI
+assistants. The setting is on **Reporting → BI disclosure** as **Split out
+consented traffic**, in YAML, or `SPLIT_OUT_CONSENTED_TRAFFIC`; see
+[BI disclosure thresholds](CONFIGURATION.md#bi-disclosure-thresholds).
 
 ### `bi_anonymous_events_v1`
 
@@ -49,6 +85,7 @@ stored grain; its label is the reporting timezone.
 | `device_class` | Category | `mobile`, `tablet`, `desktop`, `bot` or `unknown`. `bot` marks [recognized bots](PRIVACY-COMPLIANCE.md#bot-traffic); filter `device_class <> 'bot'` to leave them out. |
 | `viewport_bucket` | Category | `small`, `medium`, `large` or `unknown`. |
 | `event_count` | Integer | Number of events in the cell. Not a count of people. |
+| `consent_mode` | Category | `anonymous`, `consented` or `combined`; see [anonymous and consented traffic](#anonymous-and-consented-traffic). |
 
 Use `SUM(event_count)` when a report drops a dimension. The total covers released
 cells only: summing does not re-apply suppression at the broader level or bring
@@ -72,6 +109,7 @@ is absent. UTC is that timezone unless an administrator changes it.
 | `referrer_channel` | Category | `direct`, `internal`, `search`, `social`, `email`, `referral` or `unknown`. |
 | `device_class` | Category | `mobile`, `tablet`, `desktop`, `bot` or `unknown`. `bot` marks [recognized bots](PRIVACY-COMPLIANCE.md#bot-traffic); filter `device_class <> 'bot'` to leave them out. |
 | `event_count` | Integer | Number of events in the cell. Not a count of people. |
+| `consent_mode` | Category | `anonymous`, `consented` or `combined`; see [anonymous and consented traffic](#anonymous-and-consented-traffic). |
 
 A cell is released when it reaches `anonymous_min_cell_count` **and** the part
 of it that the hourly view withholds is either zero or at least that minimum.
@@ -136,6 +174,7 @@ add up, such as page views per day for a small site.
 | `device_class` | Category | Coarse device category, or `(other)`. |
 | `event_count` | Integer | Number of events in the row. Not a count of people. |
 | `detail_level` | Category | Which dimensions are known: `page_channel_device`, `page_channel`, `page`, `channel` or `day`. |
+| `consent_mode` | Category | `anonymous`, `consented` or `combined`. Pooled `(other)` rows are `combined`, or `anonymous` when consented traffic is split out. |
 
 Cells that cannot be released in full are pooled step by step, each step only
 over what the previous one left: devices (`page_channel`), then channels
@@ -157,14 +196,14 @@ threshold after the last step is left out.
 
 How complete each event view is. One row per website, completed day in the
 [reporting timezone](#reporting-timezone) and event view, for days with at least
-`anonymous_min_cell_count` anonymous events.
+`anonymous_min_cell_count` events.
 
 | Column | Type | Meaning |
 | --- | --- | --- |
 | `website_token` | String | The website. |
 | `event_day` | Date | A completed day in the [reporting timezone](#reporting-timezone). UTC unless that setting is changed. |
 | `view_name` | String | `bi_anonymous_events_v1`, `bi_anonymous_daily_v1` or `bi_anonymous_daily_rollup_v1`. |
-| `coverage_band` | Category | Percent of the day's anonymous events the view releases: `90-100`, `50-90`, `10-50` or `0-10`. |
+| `coverage_band` | Category | Percent of the day's events, anonymous and consented, the view releases: `90-100`, `50-90`, `10-50` or `0-10`. |
 
 It reports a band, not a number: an exact share would reveal the day's total
 and so the withheld remainder. Show it next to a report so a low number reads as
@@ -174,8 +213,8 @@ threshold are left out.
 
 ### `bi_anonymous_goals_v1`
 
-One row per released daily goal cell, from anonymous events that kept an allowed
-goal code. The current UTC day and cells below `anonymous_min_cell_count` are
+One row per released daily goal cell, from anonymous and consented events that
+kept an allowed goal code. The current UTC day and cells below `anonymous_min_cell_count` are
 absent.
 
 | Column | Type | Meaning |
@@ -184,6 +223,7 @@ absent.
 | `event_day` | UTC date | A completed UTC day. |
 | `goal_event` | String | Stable goal code from `config/goals.yaml`. Labels come from `bi_dim_goal_event_v1`. |
 | `event_count` | Integer | Number of goal occurrences. Not people or unique converters. |
+| `consent_mode` | Category | `anonymous`, `consented` or `combined`; see [anonymous and consented traffic](#anonymous-and-consented-traffic). |
 
 The view deliberately leaves out event name, path, referrer, device, viewport,
 geography and identifiers. A configured goal can still be sensitive in context,
@@ -203,6 +243,7 @@ pooled rather than shown.
 | `event_name` | String | `view` for page views, or a fixed, safe interaction name. |
 | `geo_area` | Category | `continent:XX`, `country:XX`, or a pool: `continent:other` or `country:other`. |
 | `event_count` | Integer | Number of events in the cell. Not a count of people. |
+| `consent_mode` | Category | `anonymous`, `consented` or `combined`; see [anonymous and consented traffic](#anonymous-and-consented-traffic). |
 
 Small areas are combined into an `other` pool, which is itself released only when
 it reaches the threshold. When exactly one area would be hidden, the smallest
@@ -364,13 +405,15 @@ the physical type differs between database engines.
 | `created_at` | UTC date and time | The UTC hour for anonymous rows; the exact server time for enhanced rows. |
 | `archived_at` | Nullable UTC date and time | Set when maintenance has counted the row into the [archive tables](DATABASE.md#analytics-archive-and-maintenance). The row stays until retention deletes it. |
 
-**`anonymous_min_cell_count`** and **`anonymous_geo_min_cell_count`** in
-`config/aggregate*.yaml` define the thresholds the approved views publish:
+**`anonymous_min_cell_count`**, **`anonymous_geo_min_cell_count`** and
+**`split_out_consented_traffic`** in `config/aggregate*.yaml` define what the
+approved views publish:
 
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `anonymous_min_cell_count` | Integer | Threshold for the hourly, daily and roll-up event views, the daily goal view, and the coverage view's minimum day; default 5, allowed 2–1000. |
 | `anonymous_geo_min_cell_count` | Integer | Threshold for the daily geography view; default 25, allowed 10–1000. |
+| `split_out_consented_traffic` | Boolean | Show consented rows at any count and hold anonymous rows to the thresholds alone; default false. See [anonymous and consented traffic](#anonymous-and-consented-traffic). |
 
 Dashboard saves under **Reporting → BI disclosure** write YAML and regenerate
 `bi_anonymous_events_v1`, `bi_anonymous_goals_v1`, `bi_anonymous_geo_events_v1`,
@@ -378,7 +421,7 @@ Dashboard saves under **Reporting → BI disclosure** write YAML and regenerate
 after editing YAML directly, run `php bin/console app:analytics:bi-views:regenerate`.
 Server databases replace the views in place, so the reporting account's grants
 are kept. Environment overrides (`ANONYMOUS_MIN_CELL_COUNT`,
-`ANONYMOUS_GEO_MIN_CELL_COUNT`) take precedence.
+`ANONYMOUS_GEO_MIN_CELL_COUNT`, `SPLIT_OUT_CONSENTED_TRAFFIC`) take precedence.
 
 **There is no `websites` table.** Website names, domains and tokens live in
 `config/websites.yaml`. If reports need friendly names, keep a token-to-name
@@ -387,8 +430,9 @@ mapping in the BI model or in a separately governed reporting dataset.
 ## Safe query patterns
 
 Pass the website token as a parameter from your BI tool, select explicit columns,
-and name results as released counts: enhanced events and withheld cells are not in
-them.
+and name results as released counts: withheld cells are not in them, and
+consented events count only in their coarse form. Sum across `consent_mode` for
+a total unless the report is about consent.
 
 Released page views by hour:
 
@@ -462,7 +506,8 @@ opt-in, and the rules on this page apply to the copies too.
 
 For Looker Studio, Connected Sheets or other tools that read Google BigQuery,
 [BigQuery sync](BIGQUERY.md) copies the approved views to a BigQuery dataset on a
-schedule, replacing each table at every sync. Private views can be added only by
+schedule, replacing each table at every sync, so a new view column such as
+`consent_mode` arrives with the next sync. Private views can be added only by
 an explicit opt-in. The rules on this page apply to the copies too.
 
 ## Read the views over HTTP
@@ -562,6 +607,9 @@ You can query these read-only SQL views about website traffic:
 - bi_anonymous_geo_events_v1: one row per completed UTC day, website_token,
   event_name and geo_area, with event_count.
 - bi_dim_* views: labels for codes. Left join them and fall back to the code.
+- Every view but coverage ends with consent_mode: anonymous, consented or
+  combined. Sum across it for totals; a missing anonymous or consented row
+  may be inside a combined row.
 Rules:
 - Total with SUM(event_count), never COUNT(*).
 - event_count counts events or goal occurrences, not people, visitors or visits.

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Controller;
 
 use App\Controller\PrivacySettingsController;
+use App\Entities\BiDisclosure\ConsentedTrafficSplit;
+use App\Entities\BiDisclosure\ConsentedTrafficSplits;
 use App\Service\AggregateConfigLoader;
 use App\Service\AnalyticsPrivacySettings;
 use App\Service\AnonymousBiViewManager;
@@ -56,7 +58,8 @@ final class PrivacySettingsControllerTest extends TestCase
         $views = new AnonymousBiViewManager($connection);
 
         $session = new Session(new MockArraySessionStorage());
-        $controller = $this->controller($settings, $views, $session);
+        $consentedTraffic = self::consentedTraffic();
+        $controller = $this->controller($settings, $views, $session, consentedTraffic: $consentedTraffic);
 
         $response = $controller->saveAnalyticsPrivacySettings(Request::create(
             '/dashboard/settings/analytics-privacy',
@@ -65,14 +68,41 @@ final class PrivacySettingsControllerTest extends TestCase
                 '_csrf_token' => 'valid-token',
                 'anonymous_min_cell_count' => '14',
                 'anonymous_geo_min_cell_count' => '40',
+                ConsentedTrafficSplit::SETTING => '1',
             ],
         ));
 
         self::assertSame('/dashboard/privacy', $response->getTargetUrl());
         self::assertSame(
-            ['BI disclosure thresholds were saved to configuration and BI views were regenerated.'],
+            ['BI disclosure settings were saved to configuration and BI views were regenerated.'],
             $session->getFlashBag()->peek('success'),
         );
+        self::assertTrue($consentedTraffic->current()->isSplitOut());
+    }
+
+    public function testConsentedTrafficStaysPooledWhenTheBoxIsLeftClear(): void
+    {
+        $settingsConfig = $this->createStub(AggregateConfigLoader::class);
+        $settingsConfig->method('getWithEnvFallback')->willReturnCallback(
+            static fn (string $key, mixed $default = null): mixed => $default,
+        );
+        $connection = $this->createStub(Connection::class);
+        $connection->method('getDatabasePlatform')->willReturn(new SQLitePlatform());
+        $consentedTraffic = self::consentedTraffic(ConsentedTrafficSplit::splitOut());
+        $controller = $this->controller(
+            new AnalyticsPrivacySettings($settingsConfig),
+            new AnonymousBiViewManager($connection),
+            new Session(new MockArraySessionStorage()),
+            consentedTraffic: $consentedTraffic,
+        );
+
+        $controller->saveAnalyticsPrivacySettings(Request::create(
+            '/dashboard/settings/analytics-privacy',
+            'POST',
+            ['_csrf_token' => 'valid-token', 'anonymous_min_cell_count' => '5', 'anonymous_geo_min_cell_count' => '25'],
+        ));
+
+        self::assertFalse($consentedTraffic->current()->isSplitOut());
     }
 
     #[DataProvider('invalidThresholds')]
@@ -190,6 +220,7 @@ final class PrivacySettingsControllerTest extends TestCase
             $settings,
             new AnonymousBiViewManager($this->createStub(Connection::class)),
             $logger,
+            self::consentedTraffic(),
         );
         $authorizationChecker = $this->createStub(AuthorizationCheckerInterface::class);
         $authorizationChecker->method('isGranted')->willReturn(true);
@@ -201,7 +232,8 @@ final class PrivacySettingsControllerTest extends TestCase
                 self::callback(static fn (array $context): bool =>
                     $context['analytics_privacy_settings_error'] === true
                     && $context['anonymous_min_cell_count'] === 5
-                    && $context['anonymous_geo_min_cell_count'] === 25),
+                    && $context['anonymous_geo_min_cell_count'] === 25
+                    && $context['split_out_consented_traffic'] === false),
             )
             ->willReturn('dashboard');
 
@@ -222,6 +254,7 @@ final class PrivacySettingsControllerTest extends TestCase
         Session $session,
         bool $csrfValid = true,
         bool $admin = true,
+        ?ConsentedTrafficSplits $consentedTraffic = null,
     ): PrivacySettingsController {
         $config = $this->createStub(AggregateConfigLoader::class);
         $config->method('isDashboardEnabled')->willReturn(true);
@@ -231,6 +264,7 @@ final class PrivacySettingsControllerTest extends TestCase
             $settings,
             $views,
             $this->createStub(LoggerInterface::class),
+            $consentedTraffic ?? self::consentedTraffic(),
         );
 
         $authorizationChecker = $this->createStub(AuthorizationCheckerInterface::class);
@@ -257,5 +291,29 @@ final class PrivacySettingsControllerTest extends TestCase
         $controller->setContainer($container);
 
         return $controller;
+    }
+
+    private static function consentedTraffic(?ConsentedTrafficSplit $initial = null): ConsentedTrafficSplits
+    {
+        return new class ($initial ?? ConsentedTrafficSplit::pooled()) implements ConsentedTrafficSplits {
+            public function __construct(private ConsentedTrafficSplit $minimum)
+            {
+            }
+
+            public function current(): ConsentedTrafficSplit
+            {
+                return $this->minimum;
+            }
+
+            public function save(ConsentedTrafficSplit $minimum): void
+            {
+                $this->minimum = $minimum;
+            }
+
+            public function isOverriddenByEnvironment(): bool
+            {
+                return false;
+            }
+        };
     }
 }
