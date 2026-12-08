@@ -365,6 +365,14 @@ final class DropInScriptsTest extends TestCase
         self::assertStringNotContainsString('"respectGpc"', $scripts->consentScript(false, $siteId)['content'], 'the default is not sent');
         $settings->save($siteId, ['name' => 'Choices', 'consent_type' => 'explicit_us', 'close_button' => 'hidden']);
         self::assertStringContainsString('"consentType":"explicit_us","closeButton":"hidden"', $scripts->standaloneConsentScript(false, $siteId)['content']);
+        // The standalone request form reaches its own banner with GRANT's values only while GRANT is chosen.
+        $settings->save($siteId, ['name' => 'Choices', 'grant_url' => 'https://grant.example.test/', 'grant_site_key' => $key]);
+        $standalone = $scripts->standaloneConsentScript(false, $siteId)['content'];
+        self::assertStringContainsString('"formspreeEndpoint":"","grantUrl":"https://grant.example.test","grantSiteKey":"'.$key.'","categories":', $standalone);
+        $settings->save($siteId, ['name' => 'Choices', 'formspree_endpoint' => 'https://formspree.io/f/abc123']);
+        $standalone = $scripts->standaloneConsentScript(false, $siteId)['content'];
+        self::assertStringContainsString('"formspreeEndpoint":"https://formspree.io/f/abc123","categories":', $standalone);
+        self::assertStringNotContainsString('"grantUrl"', $standalone);
         $settings->save($siteId, ['name' => 'Choices </script>']);
         // Invalid built-in controls cannot block the independent option.
         $sites->configuration($siteId)->updateMany(static fn (): array => ['consent_manager' => ['enabled' => 'invalid']]);

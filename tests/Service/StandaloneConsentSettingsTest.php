@@ -74,7 +74,7 @@ final class StandaloneConsentSettingsTest extends TestCase
         ]);
         self::assertSame([
             'name' => 'Store privacy', 'privacy_policy_url' => 'https://example.org/privacy?lang=en#choices',
-            'formspree_endpoint' => 'https://formspree.io/f/AbC123',
+            'formspree_endpoint' => 'https://formspree.io/f/AbC123', 'grant_url' => '', 'grant_site_key' => '',
             'categories' => ['analytics', 'ads_v2', 'custom-purpose'], 'respect_gpc' => false,
             'consent_lifetime_days' => 1, 'revision' => '2026-10',
         ], $normalized);
@@ -130,6 +130,16 @@ final class StandaloneConsentSettingsTest extends TestCase
         foreach (['http://formspree.io/f/abc', 'https://formspree.io/abc', 'https://other.example/f/abc', 'https://formspree.io.evil.example/f/abc', 'https://user@formspree.io/f/abc', 'https://formspree.io:443/f/abc', 'https://formspree.io/f/', 'https://formspree.io/f/abc-def', 'https://formspree.io/f/abc_def', 'https://formspree.io/f/abc/extra', 'https://formspree.io/f/abc?recipient=other', 'https://formspree.io/f/abc#fragment'] as $index => $url) {
             yield 'unsafe endpoint '.$index => [['formspree_endpoint' => $url], '.formspree_endpoint'];
         }
+        $key = 'gsk_'.str_repeat('0a', 20);
+        foreach ([null, 7, [], 'http://grant.example', '/grant', 'https://', 'https://user:pass@grant.example', 'https://grant.example/?site=1', 'https://grant.example/#intake', 'https://grant.example/a b', 'https://grant.example\\@other.example', "https://grant.example/\n", 'https://grant.example/'.str_repeat('x', 2048)] as $index => $url) {
+            yield 'unsafe GRANT address '.$index => [['grant_url' => $url, 'grant_site_key' => $key], '.grant_url'];
+        }
+        foreach ([null, 7, [], 'gsk_short', 'gsk_'.str_repeat('A', 40), 'key_'.str_repeat('a', 40), 'gsk_'.str_repeat('a', 41), 'gsk_'.str_repeat('g', 40)] as $index => $value) {
+            yield 'malformed GRANT site key '.$index => [['grant_url' => 'https://grant.example', 'grant_site_key' => $value], '.grant_site_key'];
+        }
+        yield 'GRANT address without a site key' => [['grant_url' => 'https://grant.example'], '.grant_url and standalone_consent.grant_site_key must both be set'];
+        yield 'GRANT site key without an address' => [['grant_site_key' => $key], '.grant_url and standalone_consent.grant_site_key must both be set'];
+        yield 'GRANT beside Formspree' => [['formspree_endpoint' => 'https://formspree.io/f/abc', 'grant_url' => 'https://grant.example', 'grant_site_key' => $key], '.formspree_endpoint and standalone_consent.grant_url are both set'];
         foreach ([null, 'false', 'true', 0, 1, []] as $index => $value) {
             yield 'strict GPC boolean '.$index => [['respect_gpc' => $value], '.respect_gpc'];
         }
@@ -304,6 +314,29 @@ final class StandaloneConsentSettingsTest extends TestCase
     private function sitePath(string $id, string $suffix = ''): string
     {
         return $this->projectDir.'/config/tag-manager/sites/'.$id.$suffix.'.yaml';
+    }
+
+    public function testGrantProviderIsSavedTrimmedAndReachesTheBrowserOnlyWhileChosen(): void
+    {
+        $key = 'gsk_'.str_repeat('0123456789', 4);
+        $saved = $this->settings->save($this->firstId, ['grant_url' => ' https://example.org/grant/ ', 'grant_site_key' => ' '.$key.' ']);
+        self::assertSame(['', 'https://example.org/grant', $key], [$saved['formspree_endpoint'], $saved['grant_url'], $saved['grant_site_key']]);
+        self::assertSame($saved, $this->settings->get($this->firstId));
+        self::assertSame(['standalone_consent' => $saved], Yaml::parse($this->settings->exportYaml($this->firstId)));
+        $browser = $this->settings->browserConfig($this->firstId);
+        self::assertSame(['name', 'privacyPolicyUrl', 'formspreeEndpoint', 'grantUrl', 'grantSiteKey', 'categories', 'respectGpc', 'consentLifetimeDays', 'revision', 'storageKey'], array_keys($browser));
+        self::assertSame(['', 'https://example.org/grant', $key], [$browser['formspreeEndpoint'], $browser['grantUrl'], $browser['grantSiteKey']]);
+
+        // Formspree, and no provider at all, ship exactly the keys they always had.
+        $this->settings->save($this->firstId, ['formspree_endpoint' => 'https://formspree.io/f/abc123']);
+        $formspree = $this->settings->browserConfig($this->firstId);
+        self::assertSame(['name', 'privacyPolicyUrl', 'formspreeEndpoint', 'categories', 'respectGpc', 'consentLifetimeDays', 'revision', 'storageKey'], array_keys($formspree));
+        self::assertSame('https://formspree.io/f/abc123', $formspree['formspreeEndpoint']);
+        self::assertSame(['', ''], [$this->settings->get($this->firstId)['grant_url'], $this->settings->get($this->firstId)['grant_site_key']]);
+
+        // Existing YAML with only formspree_endpoint still loads unchanged.
+        $this->writeSite($this->secondId, ['standalone_consent' => ['formspree_endpoint' => 'https://formspree.io/f/old']]);
+        self::assertSame(array_replace(StandaloneConsentSettings::DEFAULTS, ['name' => 'Portal', 'formspree_endpoint' => 'https://formspree.io/f/old']), $this->settings->get($this->secondId));
     }
 
     public function testLayoutAndOtherTagsMustUseListedCategoriesAndReachTheBrowser(): void

@@ -56,9 +56,9 @@ final class DocumentationLinksTest extends TestCase
 
         self::assertTrue($links->isEnabled());
         self::assertSame(DocumentationLinks::DEFAULT_URL, $links->baseUrl());
-        self::assertSame('https://subschema-llc.github.io/aggregate/', $links->url('home'));
-        self::assertSame('https://subschema-llc.github.io/aggregate/operate/updates#switch-methods', $links->url('updates.switch'));
-        self::assertSame('https://subschema-llc.github.io/aggregate/operate/updates#switch-methods', $links->reference('updates.switch'));
+        self::assertSame('https://subschema-llc.github.io/AGGREGATE/', $links->url('home'));
+        self::assertSame('https://subschema-llc.github.io/AGGREGATE/operate/updates#switch-methods', $links->url('updates.switch'));
+        self::assertSame('https://subschema-llc.github.io/AGGREGATE/operate/updates#switch-methods', $links->reference('updates.switch'));
         self::assertFalse($links->hasEnvironmentOverride());
     }
 

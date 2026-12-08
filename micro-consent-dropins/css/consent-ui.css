@@ -55,6 +55,8 @@
 .mc-notice { background: #edf4fb; background: color-mix(in srgb, var(--mc-accent) 8%, var(--mc-background)); border-left: 4px solid var(--mc-accent); padding: .75rem; }
 .mc-error { color: #9e1f17 !important; font-weight: 600; }
 .mc-request-status { color: var(--mc-text); }
+/* GRANT's honeypot field: off screen, so only form-filling bots fill it. */
+.mc-request-trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 .mc-status { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* layout: bar. A full-width bar across the bottom of the window; on wide
    screens the text sits on the left and the buttons on the right. */

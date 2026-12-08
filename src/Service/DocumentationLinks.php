@@ -20,7 +20,7 @@ namespace App\Service;
 final class DocumentationLinks
 {
     public const CONFIG_KEY = 'documentation_url';
-    public const DEFAULT_URL = 'https://subschema-llc.github.io/aggregate/';
+    public const DEFAULT_URL = 'https://subschema-llc.github.io/AGGREGATE/';
     public const MAX_LENGTH = 2048;
 
     /**

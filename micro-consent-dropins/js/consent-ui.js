@@ -31,10 +31,15 @@
       return parsed.protocol === 'https:' && !parsed.username && !parsed.password && !!parsed.hostname;
     } catch (error) { return false; }
   }
+  // A GRANT by Subschema install's address, as the server's ConsentGrantIntake
+  // accepts it: absolute HTTPS, without credentials, a query or a fragment.
+  function grantUrl(value) {
+    return value === '' || (policyUrl(value) && !/[?#]/.test(value));
+  }
   var input = own(window, 'MicroConsentConfig');
   if (input === absent) input = {};
   if (!record(input)) { validConfig = false; input = {}; }
-  var keys = ['name', 'privacyPolicyUrl', 'formspreeEndpoint', 'categories', 'respectGpc', 'consentLifetimeDays', 'revision', 'storageKey', 'aggregateNamespace', 'text', 'theme', 'buttons', 'layout', 'externalTags', 'regions', 'defaultRegion', 'consentType', 'closeButton', 'defaultGranted'];
+  var keys = ['name', 'privacyPolicyUrl', 'formspreeEndpoint', 'grantUrl', 'grantSiteKey', 'categories', 'respectGpc', 'consentLifetimeDays', 'revision', 'storageKey', 'aggregateNamespace', 'text', 'theme', 'buttons', 'layout', 'externalTags', 'regions', 'defaultRegion', 'consentType', 'closeButton', 'defaultGranted'];
   try {
     Object.getOwnPropertyNames(input).forEach(function (key) {
       if (keys.indexOf(key) === -1 || own(input, key) === absent) validConfig = false;
@@ -91,7 +96,10 @@
     "requestUnavailable": "This request could not be sent. Use the contact information in this website’s privacy notice.",
     "requestSending": "Sending your request to Formspree…",
     "requestFailed": "Your request could not be submitted. Your entries are still here; retry or use the contact information in this website’s privacy notice.",
-    "requestSent": "Your request was submitted to Formspree for this website’s operator. The operator must review and process it; submission does not erase stored data."
+    "requestSent": "Your request was submitted to Formspree for this website’s operator. The operator must review and process it; submission does not erase stored data.",
+    "requestGrantDisclosure": "Submitting this form sends your email address, request type, and optional message to this website’s GRANT install, the service its operator uses for privacy requests. GRANT emails you a link to confirm the request, and nothing is acted on until you open it. Nothing is sent until you submit. No visitor identifier or page address is added. Do not include sensitive information.",
+    "requestGrantSending": "Sending your request to this website’s GRANT install…",
+    "requestGrantSent": "Check your email: this website’s GRANT install sent you a link to confirm this request. Nothing is acted on until you open it, and confirming it does not erase stored data."
   };
   // Labels allow 120 UTF-8 bytes; paragraphs and messages allow 1,000.
   var labelKeys = ["title", "privacyLink", "reject", "accept", "manage", "save", "reopen", "close", "dismiss", "dismissReject", "settingsLabel", "preferencesTab", "requestsTab", "categoriesLegend", "categories", "categoryTags", "requestEmail", "requestType", "requestAccess", "requestDelete", "requestCorrect", "requestOptOut", "requestMessage", "requestSubmit"];
@@ -217,6 +225,8 @@
     formspreeEndpoint: option('formspreeEndpoint', '', function (value) {
       return boundedText(value, 2048, true) && (value === '' || /^https:\/\/formspree\.io\/f\/[A-Za-z0-9]+$/.test(value));
     }),
+    grantUrl: option('grantUrl', '', grantUrl),
+    grantSiteKey: option('grantSiteKey', '', function (value) { return value === '' || (typeof value === 'string' && /^gsk_[0-9a-f]{40}$/.test(value)); }),
     categories: option('categories', ['analytics', 'functional', 'marketing'], function (value) {
       return Array.isArray(value) && value.length > 0 && value.length <= 10 && value.indexOf('analytics') !== -1
         && value.every(function (category, index) {
@@ -240,10 +250,15 @@
     closeButton: option('closeButton', '', validCloseButton),
     defaultGranted: option('defaultGranted', null, validCategoryList)
   };
+  // The request form sends to one provider: Formspree, or GRANT with both its
+  // address and site key. Half a GRANT setting, or both providers, fails closed.
+  if (!config.grantUrl !== !config.grantSiteKey || (config.formspreeEndpoint && config.grantUrl)) validConfig = false;
+  config.grantUrl = config.grantUrl.replace(/\/+$/, '');
   // A tag waiting for a category the banner does not ask about could never run.
   if (!config.externalTags.every(function (tag) { return config.categories.indexOf(tag.category) !== -1; })) validConfig = false;
   // Invalid settings deny everything, so no tag is listed or started.
   if (!validConfig) config.externalTags = [];
+  var requestProvider = !validConfig ? '' : config.formspreeEndpoint ? 'formspree' : config.grantUrl ? 'grant' : '';
   var rawRegions = Array.isArray(config.regions) ? config.regions : [];
   var regions = [];
   rawRegions.forEach(function (r) {
@@ -710,11 +725,28 @@
     });
     parent.appendChild(row);
   }
+  // The request form's wording for the configured provider. GRANT has its own
+  // disclosure, sending and sent lines, so Formspree's name never shows for it.
+  var grantText = {requestDisclosure: 'requestGrantDisclosure', requestSending: 'requestGrantSending', requestSent: 'requestGrantSent'};
+  function requestText(key) {
+    return t(requestProvider === 'grant' && own(grantText, key) !== absent ? grantText[key] : key);
+  }
+  // GRANT's intake: a JSON body with the public site key, sent without cookies
+  // and with only this website's origin as referrer. opt-out is GRANT's opt_out.
+  function grantRequest(fields) {
+    return {
+      method: 'POST', mode: 'cors', credentials: 'omit', cache: 'no-store', referrerPolicy: 'strict-origin',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({site_key: config.grantSiteKey, kind: fields.kind === 'opt-out' ? 'opt_out' : fields.kind,
+        email: fields.email, name: '', details: fields.details, website: fields.website})
+    };
+  }
   function requestForm(parent) {
-    var disclosure = element('p', t('requestDisclosure'));
+    var disclosure = element('p', requestText('requestDisclosure'));
     disclosure.id = 'mc-request-disclosure'; parent.appendChild(disclosure);
     var form = element('form');
-    form.id = 'mc-request-form'; form.method = 'post'; form.action = config.formspreeEndpoint;
+    form.id = 'mc-request-form'; form.method = 'post';
+    if (requestProvider === 'formspree') form.action = config.formspreeEndpoint;
     form.setAttribute('aria-describedby', disclosure.id);
     function field(tag, name, text) {
       var row = element('div', null, 'mc-field');
@@ -732,6 +764,16 @@
     type.value = 'access';
     var message = field('textarea', 'message', t('requestMessage'));
     message.maxLength = 2000; message.rows = 3;
+    // GRANT drops a request whose website field is filled: people never see
+    // it or reach it with the keyboard, so only form-filling bots fill it.
+    var trap = null;
+    if (requestProvider === 'grant') {
+      var trapRow = element('div', null, 'mc-request-trap'); trapRow.setAttribute('aria-hidden', 'true');
+      var trapLabel = element('label', 'Website'); trapLabel.htmlFor = 'mc-request-website';
+      trap = element('input'); trap.id = trapLabel.htmlFor; trap.name = 'website'; trap.type = 'text';
+      trap.tabIndex = -1; trap.autocomplete = 'off';
+      trapRow.appendChild(trapLabel); trapRow.appendChild(trap); form.appendChild(trapRow);
+    }
     var submit = element('button', t('requestSubmit'), 'mc-button'); submit.type = 'submit'; form.appendChild(submit);
     var feedback = element('p', '', 'mc-request-status'); feedback.id = 'mc-request-status';
     feedback.setAttribute('role', 'status'); feedback.setAttribute('aria-live', 'polite'); form.appendChild(feedback);
@@ -747,23 +789,41 @@
         || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/.test(text)) {
         feedback.textContent = t('requestInvalid'); return;
       }
-      if (!validConfig || !config.formspreeEndpoint || typeof window.fetch !== 'function') {
+      if (!requestProvider || typeof window.fetch !== 'function') {
         feedback.textContent = t('requestUnavailable'); return;
       }
-      var data = new FormData();
-      data.append('email', address); data.append('request_type', kind); data.append('message', text);
-      pending = true; submit.disabled = true; feedback.textContent = t('requestSending');
+      var grant = requestProvider === 'grant';
+      var data = grant ? null : new FormData();
+      if (data) { data.append('email', address); data.append('request_type', kind); data.append('message', text); }
+      pending = true; submit.disabled = true; feedback.textContent = requestText('requestSending');
       function failed() { feedback.textContent = t('requestFailed'); }
+      function sent() {
+        email.value = ''; message.value = ''; if (trap) trap.value = '';
+        feedback.textContent = requestText('requestSent');
+      }
+      // GRANT answers 202 once it has emailed the confirmation link, and 422
+      // with its own explanation, shown as plain text. Anything else failed.
+      function grantAnswer(response) {
+        if (response && response.status === 202) { sent(); return; }
+        if (!response || response.status !== 422 || typeof response.json !== 'function') { failed(); return; }
+        return Promise.resolve().then(function () { return response.json(); }).then(function (body) {
+          var error = own(body, 'error');
+          if (typeof error === 'string' && error.trim() !== '') feedback.textContent = error.trim().slice(0, 1000);
+          else failed();
+        }, failed);
+      }
       var submission;
       try {
-        submission = window.fetch(config.formspreeEndpoint, {
-          method: 'POST', body: data, headers: {'Accept': 'application/json'}, credentials: 'omit', referrerPolicy: 'no-referrer'
-        });
+        submission = grant
+          ? window.fetch(config.grantUrl + '/intake/privacy-requests', grantRequest({
+            kind: kind, email: address, details: text, website: typeof trap.value === 'string' ? trap.value : ''}))
+          : window.fetch(config.formspreeEndpoint, {
+            method: 'POST', body: data, headers: {'Accept': 'application/json'}, credentials: 'omit', referrerPolicy: 'no-referrer'
+          });
       } catch (error) { submission = Promise.reject(error); }
-      Promise.resolve(submission).then(function (response) {
+      Promise.resolve(submission).then(grant ? grantAnswer : function (response) {
         if (!response || response.ok !== true) { failed(); return; }
-        email.value = ''; message.value = '';
-        feedback.textContent = t('requestSent');
+        sent();
       }, failed).then(function () { pending = false; submit.disabled = false; });
     });
     parent.appendChild(form);
@@ -824,7 +884,7 @@
     var tabs = element('div', null, 'mc-tabs'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', t('settingsLabel'));
     preferenceTab = button(t('preferencesTab'), function () { selectPanel(false); }); preferenceTab.id = 'mc-preferences-tab';
     preferenceTab.setAttribute('role', 'tab'); preferenceTab.setAttribute('aria-controls', 'mc-preferences'); tabs.appendChild(preferenceTab);
-    if (validConfig && config.formspreeEndpoint) {
+    if (requestProvider) {
       requestTab = button(t('requestsTab'), function () { selectPanel(true); }); requestTab.id = 'mc-requests-tab';
       requestTab.setAttribute('role', 'tab'); requestTab.setAttribute('aria-controls', 'mc-requests'); tabs.appendChild(requestTab);
     }

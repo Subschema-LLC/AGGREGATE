@@ -307,7 +307,7 @@ the full version in the selected Makefile DSN or Compose environment; see
 ## Documentation site
 
 The public documentation site at
-[subschema-llc.github.io/aggregate](https://subschema-llc.github.io/aggregate/) is
+[subschema-llc.github.io/AGGREGATE](https://subschema-llc.github.io/AGGREGATE/) is
 built from the Markdown files in this repository; there is no separate copy to
 maintain. [website/pages.mjs](website/pages.mjs) lists which files are published,
 at which address and in which sidebar section. Keep writing links the way GitHub

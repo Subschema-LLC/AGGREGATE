@@ -2,7 +2,7 @@
 
 MicroConsent is an optional, independent banner and preferences dialog. It can
 run on a static website without the server, the built-in consent manager, Google,
-or Formspree. Optional adapters connect its choices to the tracker/tag manager or
+Formspree or GRANT. Optional adapters connect its choices to the tracker/tag manager or
 to Google Consent Mode signals. Install one consent manager per page.
 
 **These examples are engineering guidance, not legal advice.** Choosing a region
@@ -47,7 +47,8 @@ its nonce. If embedding the JavaScript inline, include the stylesheet explicitly
 | --- | --- |
 | `name` | `'Privacy choices'`. Shown in the title; 1–120 bytes. |
 | `privacyPolicyUrl` | `''`. An absolute HTTPS link to your privacy notice, or `''` for none. |
-| `formspreeEndpoint` | `''`. See [the request form](#optional-privacy-request-form-with-formspree). |
+| `formspreeEndpoint` | `''`. A Formspree form for the [request form](#optional-privacy-request-form-formspree-or-grant). |
+| `grantUrl`, `grantSiteKey` | `''`. A GRANT by Subschema install for the [request form](#optional-privacy-request-form-formspree-or-grant); both or neither, and never with `formspreeEndpoint`. |
 | `categories` | `['analytics', 'functional', 'marketing']`. 1–10 unique lowercase names, including `analytics`. |
 | `respectGpc` | `true`. See below. |
 | `consentLifetimeDays` | `180`. 1–365. |
@@ -233,32 +234,102 @@ gate the provider's loader. Review each tag's consent checks, network behavior,
 retention and international transfers. This is not an IAB TCF implementation or
 a certification that a provider honors the choices.
 
-## Optional privacy-request form with Formspree
+## Optional privacy-request form (Formspree or GRANT)
 
-Leave `formspreeEndpoint: ''` to disable the request form. To enable it, create
-your own Formspree form and supply its exact HTTPS endpoint:
+The banner can offer a **Privacy request** tab whose form sends a visitor's
+request to one provider you choose: your own **Formspree** form, or your
+**GRANT by Subschema** install. Leave `formspreeEndpoint`, `grantUrl` and
+`grantSiteKey` all `''` to leave the form off. Setting Formspree and GRANT
+together, or only one of the two GRANT settings, is a configuration error: like
+any invalid setting, it keeps every optional category denied and shows no form.
+These settings are public browser configuration, not secrets.
+
+```javascript
+// Formspree:
+formspreeEndpoint: 'https://formspree.io/f/xyzabcde',
+// or GRANT:
+grantUrl: 'https://grant.example.com',
+grantSiteKey: 'gsk_0123456789abcdef0123456789abcdef01234567',
+```
+
+Nothing is sent until a visitor submits the form, and opening the tab is not a
+consent choice. A submission is one `POST` request without cookies or other
+credentials. It does not add page addresses, tracker IDs, website tokens,
+consent records, event data or any identifier, and the form stores nothing in
+the browser. Visitors should not include passwords, financial details or other
+unnecessary sensitive information in their message.
+
+| Provider | Address | What it receives | Success | CSP `connect-src` |
+| --- | --- | --- | --- | --- |
+| Formspree | `formspreeEndpoint` | Form fields `email`, `request_type` (`access`, `delete`, `correct` or `opt-out`) and `message`, with `Accept: application/json` and no referrer | Any `2xx` | `https://formspree.io` |
+| GRANT | `grantUrl` + `/intake/privacy-requests` | JSON `{"site_key", "kind", "email", "name", "details", "website"}` with only your website's origin as referrer (see below) | `202` only | Your GRANT install's origin, for example `https://grant.example.com` |
+
+With either provider, a failed request keeps what the visitor typed so they can
+try again, and a successful one clears it.
+
+### Formspree
+
+Create your own Formspree form and supply its exact HTTPS endpoint:
 `https://formspree.io/f/ID`, with the actual alphanumeric ID. URLs on other hosts,
 query strings, fragments and credentials are rejected. No placeholder endpoint
-is sent anywhere. This setting is public browser configuration, not a secret.
-
-The form sends **email, request type, and message** only after a visitor submits
-it. It does not automatically attach page URLs, tracker IDs, website tokens,
-consent records, or event data. Visitors should not include passwords, financial
-details or other unnecessary sensitive information in their message.
+is sent anywhere.
 
 Formspree is a **third-party recipient** and handles the network request,
 including ordinary connection metadata such as the submitter's IP address.
 Disclose that recipient and review its terms, account retention, recipient
-location, security, activation requirements and spam controls. Your site's CSP
-must allow the configured submission origin if the form is enabled. Test your
-own endpoint and delivery before offering it to visitors.
+location, security, activation requirements and spam controls. Formspree does
+not confirm the requester's email address. Test your own endpoint and delivery
+before offering it to visitors.
+
+### GRANT by Subschema
+
+GRANT is a separate consent-first CRM. Set `grantUrl` to your GRANT install's
+absolute HTTPS address (a path is allowed; credentials, a query or a fragment
+are not, and a trailing slash is removed) and `grantSiteKey` to the public site
+key GRANT issued for this website: `gsk_` followed by 40 lowercase hexadecimal
+digits. The key only lets the website origins GRANT lists for it submit
+requests, so **list this website's origin for the key in GRANT** (GRANT's
+`intake-site:add` command) and keep that list to your own origins.
+
+The form posts to `grantUrl` followed by `/intake/privacy-requests`, with
+`Content-Type: application/json`, `mode: 'cors'`, `credentials: 'omit'`,
+`cache: 'no-store'` and `referrerPolicy: 'strict-origin'`:
+
+```json
+{"site_key": "gsk_…", "kind": "opt_out", "email": "visitor@example.com", "name": "", "details": "Their message", "website": ""}
+```
+
+`kind` is the type the visitor chose, with **opt-out** sent as GRANT's
+`opt_out`. `details` is their message (up to 2,000 characters), empty when left
+blank. This form has no name field, so `name` is always empty. `website` is a
+hidden field people never see or reach with the keyboard; it stays empty unless
+a bot fills it, and GRANT then drops the request.
+
+GRANT answers `202` once it has emailed the requester a link to confirm the
+request; nothing is acted on until they open it, and the form says so. When
+GRANT refuses a request (`422`, for example an invalid email address), the form
+shows GRANT's explanation as plain text. Any other answer, including `200`, or
+no answer, counts as a failure.
+
+### Wording for each provider
+
+The request form's wording names its provider. `requestDisclosure`,
+`requestSending` and `requestSent` name Formspree and show only with Formspree.
+With GRANT, `requestGrantDisclosure`, `requestGrantSending` and
+`requestGrantSent` take their places: they name this website's GRANT install,
+say that a confirmation link is emailed, and say that no identifier or page
+address is added. A Formspree wording change therefore never shows with GRANT,
+or the other way round. Both sets can be changed in `text` and per region.
+
+### What a request does not do
 
 A successful submission means the request was sent. It does not verify the
-requester's identity, erase analytics data, complete an access/export request,
-or satisfy the operator's response duties. Your organization must receive,
-authenticate where appropriate, evaluate, fulfill and respond to requests through
-its own process. Do not treat sending this form as the sole way to change browser
-choices: those controls work immediately without submitting to Formspree.
+requester's identity (beyond GRANT's email confirmation), erase analytics data,
+complete an access/export request, or satisfy the operator's response duties.
+Your organization must receive, authenticate where appropriate, evaluate,
+fulfill and respond to requests through its own process. Do not treat sending
+this form as the sole way to change browser choices: those controls work
+immediately without submitting a request.
 
 ## JavaScript API
 

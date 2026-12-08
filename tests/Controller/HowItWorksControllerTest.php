@@ -40,9 +40,9 @@ final class HowItWorksControllerTest extends WebTestCase
         self::assertSelectorExists('a[href="/how-it-works/data-visualization"]');
         self::assertSelectorExists('a[href="/"]');
         // Each section links to its guide on the documentation site, without sending a referrer.
-        self::assertSelectorExists('a[href="https://subschema-llc.github.io/aggregate/privacy/compliance#strict-collection-profile"][rel="noopener noreferrer"][target="_blank"]');
-        self::assertSelectorExists('a[href="https://subschema-llc.github.io/aggregate/reporting/connect-bi"]');
-        self::assertSelectorExists('a[href="https://subschema-llc.github.io/aggregate/"]');
+        self::assertSelectorExists('a[href="https://subschema-llc.github.io/AGGREGATE/privacy/compliance#strict-collection-profile"][rel="noopener noreferrer"][target="_blank"]');
+        self::assertSelectorExists('a[href="https://subschema-llc.github.io/AGGREGATE/reporting/connect-bi"]');
+        self::assertSelectorExists('a[href="https://subschema-llc.github.io/AGGREGATE/"]');
         // Operator how-to lives in the guides; the page no longer hardcodes a tracker namespace.
         self::assertStringNotContainsString('window.Aggregate', (string) $client->getResponse()->getContent());
         self::assertDoesNotMatchRegularExpression(
@@ -61,8 +61,8 @@ final class HowItWorksControllerTest extends WebTestCase
         self::assertSelectorTextContains('h1', 'Data Structure for Visualization');
         self::assertSelectorTextContains('body', 'bi_anonymous_events_v1');
         self::assertSelectorTextContains('body', 'Connection checklist');
-        self::assertSelectorExists('a[href="https://subschema-llc.github.io/aggregate/reporting/connect-bi"][rel="noopener noreferrer"]');
-        self::assertSelectorExists('a[href="https://subschema-llc.github.io/aggregate/reporting/bi-glossary#view-only-grants"]');
+        self::assertSelectorExists('a[href="https://subschema-llc.github.io/AGGREGATE/reporting/connect-bi"][rel="noopener noreferrer"]');
+        self::assertSelectorExists('a[href="https://subschema-llc.github.io/AGGREGATE/reporting/bi-glossary#view-only-grants"]');
     }
 
     public function testUiImportMapServesItsRuntimeDependencies(): void

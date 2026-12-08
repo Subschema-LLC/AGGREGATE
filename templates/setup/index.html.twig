@@ -75,7 +75,7 @@
                 <div class="field"><label class="label" for="setup-consent-option">Consent controls</label>
                     <div class="select"><select id="setup-consent-option" name="consent_option">
                         <option value="builtin"{% if consent_option == 'builtin' %} selected{% endif %}>Simple built-in banner (when enabled)</option>
-                        <option value="standalone"{% if consent_option == 'standalone' %} selected{% endif %}>Standalone banner + optional Formspree requests</option>
+                        <option value="standalone"{% if consent_option == 'standalone' %} selected{% endif %}>Standalone banner + optional Formspree or GRANT requests</option>
                         <option value="external"{% if consent_option == 'external' %} selected{% endif %}>My own consent manager</option>
                     </select></div>
                 </div>
@@ -106,8 +106,8 @@
         {% endif %}
         {% if consent_option == 'standalone' and site_id %}
         <div class="box mt-5">
-            <h3 class="title is-5">Standalone banner + optional Formspree requests</h3>
-            <p>This independent option stores category choices and supports Global Privacy Control. Requests are disabled until you configure your own Formspree endpoint. Formspree receives submitted contact details; sending a request does not delete data or fulfill it.</p>
+            <h3 class="title is-5">Standalone banner + optional Formspree or GRANT requests</h3>
+            <p>This independent option stores category choices and supports Global Privacy Control. Requests are disabled until you configure your own Formspree endpoint or your GRANT by Subschema address and site key. The provider you choose receives submitted contact details; GRANT emails the requester a link to confirm, and Formspree does not. Sending a request does not delete data or fulfill it.</p>
             <p class="mt-3">The hosted URL follows your saved settings. The download bundles the banner, styles, and {{ app_branding.name }} adapter; it is a snapshot to redeploy after changes. Install only one banner.</p>
             <div class="buttons mt-3">
                 <a class="button is-primary" href="{{ path('app_standalone_consent', {siteId: site_id}) }}">Configure standalone option</a>
