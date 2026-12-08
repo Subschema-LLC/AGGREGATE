@@ -24,7 +24,7 @@ final class FirstRunSetup
     /** Mirrors App\Service\AppBranding::DEFAULT_NAME; branding is not configured yet. */
     public const PRODUCT_NAME = 'Aggregate Analytics';
     /** Mirrors App\Service\DocumentationLinks::DEFAULT_URL; documentation_url is not configured yet. */
-    public const DOCUMENTATION_URL = 'https://subschema-llc.github.io/aggregate/';
+    public const DOCUMENTATION_URL = 'https://subschema-llc.github.io/AGGREGATE/';
     public const CSRF_COOKIE = 'aggregate_setup_csrf';
     /** Marks every response from this page, so the browser can tell which requests reach PHP. */
     public const MARKER_HEADER = 'X-Aggregate-Setup';
