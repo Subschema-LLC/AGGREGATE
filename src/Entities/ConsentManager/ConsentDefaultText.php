@@ -142,5 +142,15 @@ final class ConsentDefaultText
             .'retry or use the contact information in this website’s privacy notice.',
         'request_sent' => 'Your request was submitted to Formspree for this website’s operator. '
             .'The operator must review and process it; submission does not erase stored data.',
+        'request_grant_disclosure' => 'Submitting this form sends your email address, request '
+            .'type, and optional message to this website’s GRANT install, the service its '
+            .'operator uses for privacy requests. GRANT emails you a link to confirm the request, '
+            .'and nothing is acted on until you open it. Nothing is sent until you submit. '
+            .'No visitor identifier or page address is added. Do not include sensitive '
+            .'information.',
+        'request_grant_sending' => 'Sending your request to this website’s GRANT install…',
+        'request_grant_sent' => 'Check your email: this website’s GRANT install sent you a link '
+            .'to confirm this request. Nothing is acted on until you open it, and confirming it '
+            .'does not erase stored data.',
     ];
 }
