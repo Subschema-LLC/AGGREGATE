@@ -58,9 +58,10 @@ nine parts, and a preview that updates as you edit:
 - **Regional consent rules**: optional regions, each with its own consent
   behavior and wording; see [Regions and the close button](#regions-and-the-close-button).
 - **Privacy requests**: an optional form that sends data privacy requests to
-  your GRANT by Subschema install or to a Formspree form. Choose the provider,
-  then fill in only its settings (GRANT's address and site key, or the Formspree
-  form ID), the request types and the wording; see
+  your GRANT by Subschema install or to a Formspree form. Choose the provider
+  under **Send requests to**, then fill in only its settings (GRANT's address
+  and site key, or the Formspree form ID, which shows once Formspree is
+  chosen), the request types and the wording; see
   [Privacy requests](#privacy-requests).
 - **Tracker list**: an optional view listing the trackers your settings account
   for, grouped by consent category, with its wording; see
