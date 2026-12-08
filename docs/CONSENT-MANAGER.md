@@ -58,9 +58,10 @@ nine parts, and a preview that updates as you edit:
 - **Regional consent rules**: optional regions, each with its own consent
   behavior and wording; see [Regions and the close button](#regions-and-the-close-button).
 - **Privacy requests**: an optional form that sends data privacy requests to
-  your GRANT by Subschema install or to a Formspree form. Choose the provider,
-  then fill in only its settings (GRANT's address and site key, or the Formspree
-  form ID), the request types and the wording; see
+  your GRANT by Subschema install or to a Formspree form. Choose the provider
+  under **Send requests to**, then fill in only its settings (GRANT's address
+  and site key, or the Formspree form ID, which shows once Formspree is
+  chosen), the request types and the wording; see
   [Privacy requests](#privacy-requests).
 - **Tracker list**: an optional view listing the trackers your settings account
   for, grouped by consent category, with its wording; see
@@ -390,8 +391,9 @@ instead. The Escape key hides the banner for the current page in every type.
 
 The banner can show two more views in its dialog, each off by default: a
 [privacy request form](#privacy-requests) and a [tracker list](#tracker-list).
-Each one you turn on adds a link-styled button beside the privacy notice link.
-The button opens the view in the same dialog and moves focus to its heading;
+Each one you turn on adds a link-styled button to the row of links under the
+choice buttons, beside the privacy notice link, so the choices come first and
+the links read as more information. The button opens the view in the same dialog and moves focus to its heading;
 the × is hidden while it is shown, and **Back** returns to the choices with
 focus on the banner’s title. Opening a view is not a consent choice: it
 changes no category, stores nothing, and fires no analytics, tag manager or

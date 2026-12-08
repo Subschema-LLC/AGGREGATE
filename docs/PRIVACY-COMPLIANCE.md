@@ -746,14 +746,16 @@ consent-gated unless separately assessed.
 
 MicroConsent stores a preference record with a revision and configurable review
 lifetime; the default 180 days is not a statutory consent period or authenticated
-server-side consent receipt. An optional Formspree endpoint enables explicit
-user-submitted requests containing email, request type and message, without
-automatically attaching page URLs, tracking IDs, website tokens or event data.
-Formspree is a third-party recipient and also handles ordinary connection
-metadata. Disclose and review its processing, account retention and security.
-Submission does not verify identity, process a right, or delete data; the operator
-must manage and respond to requests separately. Browser consent choices do not
-require a Formspree submission.
+server-side consent receipt. An optional Formspree endpoint, or a GRANT by
+Subschema address and site key, enables explicit user-submitted requests
+containing email, request type and message, without automatically attaching page
+URLs, tracking IDs, website tokens or event data. Formspree is a third-party
+recipient; GRANT is the install you configure, which emails the requester a link to
+confirm the request. Either also handles ordinary connection metadata. Disclose
+and review its processing, account retention and security. Submission does not
+verify identity, process a right, or delete data; the operator must manage and
+respond to requests separately. Browser consent choices do not require a
+request.
 
 ## Suggested notice language
 

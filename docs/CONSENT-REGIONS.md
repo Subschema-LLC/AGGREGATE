@@ -28,7 +28,7 @@ Each file is a complete **example** per-site mapping with:
 - `consent_manager.enabled: false` to avoid installing the built-in banner too;
 - separate `standalone_consent` settings, optional categories denied until chosen;
 - a tag manager enabled with one tracker script requiring `consent: analytics`;
-- GPC handling enabled and Formspree submissions disabled by default.
+- GPC handling enabled and Formspree or GRANT requests disabled by default.
 
 Run `php bin/console app:tag-manager:sites` to find the intended website's public
 instance ID and configuration path. Merge the example deliberately into
@@ -194,10 +194,10 @@ statutory regional duration. Update the revision after relevant purpose or notic
 changes. Stored category choices are not an authenticated server-side consent
 receipt or proof that every legal requirement was met.
 
-Optional Formspree requests are separate from browser choices. Enabling an
-endpoint discloses the visitor's submitted email, request type and message to
-Formspree; ordinary network metadata also reaches that recipient. Review and
-explain its processing and retention. Submitting a form does not itself fulfill
+Optional Formspree or GRANT requests are separate from browser choices.
+Enabling a provider discloses the visitor's submitted email, request type and
+message to Formspree or to your GRANT install; ordinary network metadata also
+reaches that recipient. Review and explain its processing and retention. Submitting a form does not itself fulfill
 a rights request, verify identity, or delete historical data. The operator must
 handle those duties through its own process.
 

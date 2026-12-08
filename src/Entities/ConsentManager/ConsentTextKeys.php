@@ -10,6 +10,9 @@ namespace App\Entities\ConsentManager;
  * and `categories` maps category names to labels. The built-in banner's
  * request_formspree_* keys replace request_intro and request_sent when its
  * privacy request form posts to Formspree, so GRANT's wording never shows there.
+ * The standalone banner's request_grant_* keys replace request_disclosure,
+ * request_sending and request_sent when its form posts to GRANT, so Formspree's
+ * name never shows there.
  */
 final class ConsentTextKeys
 {
@@ -61,6 +64,8 @@ final class ConsentTextKeys
             'request_submit' => self::LABEL, 'request_invalid' => self::PARAGRAPH,
             'request_unavailable' => self::PARAGRAPH, 'request_sending' => self::PARAGRAPH,
             'request_failed' => self::PARAGRAPH, 'request_sent' => self::PARAGRAPH,
+            'request_grant_disclosure' => self::PARAGRAPH,
+            'request_grant_sending' => self::PARAGRAPH, 'request_grant_sent' => self::PARAGRAPH,
         ],
     ];
 }

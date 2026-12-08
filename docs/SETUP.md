@@ -30,7 +30,7 @@ tracker installation method:
 | Consent option | Behavior |
 | --- | --- |
 | Simple built-in banner | Existing self-hosted `AggregateConsent` category chooser, when enabled for the site; optional privacy request form (GRANT or Formspree) and tracker list |
-| Standalone banner + optional Formspree requests | Independent `MicroConsent` banner, separate settings, GPC handling and optional user-submitted request form |
+| Standalone banner + optional Formspree or GRANT requests | Independent `MicroConsent` banner, separate settings, GPC handling and optional user-submitted request form, sent to Formspree or GRANT |
 | My own consent manager | Omit a supplied banner and connect the existing CMP yourself |
 
 The standalone choice opens **Configure standalone option** at
@@ -275,10 +275,14 @@ Google Consent Mode is a separate signal-only adapter in the standalone source
 directory: it does not load Google and does not block provider requests by itself.
 The original built-in CMP and its stored choices remain separate.
 
-Formspree forms are disabled when the endpoint is blank. Enabling an exact
-`https://formspree.io/f/ID` endpoint sends a visitor's email, request type and
-message to that third party only when they submit. Explain that recipient and
-its handling of connection metadata. Submission does not verify identity,
+The request form is off while its Formspree and GRANT settings are blank, and
+sends to one of them when set. An exact `https://formspree.io/f/ID` endpoint
+sends a visitor's email, request type and message to that third party only when
+they submit. A GRANT by Subschema address and site key send the same fields to
+your GRANT install, which emails the requester a link to confirm the request;
+list the website's origin for that key in GRANT (`intake-site:add`). Explain the
+recipient and its handling of connection metadata, and allow its origin in your
+Content Security Policy's `connect-src`. Submission does not verify identity,
 fulfill a rights request or erase event history. Browser choices work without
 sending a request. See [standalone setup and limits](../micro-consent-dropins/README.md)
 and the [settings reference](CONFIGURATION.md#standalone-consent-settings).

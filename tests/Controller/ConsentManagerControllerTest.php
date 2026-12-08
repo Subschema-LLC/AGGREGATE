@@ -584,8 +584,8 @@ final class ConsentManagerControllerTest extends TestCase
     {
         $key = 'gsk_'.str_repeat('0123456789abcdef', 2).'01234567';
         $page = new Crawler((string) $this->index(['site' => $this->siteId])->getContent());
-        self::assertSame('grant', $page->filter('#consent-requests-provider option[selected]')->attr('value'));
-        self::assertSame(['grant', 'formspree'], $page->filter('#consent-requests-provider option')->each(static fn (Crawler $option): string => (string) $option->attr('value')));
+        self::assertSame('grant', $page->filter('#consent-requests-provider input[checked]')->attr('value'));
+        self::assertSame(['grant', 'formspree'], $page->filter('#consent-requests-provider input[type="radio"]')->each(static fn (Crawler $option): string => (string) $option->attr('value')));
         self::assertSame('formspree', $page->filter('#consent-requests-formspree-form')->closest('[data-request-provider]')?->attr('data-request-provider'));
         self::assertSame('formspree', $page->filter('#consent-text-request_formspree_disclosure')->closest('[data-request-provider]')?->attr('data-request-provider'));
         self::assertSame('grant', $page->filter('#consent-text-request_intro')->closest('[data-request-provider]')?->attr('data-request-provider'));
@@ -599,7 +599,7 @@ final class ConsentManagerControllerTest extends TestCase
         self::assertSame(['enabled' => true, 'provider' => 'formspree', 'formspree_form' => 'xyzAbc12', 'kinds' => ['access', 'delete']],
             Yaml::parseFile($this->sitePath($this->siteId))['consent_manager']['privacy_requests'], 'the GRANT address and key are not saved');
         $page = $this->view($request, $this->siteId);
-        self::assertSame('formspree', $page->filter('#consent-requests-provider option[selected]')->attr('value'));
+        self::assertSame('formspree', $page->filter('#consent-requests-provider input[checked]')->attr('value'));
         self::assertSame('xyzAbc12', $page->filter('#consent-requests-formspree-form')->attr('value'));
         self::assertNull($page->filter('[data-request-text="request_formspree_disclosure"]')->attr('hidden'));
         self::assertNotNull($page->filter('[data-request-text="request_intro"]')->attr('hidden'), 'GRANT’s promise of an email is not previewed');
@@ -615,7 +615,7 @@ final class ConsentManagerControllerTest extends TestCase
         self::assertSame($before, file_get_contents($this->sitePath($this->siteId)));
         $page = $this->view($request, $this->siteId);
         self::assertSame('https://formspree.io/f/xyzAbc12', $page->filter('#consent-requests-formspree-form')->attr('value'));
-        self::assertSame('formspree', $page->filter('#consent-requests-provider option[selected]')->attr('value'));
+        self::assertSame('formspree', $page->filter('#consent-requests-provider input[checked]')->attr('value'));
     }
 
     public function testTheTrackerListIsSavedPreviewedWithTheSavedTagsAndRestoredAfterAnError(): void
