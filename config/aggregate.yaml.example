@@ -433,7 +433,7 @@ environments:
 #   variable takes precedence.
 #   Example: https://collect.example.com
 #
-# documentation_url (optional, default: https://subschema-llc.github.io/aggregate/)
+# documentation_url (optional, default: https://subschema-llc.github.io/AGGREGATE/)
 #   Where the dashboard's documentation and help links open; also shown in
 #   command-line messages. Page paths such as operate/updates are appended, so
 #   your own site needs matching pages. Set to "" to hide links to external
