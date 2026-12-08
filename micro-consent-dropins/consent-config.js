@@ -17,8 +17,14 @@ window.MicroConsentConfig = {
   name: 'Example website',
   // An absolute HTTPS link to your privacy notice, or '' for no link.
   privacyPolicyUrl: '',
-  // Your own Formspree form, 'https://formspree.io/f/ID', or '' for no request form.
+  // The privacy request form sends to one provider; leave all three '' for no
+  // form. Formspree: your own form, 'https://formspree.io/f/ID'.
   formspreeEndpoint: '',
+  // Or GRANT by Subschema: your GRANT install's HTTPS address and the public
+  // site key it issued for this website ('gsk_' and 40 lowercase hex digits).
+  // Both are needed, and formspreeEndpoint must then be ''.
+  grantUrl: '',
+  grantSiteKey: '',
   // 1-10 lowercase category names, including analytics. Each starts denied.
   categories: ['analytics', 'functional', 'marketing'],
   // Honor the browser's Global Privacy Control signal: marketing stays denied.
@@ -96,7 +102,9 @@ window.MicroConsentConfig = {
     // statusApplied: 'Your privacy choices have been applied.',
     // statusNotSaved: 'They could not be saved. Choose again on your next visit.',
     // statusOtherTab: 'Privacy choices were updated in another tab.',
-    // Privacy request form, shown only with formspreeEndpoint.
+    // Privacy request form, shown only with formspreeEndpoint or grantUrl and
+    // grantSiteKey. requestDisclosure, requestSending and requestSent name
+    // Formspree and show only with it; GRANT shows the three requestGrant lines.
     // requestDisclosure: 'Submitting this form sends your email address, request type, and optional message to Formspree for this website’s operator. Nothing is sent until you submit. No visitor identifier or page URL is added. Do not include sensitive information.',
     // requestEmail: 'Email address',
     // requestType: 'Request type',
@@ -111,6 +119,9 @@ window.MicroConsentConfig = {
     // requestSending: 'Sending your request to Formspree…',
     // requestFailed: 'Your request could not be submitted. Your entries are still here; retry or use the contact information in this website’s privacy notice.',
     // requestSent: 'Your request was submitted to Formspree for this website’s operator. The operator must review and process it; submission does not erase stored data.',
+    // requestGrantDisclosure: 'Submitting this form sends your email address, request type, and optional message to this website’s GRANT install, the service its operator uses for privacy requests. GRANT emails you a link to confirm the request, and nothing is acted on until you open it. Nothing is sent until you submit. No visitor identifier or page address is added. Do not include sensitive information.',
+    // requestGrantSending: 'Sending your request to this website’s GRANT install…',
+    // requestGrantSent: 'Check your email: this website’s GRANT install sent you a link to confirm this request. Nothing is acted on until you open it, and confirming it does not erase stored data.',
   },
 
   // Colors as '#RRGGBB'. Text, links and button labels need 4.5:1 contrast

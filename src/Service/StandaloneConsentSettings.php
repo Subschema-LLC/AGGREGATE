@@ -4,15 +4,23 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Entities\ConsentManager\ConsentGrantIntake;
 use Symfony\Component\Yaml\Yaml;
 
-/** Independent per-website settings for the downloadable consent banner. */
+/**
+ * Independent per-website settings for the downloadable consent banner. Its request
+ * form posts to a Formspree form (formspree_endpoint) or a GRANT by Subschema install
+ * (grant_url and the public grant_site_key, which only lets the origins GRANT lists
+ * submit requests the requester confirms by email), and is off while both are empty.
+ */
 class StandaloneConsentSettings
 {
     public const DEFAULTS = [
         'name' => 'Privacy choices',
         'privacy_policy_url' => '',
         'formspree_endpoint' => '',
+        'grant_url' => '',
+        'grant_site_key' => '',
         'categories' => ['analytics', 'functional', 'marketing'],
         'respect_gpc' => true,
         'consent_lifetime_days' => 180,
@@ -58,10 +66,15 @@ class StandaloneConsentSettings
     {
         $settings = $this->get($siteId);
 
+        // GRANT's settings only while it is the provider, so a Formspree or
+        // form-less banner gets exactly the settings it always had.
         return [
             'name' => $settings['name'],
             'privacyPolicyUrl' => $settings['privacy_policy_url'],
             'formspreeEndpoint' => $settings['formspree_endpoint'],
+        ] + ($settings['grant_url'] === '' ? [] : [
+            'grantUrl' => $settings['grant_url'], 'grantSiteKey' => $settings['grant_site_key'],
+        ]) + [
             'categories' => $settings['categories'],
             'respectGpc' => $settings['respect_gpc'],
             'consentLifetimeDays' => $settings['consent_lifetime_days'],
@@ -83,7 +96,7 @@ class StandaloneConsentSettings
         foreach (['name' => 120, 'revision' => 64] as $field => $maximum) {
             $settings[$field] = self::text($settings[$field], $field, $maximum, false);
         }
-        foreach (['privacy_policy_url', 'formspree_endpoint'] as $field) {
+        foreach (['privacy_policy_url', 'formspree_endpoint', 'grant_url'] as $field) {
             $settings[$field] = self::text($settings[$field], $field, 2048, true);
         }
         $policy = $settings['privacy_policy_url'];
@@ -94,6 +107,7 @@ class StandaloneConsentSettings
         if ($endpoint !== '' && preg_match('~^https://formspree\.io/f/[A-Za-z0-9]+$~D', $endpoint) !== 1) {
             throw new \InvalidArgumentException('standalone_consent.formspree_endpoint must be empty or https://formspree.io/f/ followed by an alphanumeric form ID, without a query or fragment.');
         }
+        $settings = self::grantProvider($settings);
         if (!is_bool($settings['respect_gpc'])) {
             throw new \InvalidArgumentException('standalone_consent.respect_gpc must be a YAML boolean (true or false).');
         }
@@ -125,6 +139,37 @@ class StandaloneConsentSettings
         }
 
         return $settings + $appearance;
+    }
+
+    /**
+     * Both GRANT settings or neither, never beside formspree_endpoint; grant_url
+     * loses trailing slashes.
+     *
+     * @param array<string, mixed> $settings
+     * @return array<string, mixed>
+     */
+    private static function grantProvider(array $settings): array
+    {
+        $key = $settings['grant_site_key'];
+        $url = ConsentGrantIntake::grantUrl($settings['grant_url'], 'standalone_consent.grant_url');
+        $key = ConsentGrantIntake::siteKey(
+            is_string($key) ? trim($key) : $key,
+            'standalone_consent.grant_site_key',
+        );
+        if (($url === '') !== ($key === '')) {
+            throw new \InvalidArgumentException(
+                'standalone_consent.grant_url and standalone_consent.grant_site_key must both be '
+                .'set to send privacy requests to GRANT, or both be empty.',
+            );
+        }
+        if ($url !== '' && $settings['formspree_endpoint'] !== '') {
+            throw new \InvalidArgumentException(
+                'standalone_consent.formspree_endpoint and standalone_consent.grant_url are both '
+                .'set. The request form sends to one provider: leave the other one empty.',
+            );
+        }
+
+        return array_replace($settings, ['grant_url' => $url, 'grant_site_key' => $key]);
     }
 
     private static function text(mixed $value, string $field, int $maximum, bool $allowEmpty): string

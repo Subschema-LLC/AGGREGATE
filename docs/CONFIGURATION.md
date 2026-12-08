@@ -1007,7 +1007,7 @@ container and Twig globals are rebuilt.
 The optional independent banner uses `standalone_consent` in
 `config/tag-manager/sites/<site-id>.yaml`. Find instance IDs with
 `php bin/console app:tag-manager:sites`. In **Setup → Install scripts**, select
-**Standalone banner + optional Formspree requests**, then **Configure standalone
+**Standalone banner + optional Formspree or GRANT requests**, then **Configure standalone
 option** to edit that mapping. Downloads include configured JavaScript and YAML.
 This source is separate from `consent_manager` and `tag_manager`; its save preserves
 those mappings and unrelated settings. It has no uppercase environment-variable
@@ -1019,17 +1019,39 @@ standalone_consent:
   name: Example website
   privacy_policy_url: 'https://www.example.com/privacy'
   formspree_endpoint: ''
+  grant_url: ''
+  grant_site_key: ''
   categories: [analytics, functional, marketing]
   respect_gpc: true
   consent_lifetime_days: 180
   revision: '1'
 ```
 
+The request form sends to one provider, or is off while all three request
+settings are empty. With Formspree, set only `formspree_endpoint`:
+
+```yaml
+standalone_consent:
+  formspree_endpoint: 'https://formspree.io/f/xyzabcde'
+```
+
+With GRANT by Subschema, set both GRANT keys and leave `formspree_endpoint`
+empty. List the website's origin for the site key in GRANT (`intake-site:add`
+there), or GRANT refuses its requests:
+
+```yaml
+standalone_consent:
+  grant_url: 'https://grant.example.com'
+  grant_site_key: gsk_0123456789abcdef0123456789abcdef01234567
+```
+
 | Key | Validation and default |
 | --- | --- |
 | `name` | Defaults to the registered website's name; nonempty, at most 120 UTF-8 bytes |
 | `privacy_policy_url` | Empty or an absolute HTTPS URL without credentials; default empty |
-| `formspree_endpoint` | Empty or exactly `https://formspree.io/f/` plus an alphanumeric ID; empty disables the request form |
+| `formspree_endpoint` | Empty or exactly `https://formspree.io/f/` plus an alphanumeric ID. The form posts `email`, `request_type` and `message` as form fields there, without a referrer. Needs `https://formspree.io` in a Content Security Policy's `connect-src` |
+| `grant_url` | Empty or the absolute HTTPS address of your GRANT by Subschema install, without credentials, a query or a fragment; a trailing slash is removed. The form posts JSON `site_key`, `kind`, `email`, `name` (always empty), `details` and a hidden `website` field to this address followed by `/intake/privacy-requests`, with only the website's origin as referrer. Needs that origin in `connect-src` |
+| `grant_site_key` | Empty or the public site key GRANT issued: `gsk_` followed by 40 lowercase hexadecimal digits. Required with `grant_url`, and refused without it |
 | `categories` | 1–10 unique category names including `analytics`; 1–32 lowercase letters, digits, underscores or hyphens, beginning with a letter; `none` and prototype keys reserved |
 | `respect_gpc` | YAML boolean; default `true`; active GPC denies marketing and sets do-not-sell, never grants analytics |
 | `consent_lifetime_days` | Integer 1–365; default 180; an operational review interval, not a legal consent lifetime |
@@ -1039,6 +1061,15 @@ standalone_consent:
 | `buttons` | Optional `show` (from `reject`, `accept`, `manage`; `reject` required) and `reopen` (`bottom-right`, `bottom-left` or `hidden`) |
 | `layout` | `card` (default) or `bar`, a full-width bar across the bottom of the window |
 | `external_tags` | Optional list of up to 30 tags the website loads itself: a unique `id`, the `name` visitors see and a `category` from `categories`; see [layout and other tags](../micro-consent-dropins/README.md#layout-and-other-tags) |
+
+Setting `formspree_endpoint` together with `grant_url`, or only one of the two
+GRANT keys, is refused. Each provider has its own request wording: the
+`request_disclosure`, `request_sending` and `request_sent` text names Formspree
+and shows only with it, and `request_grant_disclosure`, `request_grant_sending`
+and `request_grant_sent` replace them with GRANT, saying that GRANT emails a
+confirmation link. The browser receives GRANT's two keys only while GRANT is the
+provider. What each provider receives is described in the
+[standalone guide](../micro-consent-dropins/README.md#optional-privacy-request-form-formspree-or-grant).
 
 Text is trimmed and rejects control characters. The built-in banner's
 equivalent settings are `consent_manager` in the same file, edited on the
@@ -1056,9 +1087,9 @@ independent static core needs no server and can omit both optional adapters; see
 These controls are not a region detector or legal certification. The
 [regional examples](CONSENT-REGIONS.md) all use a conservative initial script gate.
 Enhanced denial alone leaves anonymous SDK measurement possible, and already
-loaded scripts need withdrawal/cleanup handling. Enabling Formspree makes it a
-recipient of submitted request information; a successful submission does not
-complete the operator's rights-request duties.
+loaded scripts need withdrawal/cleanup handling. Enabling Formspree or GRANT
+makes it a recipient of submitted request information; a successful submission
+does not complete the operator's rights-request duties.
 
 ## Administration pages
 
@@ -1072,7 +1103,7 @@ administration. Each settings page loads the data needed for its own task.
 | Branding | `/dashboard/branding` | Identity, logos, colors, typography |
 | Collection controls | `/dashboard/collection` | Collection switch, exclusions, optional local geography |
 | Setup | `/dashboard/setup` | Guided installation, separate built-in/standalone/external consent choice, script copy/download, optional minification |
-| Standalone consent settings | `/dashboard/setup/standalone/<site-id>` | Independent per-site banner settings and optional Formspree request endpoint |
+| Standalone consent settings | `/dashboard/setup/standalone/<site-id>` | Independent per-site banner settings and optional Formspree or GRANT request form |
 | Tag manager | `/dashboard/tag-manager` | Per-website tags that load scripts, send Aggregate events, call library methods or run custom JavaScript, with consent, triggers, variables and YAML downloads |
 | BI disclosure | `/dashboard/privacy` | YAML-backed event and geography thresholds with BI view regeneration |
 | Users | `/dashboard/users` | Administrators and standard users: create, change access, reset passwords, delete; the **Permission groups** tab manages roles ([guide](USERS-AND-PERMISSIONS.md)) |

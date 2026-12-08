@@ -282,6 +282,122 @@ test('invalid and failed Formspree submissions retain user input and never alter
   assert.equal(app.state().analytics, false); assert.equal(app.text('Submit privacy request').disabled, false);
 });
 
+const grantKey = 'gsk_' + '0123456789abcdef0123456789abcdef01234567';
+const grantConfig = (extra = {}) => ({grantUrl: 'https://privacy.example/grant/', grantSiteKey: grantKey, ...extra});
+const grantForm = app => {
+  app.byId('mc-request-email').value = ' person@example.test '; app.byId('mc-request-request_type').value = 'opt-out';
+  app.byId('mc-request-message').value = ' Please stop. '; app.byId('mc-request-form').dispatchEvent({type: 'submit'});
+};
+
+test('GRANT receives the exact intake request: JSON with the site key, opt_out, no cookies, origin-only referrer', async () => {
+  let resolve; const pending = new Promise(done => { resolve = done; });
+  const app = runtime({config: grantConfig({privacyPolicyUrl: 'https://site.example/privacy'}), fetch: () => pending});
+  assert.equal(app.all.some(node => node.className === 'mc-error'), false);
+  app.window.MicroConsent.openRequests(); assert.equal(app.requests.length, 0, 'opening the form sends nothing');
+  assert.equal(app.byId('mc-request-form').action, undefined, 'the form has no native fallback address');
+  grantForm(app); app.byId('mc-request-form').dispatchEvent({type: 'submit'});
+  assert.equal(app.requests.length, 1);
+  const request = app.requests[0];
+  assert.equal(request.url, 'https://privacy.example/grant/intake/privacy-requests');
+  assert.deepEqual(Object.keys(request.payload), ['site_key', 'kind', 'email', 'name', 'details', 'website']);
+  assert.deepEqual(request.payload, {site_key: grantKey, kind: 'opt_out', email: 'person@example.test', name: '', details: 'Please stop.', website: ''});
+  assert.equal(typeof request.body, 'string');
+  assert.deepEqual(clean(request.headers), {'Content-Type': 'application/json'});
+  for (const [key, value] of Object.entries({method: 'POST', mode: 'cors', credentials: 'omit', cache: 'no-store', referrerPolicy: 'strict-origin'})) assert.equal(request[key], value, key);
+  assert.doesNotMatch(request.body, /private-context|not-to-be-sent|micro_consent/);
+  assert.equal(app.text('Submit privacy request').disabled, true);
+  assert.equal(app.byId('mc-request-status').textContent, 'Sending your request to this website’s GRANT install…');
+  resolve({status: 202, ok: true}); await new Promise(setImmediate);
+  assert.match(app.byId('mc-request-status').textContent, /^Check your email: this website’s GRANT install sent you a link to confirm/);
+  assert.equal(app.byId('mc-request-email').value, ''); assert.equal(app.byId('mc-request-message').value, '');
+  assert.equal(app.text('Submit privacy request').disabled, false);
+  assert.equal(app.operations.length, 0); assert.equal(app.session.size, 0); assert.equal(app.cookies.size, 0);
+  assert.equal(app.window.dataLayer, undefined); assert.equal(app.state().analytics, false);
+  for (const kind of ['access', 'delete', 'correct']) {
+    const each = runtime({config: grantConfig()});
+    each.byId('mc-request-email').value = 'person@example.test'; each.byId('mc-request-request_type').value = kind;
+    each.byId('mc-request-form').dispatchEvent({type: 'submit'});
+    assert.equal(each.requests[0].payload.kind, kind);
+  }
+});
+
+test('GRANT 422 shows its explanation as plain text; other answers and network errors keep the entries', async () => {
+  const answers = [
+    [() => Promise.resolve({status: 422, json: () => Promise.resolve({error: '  <b>This website is not allowed</b> ' + 'x'.repeat(1200)})}), /^<b>This website is not allowed<\/b> x+$/],
+    [() => Promise.resolve({status: 422, json: () => Promise.resolve({error: ''})}), /could not be submitted/],
+    [() => Promise.resolve({status: 422, json: () => Promise.reject(Error('not json'))}), /could not be submitted/],
+    [() => Promise.resolve({status: 200, ok: true}), /could not be submitted/],
+    [() => Promise.resolve({status: 201, ok: true}), /could not be submitted/],
+    [() => Promise.resolve({status: 500, ok: false, json: () => Promise.resolve({error: 'private server detail'})}), /could not be submitted/],
+    [() => Promise.reject(Error('private network detail')), /could not be submitted/],
+    [() => { throw Error('private synchronous detail'); }, /could not be submitted/]
+  ];
+  for (const [fetch, expected] of answers) {
+    const app = runtime({config: grantConfig(), fetch});
+    grantForm(app); await new Promise(setImmediate); await new Promise(setImmediate);
+    const shownText = app.byId('mc-request-status').textContent;
+    assert.match(shownText, expected); assert.ok(shownText.length <= 1000);
+    assert.doesNotMatch(shownText, /private/);
+    assert.equal(app.byId('mc-request-email').value, ' person@example.test ');
+    assert.equal(app.byId('mc-request-message').value, ' Please stop. ');
+    assert.equal(app.text('Submit privacy request').disabled, false);
+    assert.equal(app.all.some(node => node.tagName === 'B'), false);
+    assert.equal(app.state().analytics, false); assert.equal(app.operations.length, 0);
+  }
+});
+
+test('GRANT form has a labelled honeypot people never reach, sent as website', () => {
+  const app = runtime({config: grantConfig()});
+  const trap = app.byId('mc-request-website');
+  assert.equal(trap.name, 'website'); assert.equal(trap.tabIndex, -1); assert.equal(trap.autocomplete, 'off');
+  assert.equal(trap.parentElement.className, 'mc-request-trap'); assert.equal(trap.parentElement.getAttribute('aria-hidden'), 'true');
+  assert.ok(app.all.some(node => node.tagName === 'LABEL' && node.htmlFor === trap.id));
+  app.window.MicroConsent.openRequests();
+  assert.equal(app.byId('mc-dialog').querySelectorAll().filter(node => node.tabIndex !== -1).includes(trap), false);
+  trap.value = 'https://spam.example'; grantForm(app);
+  assert.equal(app.requests[0].payload.website, 'https://spam.example');
+  const formspree = runtime({config: {formspreeEndpoint: 'https://formspree.io/f/abc'}});
+  assert.equal(formspree.byId('mc-request-website'), undefined, 'the Formspree form is unchanged');
+});
+
+test('each provider shows only its own wording, and region and banner overrides still apply', () => {
+  const formspreeLines = /Formspree/;
+  const grant = runtime({config: grantConfig()});
+  grant.window.MicroConsent.openRequests();
+  const disclosure = grant.byId('mc-request-disclosure').textContent;
+  assert.match(disclosure, /to this website’s GRANT install/); assert.match(disclosure, /emails you a link to confirm/);
+  assert.match(disclosure, /No visitor identifier or page address is added/);
+  assert.equal(grant.all.some(node => formspreeLines.test(node.textContent)), false, 'Formspree is never named for GRANT');
+  const formspree = runtime({config: {formspreeEndpoint: 'https://formspree.io/f/abc'}});
+  assert.match(formspree.byId('mc-request-disclosure').textContent, /^Submitting this form sends your email address, request type, and optional message to Formspree/);
+  assert.equal(formspree.all.some(node => /GRANT/.test(node.textContent)), false);
+
+  // A Formspree override never shows for GRANT; GRANT's own overrides do, per region too.
+  const regions = [{id: 'eu', name: 'Europe', text: {requestGrantDisclosure: 'EU: GRANT for this website receives your request.'}}, {id: 'us', name: 'United States', default: true}];
+  const overridden = runtime({config: grantConfig({text: {requestDisclosure: 'Sent to Formspree.', requestGrantSending: 'Sending to GRANT.'}, regions, defaultRegion: 'eu'})});
+  assert.equal(overridden.all.some(node => node.className === 'mc-error'), false);
+  assert.equal(overridden.byId('mc-request-disclosure').textContent, 'EU: GRANT for this website receives your request.');
+  grantForm(overridden); assert.equal(overridden.byId('mc-request-status').textContent, 'Sending to GRANT.');
+  const us = runtime({config: grantConfig({regions, defaultRegion: 'us'})});
+  assert.match(us.byId('mc-request-disclosure').textContent, /^Submitting this form sends your email address, request type, and optional message to this website’s GRANT install/);
+});
+
+test('GRANT settings fail closed when malformed, half set, or beside Formspree', () => {
+  for (const config of [
+    grantConfig({grantUrl: 'http://privacy.example'}), grantConfig({grantUrl: 'https://privacy.example/?site=1'}), grantConfig({grantUrl: 'https://privacy.example/#x'}),
+    grantConfig({grantUrl: 'https://user:pass@privacy.example'}), grantConfig({grantUrl: 'https://privacy.example/\n'}), grantConfig({grantUrl: 'privacy.example'}),
+    grantConfig({grantSiteKey: 'gsk_short'}), grantConfig({grantSiteKey: grantKey.toUpperCase()}), grantConfig({grantSiteKey: grantKey + '\n'}), grantConfig({grantSiteKey: 7}),
+    {grantUrl: 'https://privacy.example'}, {grantSiteKey: grantKey}, grantConfig({formspreeEndpoint: 'https://formspree.io/f/abc'})
+  ]) {
+    const app = runtime({config}); app.window.MicroConsent.setConsent({analytics: true});
+    assert.equal(app.state().analytics, false, JSON.stringify(config));
+    assert.ok(app.all.some(node => node.className === 'mc-error'));
+    assert.equal(app.byId('mc-request-form'), undefined); assert.equal(app.byId('mc-requests-tab'), undefined); assert.equal(app.requests.length, 0);
+  }
+  const off = runtime({config: {grantUrl: '', grantSiteKey: '', formspreeEndpoint: ''}});
+  assert.equal(off.all.some(node => node.className === 'mc-error'), false); assert.equal(off.byId('mc-request-form'), undefined);
+});
+
 const configFile = fs.readFileSync(path.join(base, 'micro-consent-dropins/consent-config.js'), 'utf8');
 function configFrom(source) {
   const sandbox = {window: {}};
@@ -293,13 +409,13 @@ const buttonsIn = (app, parent) => parent.children.filter(node => node.tagName =
 
 test('the shipped config file is valid, and uncommenting every option reproduces the defaults exactly', () => {
   const shipped = configFrom(configFile);
-  assert.deepEqual(Object.keys(shipped), ['name', 'privacyPolicyUrl', 'formspreeEndpoint', 'categories', 'respectGpc', 'consentLifetimeDays', 'revision', 'storageKey', 'aggregateNamespace', 'text', 'theme', 'buttons']);
+  assert.deepEqual(Object.keys(shipped), ['name', 'privacyPolicyUrl', 'formspreeEndpoint', 'grantUrl', 'grantSiteKey', 'categories', 'respectGpc', 'consentLifetimeDays', 'revision', 'storageKey', 'aggregateNamespace', 'text', 'theme', 'buttons']);
   const plain = runtime({config: shipped});
   assert.equal(plain.all.some(node => node.className === 'mc-error'), false);
   assert.equal(plain.text('Example website: privacy choices').tagName, 'H2');
 
   const everything = configFrom(configFile.replace(/^(\s*)\/\/ (\w+: .*)$/gm, '$1$2'));
-  assert.ok(Object.keys(everything.text).length >= 39, 'every wording key is listed in the file');
+  assert.ok(Object.keys(everything.text).length >= 42, 'every wording key is listed in the file');
   assert.deepEqual(Object.keys(everything.theme).length, 7);
   assert.deepEqual(everything.buttons, {show: ['reject', 'accept', 'manage'], reopen: 'bottom-right'});
   const explicit = runtime({config: everything});

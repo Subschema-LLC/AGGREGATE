@@ -16,6 +16,8 @@ standalone_consent:
   name: Example website
   privacy_policy_url: 'https://www.example.com/privacy'
   formspree_endpoint: '' # Optional: exact https://formspree.io/f/ID; blank hides request forms.
+  grant_url: '' # Or GRANT by Subschema: your install's HTTPS address, with grant_site_key.
+  grant_site_key: '' # gsk_ and 40 lowercase hex digits; set both GRANT keys or neither.
   categories: [analytics, functional, marketing]
   respect_gpc: true
   consent_lifetime_days: 180 # Operational review interval, not a statutory consent lifetime.
