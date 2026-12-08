@@ -1137,19 +1137,6 @@
     paragraphs().forEach(function (paragraph) { detailParagraphsContainer.appendChild(element('p', paragraph)); });
     panel.appendChild(detailParagraphsContainer);
 
-    if (privacyPolicyUrl || privacyRequests || trackerList) {
-      var notice = element('p');
-      notice.className = 'ac-consent-links';
-      if (privacyPolicyUrl) {
-        var link = element('a', text('privacyLink'));
-        link.href = privacyPolicyUrl;
-        link.referrerPolicy = 'no-referrer';
-        notice.appendChild(link);
-      }
-      if (privacyRequests) notice.appendChild(viewLink('requestLink', 'ac-consent-request', openPrivacyRequest));
-      if (trackerList) notice.appendChild(viewLink('trackerListLink', 'ac-consent-trackers', openTrackerList));
-      panel.appendChild(notice);
-    }
     // Without a save button there is nothing to select, so the choice is all or nothing.
     if (getShownButtons().indexOf('save') !== -1) {
       var fieldset = element('fieldset');
@@ -1184,6 +1171,21 @@
       actionsRow.appendChild(button);
     });
     panel.appendChild(actionsRow);
+    // The privacy notice and the openers of the extra views: a quieter row of links
+    // under the choices, so the choices lead and these read as more information.
+    if (privacyPolicyUrl || privacyRequests || trackerList) {
+      var notice = element('div');
+      notice.className = 'ac-consent-links';
+      if (privacyPolicyUrl) {
+        var link = element('a', text('privacyLink'));
+        link.href = privacyPolicyUrl;
+        link.referrerPolicy = 'no-referrer';
+        notice.appendChild(link);
+      }
+      if (privacyRequests) notice.appendChild(viewLink('requestLink', 'ac-consent-request', openPrivacyRequest));
+      if (trackerList) notice.appendChild(viewLink('trackerListLink', 'ac-consent-trackers', openTrackerList));
+      panel.appendChild(notice);
+    }
     choiceNodes = Array.prototype.slice.call(panel.children);
     if (privacyRequests) panel.appendChild(buildRequestView());
     if (trackerList) panel.appendChild(buildTrackerView());

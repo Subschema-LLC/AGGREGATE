@@ -117,11 +117,32 @@
     display: none !important;
 }
 
-/* The privacy notice link and the openers of the extra views, side by side. */
+/* The privacy notice link and the openers of the extra views: a quieter footer
+   row under the choice buttons, so the choices lead and these read as more
+   information. Links, not buttons, with room between them, wrapping cleanly. */
 .ac-consent-links {
+    border-top: 1px solid color-mix(in srgb, var(--ac-border) 16%, transparent);
     display: flex;
     flex-wrap: wrap;
-    gap: 0.25rem 1.25rem;
+    font-size: 0.8125rem;
+    gap: 0.5rem 1.5rem;
+    line-height: 1.4;
+    margin-top: 1rem;
+    padding-top: 0.85rem;
+}
+
+.ac-consent .ac-consent-links > a,
+.ac-consent .ac-consent-link {
+    align-items: center;
+    color: var(--ac-accent);
+    display: inline-flex;
+    font-size: inherit;
+    font-weight: 600;
+    gap: 0.35em;
+    line-height: inherit;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
 }
 
 /* Opens an extra view in place: a button that reads as a link, not a choice. */
@@ -129,19 +150,37 @@
     background: transparent;
     border: 0;
     border-radius: 2px;
-    color: var(--ac-accent);
-    font-weight: 500;
+    cursor: pointer;
     padding: 0;
     text-align: left;
-    text-decoration: underline;
-    text-underline-offset: 2px;
 }
 
+/* A small chevron after each link, drawn in CSS so screen readers announce nothing extra. */
+.ac-consent .ac-consent-links > a::after,
+.ac-consent .ac-consent-link::after {
+    border-right: 1.5px solid currentColor;
+    border-top: 1.5px solid currentColor;
+    content: "";
+    display: inline-block;
+    flex-shrink: 0;
+    height: 0.4em;
+    transform: rotate(45deg);
+    transition: transform 0.15s ease;
+    width: 0.4em;
+}
+
+.ac-consent .ac-consent-links > a:hover,
 .ac-consent .ac-consent-link:hover {
     box-shadow: none;
     filter: none;
-    opacity: 0.8;
+    opacity: 1;
+    text-decoration-thickness: 2px;
     transform: none;
+}
+
+.ac-consent .ac-consent-links > a:hover::after,
+.ac-consent .ac-consent-link:hover::after {
+    transform: translateX(2px) rotate(45deg);
 }
 
 .ac-consent-request-form label:not(.ac-consent-category) {
@@ -464,6 +503,12 @@
     .ac-consent button,
     .ac-consent-open {
         transform: none !important;
+        transition: none !important;
+    }
+
+    .ac-consent .ac-consent-links > a::after,
+    .ac-consent .ac-consent-link::after {
+        transform: rotate(45deg) !important;
         transition: none !important;
     }
 }

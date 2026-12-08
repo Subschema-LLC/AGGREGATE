@@ -1272,6 +1272,22 @@ test('both extra views share the dialog: one at a time, each with its own link',
   assert.equal(app.panel().children[0].hidden, false);
 });
 
+test('the links row sits under the choice buttons, so the choices come first', () => {
+  const app = runtime({...trackerConfig, config: {...trackerConfig.config, privacyRequests: grant,
+    privacyPolicyUrl: 'https://example.com/privacy'}});
+  const classes = app.panel().children.map((node) => node.className);
+  const actions = classes.indexOf('ac-consent-actions');
+  const links = classes.indexOf('ac-consent-links');
+  assert.ok(actions !== -1 && links === actions + 1, 'the links follow the choice buttons');
+  const row = app.panel().children[links];
+  assert.equal(row.tagName, 'DIV');
+  assert.deepEqual(row.children.map((node) => node.tagName), ['A', 'BUTTON', 'BUTTON']);
+  app.window.AggregateConsent.openTrackerList();
+  assert.equal(row.hidden, true, 'the links row is hidden with the choices');
+  app.window.AggregateConsent.open();
+  assert.equal(row.hidden, false);
+});
+
 test('tracker list wording follows the configuration and the region', () => {
   const app = runtime({...trackerConfig, config: {...trackerConfig.config,
     text: {trackerListTitle: 'Our trackers', trackerListNoConsent: 'Always on', categories: {marketing: 'Advertising'}},
