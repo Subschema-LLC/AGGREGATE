@@ -31,8 +31,8 @@ final class AnonymousRollupCoverageMigrationTest extends TestCase
         )));
         // The daily view is rebuilt with the same page groups as the roll-up; the coverage view comes last.
         self::assertSame(['bi_anonymous_daily_v1', 'bi_anonymous_daily_rollup_v1', 'bi_anonymous_coverage_v1'], $created);
-        self::assertStringContainsString('WHERE daily_cells.event_count >= 9', $this->find($statements, 'bi_anonymous_daily_v1'));
-        self::assertStringContainsString('WHEN event_count >= 9', $this->find($statements, 'bi_anonymous_daily_rollup_v1'));
+        self::assertStringContainsString('WHERE daily_cells_rows.event_count >= 9', $this->find($statements, 'bi_anonymous_daily_v1'));
+        self::assertStringContainsString('WHEN daily_cells_rows.event_count >= 9', $this->find($statements, 'bi_anonymous_daily_rollup_v1'));
         self::assertStringContainsString('WHERE day_totals.total_count >= 9', $this->find($statements, 'bi_anonymous_coverage_v1'));
     }
 
@@ -48,9 +48,9 @@ final class AnonymousRollupCoverageMigrationTest extends TestCase
     {
         $statements = $this->statements(new PostgreSQLPlatform(), null);
 
-        self::assertSame(1, preg_match('/event_counts\.event_count >= ([0-9]+)/', $this->find($statements, 'bi_anonymous_events_v1'), $hourly));
+        self::assertSame(1, preg_match('/event_counts_rows\.event_count >= ([0-9]+)/', $this->find($statements, 'bi_anonymous_events_v1'), $hourly));
         self::assertSame(1, preg_match('/WHERE day_totals\.total_count >= ([0-9]+)/', $this->find($statements, 'bi_anonymous_coverage_v1'), $coverage));
-        self::assertSame(1, preg_match('/WHERE daily_cells\.event_count >= ([0-9]+)/', $this->find($statements, 'bi_anonymous_daily_v1'), $daily));
+        self::assertSame(1, preg_match('/WHERE daily_cells_rows\.event_count >= ([0-9]+)/', $this->find($statements, 'bi_anonymous_daily_v1'), $daily));
         self::assertSame($hourly[1], $coverage[1]);
         self::assertSame($hourly[1], $daily[1]);
     }

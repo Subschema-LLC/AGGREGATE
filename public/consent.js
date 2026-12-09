@@ -673,6 +673,38 @@
     openView('trackers');
   }
 
+  // A website's own links open the extra views without a script of their own:
+  // any element with a hook's attribute, a link whose address is just the
+  // hook's fragment, and a page address ending in that fragment, on load and
+  // when it changes. A hook whose view is off leaves the link to do what it
+  // would without this script, such as follow its own address.
+  var viewHooks = [
+    {name: 'request', attribute: 'data-aggregate-privacy-request', hash: '#aggregate-privacy-request',
+      open: openPrivacyRequest},
+    {name: 'trackers', attribute: 'data-aggregate-tracker-list', hash: '#aggregate-tracker-list',
+      open: openTrackerList}
+  ];
+  function hookTarget(event, hook) {
+    try {
+      var node = event && event.target;
+      if (!node || typeof node.closest !== 'function') return null;
+      return node.closest('[' + hook.attribute + '], a[href="' + hook.hash + '"]');
+    } catch (error) { return null; }
+  }
+  document.addEventListener('click', function (event) {
+    viewHooks.forEach(function (hook) {
+      if (!views[hook.name] || !hookTarget(event, hook)) return;
+      if (typeof event.preventDefault === 'function') event.preventDefault();
+      hook.open();
+    });
+  });
+  function openFromHash() {
+    var hash = '';
+    try { hash = String(window.location.hash || ''); } catch (error) { return; }
+    viewHooks.forEach(function (hook) { if (hash === hook.hash && views[hook.name]) hook.open(); });
+  }
+  window.addEventListener('hashchange', openFromHash);
+
   window.AggregateConsent = {
     getState: state,
     setConsent: setConsent,
@@ -1209,6 +1241,7 @@
     document.body.appendChild(preferenceButton);
     document.body.appendChild(panel);
     document.body.appendChild(status);
+    openFromHash();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount, {once: true});

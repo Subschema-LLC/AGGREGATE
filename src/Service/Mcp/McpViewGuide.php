@@ -50,7 +50,7 @@ final class McpViewGuide
             'Small countries are pooled into continent:other or country:other rows rather than withheld. Days are UTC.',
         ],
         'bi_anonymous_coverage_v1' => [
-            'coverage_band is the share of the day\'s anonymous events the named view releases: 90-100, 50-90, 10-50 or 0-10. Days with too little traffic for a band are left out. Use get_coverage rather than querying this view directly.',
+            'coverage_band is the share of the day\'s events, anonymous and consented, the named view releases: 90-100, 50-90, 10-50 or 0-10. Days with too little traffic for a band are left out. Use get_coverage rather than querying this view directly.',
         ],
     ];
 
@@ -64,6 +64,7 @@ final class McpViewGuide
             '- event_count counts events (page views, interactions, goal occurrences), never people, visits or sessions. To add counts up, use query_view with group_by, which sums event_count; never count rows.',
             '- Small counts are withheld for privacy, and the current hour and day are never included. A missing row means withheld or not complete yet, never zero. Say so rather than reporting zero or a drop.',
             '- Before reporting a total or a trend from an event view, call get_coverage for the same days. A low band means much of that day was withheld.',
+            '- consent_mode says whether a row counts anonymous visitors, consented visitors, or both combined because one part was small. For totals, add up every consent_mode.',
             '- Each view stands alone. Never add, subtract or join results from different views, or try to work out a withheld count.',
             '- Times are labels in the time zone describe_view states for each column, without an offset.',
             '- For small sites, prefer bi_anonymous_daily_rollup_v1: its daily totals add up, and its (other) rows pool what more detailed rows withhold.',

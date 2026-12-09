@@ -34,9 +34,10 @@ final class RegenerateBiViewsCommand extends Command
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Print the SQL without changing the database')
             ->addOption('force', 'f', InputOption::VALUE_NONE, 'Drop and recreate views when removing or renaming the website group column')
             ->setHelp(<<<'HELP'
-Reads anonymous_min_cell_count, anonymous_geo_min_cell_count, bi_page_groups
-and reporting_timezone from the active aggregate YAML (ANONYMOUS_MIN_CELL_COUNT,
-ANONYMOUS_GEO_MIN_CELL_COUNT and REPORTING_TIMEZONE take precedence) and rebuilds
+Reads anonymous_min_cell_count, anonymous_geo_min_cell_count, bi_page_groups,
+split_out_consented_traffic and reporting_timezone from the active aggregate YAML
+(ANONYMOUS_MIN_CELL_COUNT, ANONYMOUS_GEO_MIN_CELL_COUNT,
+SPLIT_OUT_CONSENTED_TRAFFIC and REPORTING_TIMEZONE take precedence) and rebuilds
 bi_anonymous_events_v1, bi_anonymous_goals_v1, bi_anonymous_geo_events_v1,
 bi_anonymous_daily_v1, bi_anonymous_daily_rollup_v1 and bi_anonymous_coverage_v1
 with them. Run it after editing those settings in YAML, and once after updating

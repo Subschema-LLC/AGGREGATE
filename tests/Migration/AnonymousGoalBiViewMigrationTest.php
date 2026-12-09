@@ -29,13 +29,13 @@ final class AnonymousGoalBiViewMigrationTest extends TestCase
 
         self::assertStringContainsString('CREATE VIEW bi_anonymous_goals_v1', $viewSql);
         self::assertStringNotContainsString('analytics_privacy_settings', $viewSql);
-        self::assertStringContainsString("events.privacy_mode = 'anonymous'", $viewSql);
+        self::assertStringContainsString("WHEN privacy_mode = 'enhanced' THEN event_count", $viewSql);
         self::assertStringContainsString('events.goal_event IS NOT NULL', $viewSql);
         self::assertStringContainsString('CAST(events.created_at AS date) AS event_day', $viewSql);
         self::assertStringContainsString('events.goal_event', $viewSql);
         self::assertStringContainsString('SUM(event_count) AS event_count', $viewSql);
         self::assertStringContainsString(
-            'WHERE goal_counts.event_count >= 5',
+            'WHERE goal_counts_rows.event_count >= 5',
             $viewSql,
         );
         self::assertStringNotContainsString('visitor_id', $viewSql);

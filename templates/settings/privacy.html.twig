@@ -47,9 +47,19 @@
 
         <div class="field">
             <div class="control">
+                <label class="checkbox" for="split-out-consented-traffic">
+                    <input type="checkbox" id="split-out-consented-traffic" name="split_out_consented_traffic" value="1"{% if split_out_consented_traffic %} checked{% endif %}>
+                    Split out consented traffic
+                </label>
+            </div>
+            <p class="help">Each row's <code>consent_mode</code> says whether it counts <code>anonymous</code> or <code>consented</code> visitors. Off (default): a row is split by consent mode only when both parts reach the minimum; otherwise it is one <code>combined</code> row, and the minimum applies to its total. On: consented rows are shown at any count, even 1, and anonymous rows must reach the minimum on their own, so small anonymous counts are withheld instead of pooled. Leave it off if any site relies on implied consent (Implicit US), because that is stored as consent too, and these views reach BigQuery, the API and AI assistants.</p>
+        </div>
+
+        <div class="field">
+            <div class="control">
                 <button type="submit" class="button is-link">
                     <span class="icon"><i class="fas fa-database"></i></span>
-                    <span>Save BI Thresholds</span>
+                    <span>Save BI Disclosure</span>
                 </button>
             </div>
         </div>

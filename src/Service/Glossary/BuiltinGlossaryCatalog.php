@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Glossary;
 
+use App\Entities\BiDisclosure\ConsentMode;
 use App\Service\GeoIp\GeoArea;
 use App\Service\PrivacySanitizer;
 use App\Service\ReportingViewManager;
@@ -37,6 +38,7 @@ class BuiltinGlossaryCatalog
             ],
             'geo_level' => ['country', 'continent'],
             'privacy_mode' => ['anonymous', 'enhanced'],
+            'consent_mode' => ConsentMode::ALL,
         ];
     }
 
@@ -44,11 +46,11 @@ class BuiltinGlossaryCatalog
     public static function coveredColumns(): array
     {
         $views = [
-            'bi_anonymous_events_v1' => ['website_token', 'event_hour', 'event_name', 'page_path', 'referrer_channel', 'device_class', 'viewport_bucket', 'event_count'],
-            'bi_anonymous_goals_v1' => ['website_token', 'event_day', 'goal_event', 'event_count'],
-            'bi_anonymous_geo_events_v1' => ['website_token', 'event_day', 'event_name', 'geo_area', 'event_count'],
-            'bi_anonymous_daily_v1' => ['website_token', 'event_day', 'event_name', 'page_group', 'referrer_channel', 'device_class', 'event_count'],
-            'bi_anonymous_daily_rollup_v1' => ['website_token', 'event_day', 'event_name', 'page_group', 'referrer_channel', 'device_class', 'event_count', 'detail_level'],
+            'bi_anonymous_events_v1' => ['website_token', 'event_hour', 'event_name', 'page_path', 'referrer_channel', 'device_class', 'viewport_bucket', 'event_count', 'consent_mode'],
+            'bi_anonymous_goals_v1' => ['website_token', 'event_day', 'goal_event', 'event_count', 'consent_mode'],
+            'bi_anonymous_geo_events_v1' => ['website_token', 'event_day', 'event_name', 'geo_area', 'event_count', 'consent_mode'],
+            'bi_anonymous_daily_v1' => ['website_token', 'event_day', 'event_name', 'page_group', 'referrer_channel', 'device_class', 'event_count', 'consent_mode'],
+            'bi_anonymous_daily_rollup_v1' => ['website_token', 'event_day', 'event_name', 'page_group', 'referrer_channel', 'device_class', 'event_count', 'detail_level', 'consent_mode'],
             'bi_anonymous_coverage_v1' => ['website_token', 'event_day', 'view_name', 'coverage_band'],
         ];
         foreach (self::DIMENSIONS as $dimension) {

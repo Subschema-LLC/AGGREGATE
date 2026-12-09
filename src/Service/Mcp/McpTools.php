@@ -119,7 +119,7 @@ class McpTools
             [
                 'name' => 'get_coverage',
                 'title' => 'Check how complete an event view is',
-                'description' => 'Reports, for each day and website, the share of anonymous events an event view releases after withholding small counts: 90-100, 50-90, 10-50 or 0-10 percent. Use it before reporting totals or trends, so a low number reads as withheld rather than a real drop. Days missing from the result had too little traffic for a band.',
+                'description' => 'Reports, for each day and website, the share of events (anonymous and consented) an event view releases after withholding small counts: 90-100, 50-90, 10-50 or 0-10 percent. Use it before reporting totals or trends, so a low number reads as withheld rather than a real drop. Days missing from the result had too little traffic for a band.',
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
@@ -341,7 +341,7 @@ class McpTools
         return [
             'days_with_a_band' => count($rows),
             'bands' => $bands === [] ? new \ArrayObject() : $bands,
-            'note' => 'Counts of days (per website) by the share of their anonymous events this view releases. Days without a band had too little traffic to report one.',
+            'note' => 'Counts of days (per website) by the share of their events this view releases. Days without a band had too little traffic to report one.',
         ];
     }
 
@@ -368,7 +368,7 @@ class McpTools
             'view' => $view,
             'rows' => $rows,
             'returned' => count($rows),
-            'note' => 'coverage_band is the percentage of the day\'s anonymous events '.$view.' releases. Days missing here had too little traffic for a band; they may be entirely withheld.',
+            'note' => 'coverage_band is the percentage of the day\'s events '.$view.' releases. Days missing here had too little traffic for a band; they may be entirely withheld.',
         ], $view, count($rows));
     }
 

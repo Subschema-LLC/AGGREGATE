@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Command;
 
+use App\Delivery\Cli\WebsiteScope\PruneSettings;
 use App\Service\AnalyticsPrivacySettings;
 use App\Service\AnonymousBiViewManager;
 use App\Service\CustomDataSettings;
@@ -33,6 +34,7 @@ final class WebsiteScopesCommand extends Command
         private readonly ?ReportingViewManager $reportingViews = null,
         private readonly ?AnonymousBiViewManager $biViews = null,
         private readonly ?AnalyticsPrivacySettings $thresholds = null,
+        private readonly ?PruneSettings $prune = null,
     ) {
         parent::__construct();
     }
@@ -40,13 +42,14 @@ final class WebsiteScopesCommand extends Command
     protected function configure(): void
     {
         $this
-            ->addArgument('action', InputArgument::REQUIRED, 'list, label, create-group, rename-group, delete-group, assign, or publish-model')
+            ->addArgument('action', InputArgument::REQUIRED, 'list, label, create-group, rename-group, delete-group, assign, publish-model, or prune')
             ->addOption('singular', null, InputOption::VALUE_REQUIRED, 'Word for one group, such as Brand')
             ->addOption('plural', null, InputOption::VALUE_REQUIRED, 'Word for several groups, such as Brands')
             ->addOption('name', null, InputOption::VALUE_REQUIRED, 'Group name')
             ->addOption('id', null, InputOption::VALUE_REQUIRED, 'Group id')
             ->addOption('token', null, InputOption::VALUE_REQUIRED, 'Website token')
             ->addOption('group', null, InputOption::VALUE_REQUIRED, 'Group id, or an empty value to remove the website from its group')
+            ->addOption('check', null, InputOption::VALUE_NONE, 'With prune: list the settings, and remove nothing')
             ->setHelp(<<<'HELP'
 Website groups share collection settings and data models. A website setting overrides its group, and a group overrides the deployment. The word "group" can be renamed, for example to Brand.
 
@@ -56,7 +59,7 @@ Website groups share collection settings and data models. A website setting over
   php bin/console app:website-scopes assign --token=WEBSITE_TOKEN --group=
   php bin/console app:website-scopes publish-model
 
-Settings for a group live in config/website-scopes/groups/<id>.yaml. Settings for a website live in config/website-scopes/websites/<site-id>.yaml. The same pages in the dashboard edit those files.
+Settings for a group live in config/website-scopes/groups/<id>.yaml. Settings for a website live in config/website-scopes/websites/<site-id>.yaml. The same pages in the dashboard edit those files. prune --check lists the settings a website or group sets to the same value as the broader setting; prune removes them, so they follow it again.
 HELP);
     }
 
@@ -78,6 +81,7 @@ HELP);
                 'delete-group' => $this->deleteGroup($io, $input),
                 'assign' => $this->assign($io, $input),
                 'publish-model' => $this->publish($io),
+                'prune' => $this->prune?->run($io, (bool) $input->getOption('check')) ?? $this->unknown($io),
                 default => $this->unknown($io),
             };
         } catch (\InvalidArgumentException $error) {
@@ -219,19 +223,15 @@ HELP);
     private function publish(SymfonyStyle $io): int
     {
         $added = $this->publisher->publishModel();
-        if ($added === []) {
-            $io->success('The deployment model already has every column used by a website or group model.');
-
-            return Command::SUCCESS;
-        }
-        $io->success('Published '.implode(', ', $added).' into the deployment data model. Regenerate reporting views if they are not already current.');
+        $io->success($added === [] ? 'The deployment model already has every column used by a website or group model.'
+            : 'Published '.implode(', ', $added).' into the deployment data model. Regenerate reporting views if they are not already current.');
 
         return Command::SUCCESS;
     }
 
     private function unknown(SymfonyStyle $io): int
     {
-        $io->error('Action must be list, label, create-group, rename-group, delete-group, assign, or publish-model.');
+        $io->error('Action must be list, label, create-group, rename-group, delete-group, assign, publish-model, or prune.');
 
         return Command::INVALID;
     }

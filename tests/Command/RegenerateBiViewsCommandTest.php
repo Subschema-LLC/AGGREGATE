@@ -23,7 +23,7 @@ final class RegenerateBiViewsCommandTest extends TestCase
 
         self::assertSame(Command::SUCCESS, $tester->execute([]));
         self::assertCount(6, $executed);
-        self::assertStringContainsString('event_counts.event_count >= 12', $executed[0]);
+        self::assertStringContainsString('event_counts_rows.event_count >= 12', $executed[0]);
         self::assertStringContainsString('40 AS minimum_cell_count', $executed[2]);
         self::assertStringContainsString('CREATE OR REPLACE VIEW bi_anonymous_daily_v1 AS', $executed[3]);
         self::assertStringContainsString('bi_anonymous_daily_v1', self::display($tester));
@@ -39,7 +39,7 @@ final class RegenerateBiViewsCommandTest extends TestCase
         self::assertSame(Command::SUCCESS, $tester->execute(['--dry-run' => true]));
         self::assertSame([], $executed);
         self::assertStringContainsString('CREATE OR REPLACE VIEW bi_anonymous_events_v1 AS', self::display($tester));
-        self::assertStringContainsString('event_counts.event_count >= 6', self::display($tester));
+        self::assertStringContainsString('event_counts_rows.event_count >= 6', self::display($tester));
     }
 
     public function testInvalidConfigurationFailsWithoutTouchingTheDatabase(): void

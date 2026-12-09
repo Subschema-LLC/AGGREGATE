@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace App\Service\Settings\Section;
 
+use App\Entities\WebsiteScope\ScopeId;
+use App\Entities\WebsiteScope\SettingSource;
+use App\Features\WebsiteScope\DescribeScopeSettings\DescribeScopeSettings;
+use App\Features\WebsiteScope\ResetScopeSettings\ResetScopeSettings;
+use App\Features\WebsiteScope\SaveScopeSettings\SaveScopeSettings;
 use App\Service\AggregateConfigLoader;
 use App\Service\BotTrafficSettings;
 use App\Service\CollectionControlsForm;
@@ -20,10 +25,9 @@ use Symfony\Component\HttpFoundation\ParameterBag;
  * Collection controls, through the page's own form: the profile, anonymous
  * collection and its exclusions, geography, Google Consent Mode, bot traffic
  * and the retry of failed enhanced events. With --scope=website:<script id>
- * or --scope=group:<id> the settings are saved for that website or group, as
- * the page's scope menu does: the sections it already overrides stay, a
- * section with a changed key is added, and the rest follow the broader
- * setting. The retry settings belong to the whole installation.
+ * or --scope=group:<id> each setting given is saved for that website or
+ * group, and every other setting keeps following the broader one. The retry
+ * settings belong to the whole installation.
  */
 final class CollectionSection extends AbstractSection implements SettingsWithScopeOverrides
 {
@@ -33,6 +37,9 @@ final class CollectionSection extends AbstractSection implements SettingsWithSco
         private readonly AggregateConfigLoader $config,
         private readonly TrackingFailureSettings $retry,
         private readonly WebsiteScopeEditor $scopes,
+        private readonly SaveScopeSettings $save,
+        private readonly ResetScopeSettings $reset,
+        private readonly DescribeScopeSettings $describe,
     ) {
     }
 
@@ -107,34 +114,19 @@ final class CollectionSection extends AbstractSection implements SettingsWithSco
         if ($scoped && array_intersect(array_keys($changes), self::RETRY) !== []) {
             throw new \InvalidArgumentException('The retry of failed enhanced events belongs to the whole installation: leave out --scope for '.implode(' and ', self::RETRY).'.');
         }
-        $config = $this->configFor($selection);
-        $form = CollectionControlsForm::fromSubmission(
-            new ParameterBag(self::fields([...$this->values($target), ...$changes], $scoped)),
-            new CustomDataSettings($config),
-            $scoped ? null : new BotTrafficSettings($config),
-        );
-
         if ($scoped) {
-            $values = $form['settings'];
-            $all = [...$this->values($target), ...$changes];
-            $values[CustomDataSettings::GOOGLE_CONSENT_MODE_KEY] = CustomDataSettings::normalizeGoogleConsentMode($all[CustomDataSettings::GOOGLE_CONSENT_MODE_KEY])
-                ?? throw new \InvalidArgumentException('Google Consent Mode signals must be one of '.implode(', ', CustomDataSettings::GOOGLE_CONSENT_MODES).'.');
-            $values[BotTrafficSettings::KEY] = BotTrafficSettings::normalizeMode($all[BotTrafficSettings::KEY])
-                ?? throw new \InvalidArgumentException('Bot traffic must be label or drop.');
-            $values[BotTrafficSettings::USER_AGENTS_KEY] = BotTrafficSettings::normalizeUserAgents(is_array($all[BotTrafficSettings::USER_AGENTS_KEY]) ? $all[BotTrafficSettings::USER_AGENTS_KEY] : [])
-                ?? throw new \InvalidArgumentException('The bot phrase list is not valid.');
-            $checked = [];
-            foreach (ScopeKeys::collectionGroups() as $group => $keys) {
-                if (array_intersect($keys, $selection['overrides']) !== [] || array_intersect($keys, array_keys($changes)) !== []) {
-                    $checked[] = $group;
-                }
-            }
-            if (!$check) {
-                $this->scopes->saveCollection($selection['value'], $values, $checked);
-            }
+            $scope = ScopeId::fromValue($selection['value']);
+            $saved = $this->save->collection($scope, $changes, $check);
 
-            return [self::done($check, 'Saved for '.$selection['label'].'. Sections it does not override keep the broader setting.')];
+            return [self::done($check, $saved === []
+                ? 'Nothing to save for '.$selection['label'].'.'
+                : 'Saved for '.$selection['label'].': '.implode(', ', $saved).'. The other settings keep following the broader setting.')];
         }
+        $form = CollectionControlsForm::fromSubmission(
+            new ParameterBag(self::fields([...$this->values($target), ...$changes])),
+            new CustomDataSettings($this->config),
+            new BotTrafficSettings($this->config),
+        );
         if ($check) {
             TrackingFailureSettings::validate([...$this->retry->toArray(), ...$form['retry']]);
 
@@ -161,9 +153,8 @@ final class CollectionSection extends AbstractSection implements SettingsWithSco
     }
 
     /**
-     * Removes a website's or group's own value for the sections holding these
-     * keys, so they follow the broader setting again, as unticking a section on
-     * the page does.
+     * Removes a website's or group's own value for exactly these keys, so they
+     * follow the broader setting again, as Reset to inherited on the page does.
      *
      * @param list<string> $keys
      */
@@ -174,18 +165,22 @@ final class CollectionSection extends AbstractSection implements SettingsWithSco
         if ($selection['kind'] === 'deployment') {
             throw new \InvalidArgumentException('Only a website or group has its own values to remove: name it with --scope.');
         }
-        $values = $this->values($target);
-        $checked = [];
-        foreach (ScopeKeys::collectionGroups() as $group => $groupKeys) {
-            if (array_intersect($groupKeys, $selection['overrides']) !== [] && array_intersect($groupKeys, $keys) === []) {
-                $checked[] = $group;
-            }
-        }
-        if (!$check) {
-            $this->scopes->saveCollection($selection['value'], $values, $checked);
-        }
+        $removed = $this->reset->reset(ScopeId::fromValue($selection['value']), $keys, $check);
 
-        return self::done($check, $selection['label'].' now follows the broader setting for '.implode(', ', $keys).' and the rest of their sections.');
+        return self::done($check, $removed === []
+            ? 'Nothing to reset: '.$selection['label'].' already follows the broader setting for '.implode(', ', $keys).'.'
+            : $selection['label'].' now follows the broader setting for '.implode(', ', $removed).'.');
+    }
+
+    public function sources(string $target): array
+    {
+        $selection = $this->selection($target);
+        if ($selection['kind'] === 'deployment') {
+            return [];
+        }
+        $sources = $this->describe->collection(ScopeId::fromValue($selection['value']))['sources'];
+
+        return array_map(static fn (SettingSource $source): string => $source->text, $sources);
     }
 
     /**
@@ -195,11 +190,11 @@ final class CollectionSection extends AbstractSection implements SettingsWithSco
      *
      * @return array<string, string>
      */
-    private static function fields(array $values, bool $scoped): array
+    private static function fields(array $values): array
     {
         $bool = static fn (mixed $value): string => in_array($value, [true, 1, '1', 'true', 'yes', 'on'], true) ? '1' : '0';
         $lines = static fn (mixed $value): string => is_array($value) ? implode("\n", array_map('strval', $value)) : (string) $value;
-        $fields = [
+        return [
             CollectionProfile::KEY => (string) $values[CollectionProfile::KEY],
             'anonymous_tracking_enabled' => $bool($values['anonymous_tracking_enabled']),
             'anonymous_excluded_paths' => $lines($values['anonymous_excluded_paths']),
@@ -209,13 +204,9 @@ final class CollectionSection extends AbstractSection implements SettingsWithSco
             CustomDataSettings::GOOGLE_CONSENT_MODE_KEY => (string) $values[CustomDataSettings::GOOGLE_CONSENT_MODE_KEY],
             BotTrafficSettings::KEY => (string) $values[BotTrafficSettings::KEY],
             BotTrafficSettings::USER_AGENTS_KEY => $lines($values[BotTrafficSettings::USER_AGENTS_KEY]),
+            TrackingFailureSettings::KEY_ENABLED => $bool($values[TrackingFailureSettings::KEY_ENABLED]),
+            TrackingFailureSettings::KEY_BATCH_SIZE => (string) $values[TrackingFailureSettings::KEY_BATCH_SIZE],
         ];
-        if (!$scoped) {
-            $fields[TrackingFailureSettings::KEY_ENABLED] = $bool($values[TrackingFailureSettings::KEY_ENABLED]);
-            $fields[TrackingFailureSettings::KEY_BATCH_SIZE] = (string) $values[TrackingFailureSettings::KEY_BATCH_SIZE];
-        }
-
-        return $fields;
     }
 
     /** @return array{kind: string, id: ?string, value: string, label: string, overrides: list<string>, invalid: bool, error: ?string} */

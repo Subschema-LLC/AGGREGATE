@@ -75,10 +75,14 @@ alarms are:
   complete yet, never zero.
 - Call `get_coverage` for the same days before reporting a drop. A low band
   means much of the day was withheld, not lost.
-- The approved views count anonymous-mode events only. A visitor who accepted
-  enhanced analytics is recorded in enhanced mode and does not appear there, so
-  a new consent banner, a changed consent default or a new region rule can
-  lower the counts without any traffic being lost. Ask whether consent changed.
+- The approved views count anonymous and consented events, and each row's
+  `consent_mode` says `anonymous`, `consented` or `combined`. A consent change
+  moves counts between those rows rather than out of the views, so sum across
+  `consent_mode` before comparing. With `split_out_consented_traffic` on, small
+  anonymous cells are withheld on their own, so fewer anonymous visitors can
+  lower the anonymous rows more than the traffic fell. Ask whether consent or
+  that setting changed. After the update that added `consent_mode`, past days'
+  totals rise too, because consented events now count; that is not new traffic.
 - Compare like with like: the same view, the same weekdays, the same websites.
   Never add, subtract or join results from different views.
 

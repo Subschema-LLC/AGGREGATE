@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\Settings;
 
+use App\Features\WebsiteScope\DescribeScopeSettings\DescribeScopeSettings;
+use App\Features\WebsiteScope\ResetScopeSettings\ResetScopeSettings;
+use App\Features\WebsiteScope\SaveScopeSettings\SaveScopeSettings;
+use App\Integrations\WebsiteScope\CatalogScopeOverrides;
+use App\Integrations\WebsiteScope\CatalogScopeTree;
+use App\Integrations\WebsiteScope\CollectionScopeValues;
+use App\Integrations\WebsiteScope\ModelScopeValues;
 use App\Service\AggregateConfigLoader;
 use App\Service\Alerts\AlertSettings;
 use App\Service\AnalyticsDataLifecyclePolicy;
@@ -219,7 +226,19 @@ final class SettingsSectionsTest extends TestCase
 
     public function testCollectionControlsGoThroughThePageFormForTheInstallationAndAGroup(): void
     {
-        $section = new CollectionSection($this->config(), new TrackingFailureSettings($this->config()), $this->scopes());
+        $scopes = $this->scopes();
+        $overrides = new CatalogScopeOverrides(new WebsiteScopeCatalog($this->directory, 'test'));
+        $tree = new CatalogScopeTree(new WebsiteScopeCatalog($this->directory, 'test'), new WebsiteConfigManager($this->directory));
+        $values = new CollectionScopeValues($this->config(), $scopes, $tree);
+        $model = new ModelScopeValues($this->config(), $scopes, $tree);
+        $section = new CollectionSection(
+            $this->config(),
+            new TrackingFailureSettings($this->config()),
+            $scopes,
+            new SaveScopeSettings($overrides, $values, $tree),
+            new ResetScopeSettings($overrides, $tree, $model),
+            new DescribeScopeSettings($overrides, $tree, $values, $model),
+        );
 
         $section->apply(['anonymous_excluded_paths' => ['/admin', '/checkout']]);
         self::assertSame(['/admin', '/checkout'], $this->saved()['anonymous_excluded_paths']);
@@ -233,12 +252,19 @@ final class SettingsSectionsTest extends TestCase
         $id = WebsiteConfigManager::idForToken('store-token');
         $section->apply(['bot_traffic' => 'drop'], 'website:'.$id);
         $overlay = (new WebsiteScopeCatalog($this->directory, 'test'))->readOverlay('websites', $id)['values'];
-        self::assertSame(['bot_traffic' => 'drop', 'bot_user_agents' => []], $overlay, 'Only the changed section is overridden.');
+        self::assertSame(['bot_traffic' => 'drop'], $overlay, 'Only the changed setting is saved for the website.');
+        self::assertStringStartsWith('Set for this website', $section->sources('website:'.$id)['bot_traffic']);
+        self::assertSame('From All websites', $section->sources('website:'.$id)['bot_user_agents']);
         self::assertSame('drop', $section->values('website:'.$id)['bot_traffic']);
         self::assertArrayNotHasKey('bot_traffic', $this->saved(), 'The installation keeps its own value.');
 
+        $section->apply(['bot_user_agents' => ['internal-monitor']], 'website:'.$id);
         $section->unset(['bot_traffic'], 'website:'.$id);
-        self::assertSame([], (new WebsiteScopeCatalog($this->directory, 'test'))->readOverlay('websites', $id)['values']);
+        self::assertSame(
+            ['bot_user_agents' => ['internal-monitor']],
+            (new WebsiteScopeCatalog($this->directory, 'test'))->readOverlay('websites', $id)['values'],
+            'Unset removes exactly the setting named.',
+        );
 
         $this->expectExceptionMessage('belongs to the whole installation');
         $section->apply(['tracking_retry_enabled' => false], 'website:'.$id);
@@ -266,6 +292,7 @@ final class SettingsSectionsTest extends TestCase
             new WebsiteScopeResolver($loader, new WebsiteScopeCatalog($this->directory, 'test')),
             new WebsiteConfigManager($this->directory),
             $loader,
+            new CatalogScopeOverrides(new WebsiteScopeCatalog($this->directory, 'test')),
         );
     }
 

@@ -183,6 +183,6 @@ final class GlossaryForm
     /** Whether administrators may declare new codes for a dimension; built-in dimensions are fixed. */
     public static function allowsNewCode(string $dimension): bool
     {
-        return $dimension === 'event_name' || !in_array($dimension, ['goal_event', 'referrer_channel', 'device_class', 'viewport_bucket', 'geo_area', 'geo_level', 'privacy_mode'], true);
+        return $dimension === 'event_name' || !in_array($dimension, ['goal_event', 'referrer_channel', 'device_class', 'viewport_bucket', 'geo_area', 'geo_level', 'privacy_mode', 'consent_mode'], true);
     }
 }

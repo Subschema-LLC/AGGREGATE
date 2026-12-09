@@ -96,7 +96,7 @@ final class BiPageGroupsControllerTest extends TestCase
         self::assertCount(12, $this->executed);
         $daily = implode("\n", array_filter($this->executed, static fn (string $sql): bool => str_contains($sql, 'CREATE VIEW bi_anonymous_daily_v1')));
         self::assertStringContainsString("THEN 'location page'", $daily);
-        self::assertStringContainsString('WHERE daily_cells.event_count >= 6', $daily);
+        self::assertStringContainsString('WHERE daily_cells_rows.event_count >= 6', $daily);
         self::assertSame(['Saved 2 page group rules and regenerated the BI views.'], $request->getSession()->getFlashBag()->peek('success'));
     }
 

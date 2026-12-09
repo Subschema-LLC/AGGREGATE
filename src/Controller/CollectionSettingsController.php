@@ -2,6 +2,10 @@
 
 namespace App\Controller;
 
+use App\Entities\WebsiteScope\ScopeId;
+use App\Features\WebsiteScope\DescribeScopeSettings\DescribeScopeSettings;
+use App\Features\WebsiteScope\ResetScopeSettings\ResetScopeSettings;
+use App\Features\WebsiteScope\SaveScopeSettings\SaveScopeSettings;
 use App\Service\AggregateConfigLoader;
 use App\Service\BotTrafficSettings;
 use App\Service\CollectionControlsForm;
@@ -30,6 +34,9 @@ class CollectionSettingsController extends AbstractController
         private readonly TrackingFailureRetryRunner $trackingFailureRetryRunner,
         private readonly LoggerInterface $logger,
         private readonly ?WebsiteScopeEditor $scopes = null,
+        private readonly ?DescribeScopeSettings $describe = null,
+        private readonly ?SaveScopeSettings $save = null,
+        private readonly ?ResetScopeSettings $reset = null,
     ) {}
 
     #[Route('/dashboard/collection', name: 'app_collection_settings', methods: ['GET'])]
@@ -101,6 +108,8 @@ class CollectionSettingsController extends AbstractController
             'bot_traffic_invalid' => $bots->isInvalid(),
             'bot_user_agents' => $bots->userAgents(),
             'scope' => $scope,
+            'scope_form' => $this->describe !== null && $scope !== null && $scope['kind'] !== 'deployment'
+                ? $this->describe->collection(ScopeId::fromValue((string) $scope['value'])) : null,
         ]);
     }
 
@@ -145,6 +154,21 @@ class CollectionSettingsController extends AbstractController
             $this->addFlash('error', 'Invalid security token. Please try again.');
             return $this->redirectToRoute('app_collection_settings', $redirect);
         }
+        if ($redirect !== []) {
+            try {
+                $target = $this->scopes?->writableScope($scope);
+                if ($target === null || $this->save === null || $this->reset === null) {
+                    throw new \RuntimeException('Website settings are unavailable.');
+                }
+                $this->addFlash('success', $request->request->has('reset')
+                    ? $this->reset->collectionForm($target, (string) $request->request->get('reset'))
+                    : $this->save->collectionForm($target, $request->request->all()));
+            } catch (\InvalidArgumentException|\RuntimeException $e) {
+                $this->addFlash('error', $e->getMessage());
+            }
+
+            return $this->redirectToRoute('app_collection_settings', $redirect);
+        }
 
         try {
             $form = CollectionControlsForm::fromSubmission($request->request, new CustomDataSettings($this->config), new BotTrafficSettings($this->config));
@@ -155,16 +179,6 @@ class CollectionSettingsController extends AbstractController
         $collectionProfile = $form['collection_profile'];
 
         try {
-            if ($this->scopes !== null && $redirect !== []) {
-                $checked = $request->request->all('override');
-                if (array_filter($checked, 'is_string') !== $checked) {
-                    throw new \InvalidArgumentException('Choose which sections to save for this scope. Nothing was saved.');
-                }
-                $this->scopes->saveCollection($scope, $this->scopedCollectionValues($request, $form), array_values($checked));
-                $this->addFlash('success', 'Saved for this scope. Unchecked sections keep the broader setting.');
-
-                return $this->redirectToRoute('app_collection_settings', $redirect);
-            }
             $this->config->setMany($form['settings']);
             $this->trackingFailureSettings->save($form['retry']);
             $effectiveGeoEnabled = $this->config->getBoolWithEnvFallback('anonymous_geo_enabled', false);
@@ -186,38 +200,6 @@ class CollectionSettingsController extends AbstractController
         }
 
         return $this->redirectToRoute('app_collection_settings', $redirect);
-    }
-
-    /**
-     * A scope file stores every key in a checked section, including values the
-     * deployment form would leave unwritten because they match the deployment.
-     *
-     * @param array{settings: array<string, mixed>} $form
-     *
-     * @return array<string, mixed>
-     */
-    private function scopedCollectionValues(Request $request, array $form): array
-    {
-        $values = $form['settings'];
-        $consent = CustomDataSettings::normalizeGoogleConsentMode($request->request->get(CustomDataSettings::GOOGLE_CONSENT_MODE_KEY));
-        if ($consent === null) {
-            throw new \InvalidArgumentException('Google Consent Mode signals must be one of '.implode(', ', CustomDataSettings::GOOGLE_CONSENT_MODES).'.');
-        }
-        $values[CustomDataSettings::GOOGLE_CONSENT_MODE_KEY] = $consent;
-        $mode = BotTrafficSettings::normalizeMode($request->request->get(BotTrafficSettings::KEY));
-        if ($mode === null) {
-            throw new \InvalidArgumentException('Bot traffic must be label or drop.');
-        }
-        $values[BotTrafficSettings::KEY] = $mode;
-        $raw = (string) $request->request->get(BotTrafficSettings::USER_AGENTS_KEY, '');
-        $lines = array_values(array_filter(array_map('trim', preg_split('/\R/', $raw) ?: []), static fn (string $line): bool => $line !== ''));
-        $phrases = BotTrafficSettings::normalizeUserAgents($lines);
-        if ($phrases === null) {
-            throw new \InvalidArgumentException('The bot phrase list is not valid.');
-        }
-        $values[BotTrafficSettings::USER_AGENTS_KEY] = $phrases;
-
-        return $values;
     }
 
     #[Route('/dashboard/settings/tracking/retry', name: 'app_tracking_retry_now', methods: ['POST'])]

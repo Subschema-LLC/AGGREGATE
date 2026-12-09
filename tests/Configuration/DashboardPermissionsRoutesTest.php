@@ -101,7 +101,8 @@ final class DashboardPermissionsRoutesTest extends TestCase
         $crawler = $browser->request('GET', '/dashboard/tag-manager');
         self::assertSame(200, $browser->getResponse()->getStatusCode());
         self::assertSame(['Websites', 'Tag manager lite', 'Consent manager lite', 'Collection controls'], $this->menuLinks($crawler));
-        self::assertSame([$this->siteA], $crawler->filter('select[name="site"] option')->each(static fn (Crawler $option): string => (string) $option->attr('value')), 'only Shop A, and no shared configuration');
+        self::assertSame([$this->siteA], $crawler->filter('.global-website-select')->first()->filter('option[data-site-id]')->each(static fn (Crawler $option): string => (string) $option->attr('data-site-id')), 'only Shop A');
+        self::assertSame('none', $crawler->filter('#tag-manager-site')->attr('data-shared-scope'), 'and no shared configuration');
         self::assertCount(0, $crawler->filter('.view-only-notice'), 'tag manager is editable');
 
         $browser->request('GET', '/dashboard/tag-manager', ['site' => $this->siteB]);
@@ -130,8 +131,9 @@ final class DashboardPermissionsRoutesTest extends TestCase
         // Collection controls opens on the group, offers only the group and its website, and refuses the rest.
         $crawler = $browser->request('GET', '/dashboard/collection');
         self::assertSame(200, $browser->getResponse()->getStatusCode());
-        $choices = $crawler->filter('select[name="scope"] option')->each(static fn (Crawler $option): string => (string) $option->attr('value'));
-        self::assertSame(['group:brand-a', 'website:'.$this->siteA], $choices);
+        self::assertSame('group:brand-a', $crawler->filter('form[hidden] #website-scope')->attr('value'));
+        $choices = $crawler->filter('.global-website-select')->first()->filter('option')->each(static fn (Crawler $option): string => (string) $option->attr('value'));
+        self::assertSame(['all', 'group:brand-a', 'website:'.$this->siteA], $choices, 'All websites opens their first permitted scope');
         foreach (['deployment', 'website:'.$this->siteB, 'group:brand-b'] as $scope) {
             $browser->request('GET', '/dashboard/collection', ['scope' => $scope]);
             self::assertSame(404, $browser->getResponse()->getStatusCode(), $scope);

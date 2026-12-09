@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Entities\WebsiteScope\ScopeId;
+use App\Entities\WebsiteScope\ScopeOverrides;
+
 /**
  * Dashboard and command-line editing of one website or group scope.
  *
- * The page shows the effective settings. A section is written only when the
- * operator chooses to override it; otherwise the broader setting remains.
+ * The page shows the effective settings. A setting is written for a website or
+ * group only when it is changed there; the rest follow the broader setting.
  */
 final class WebsiteScopeEditor
 {
@@ -17,6 +20,7 @@ final class WebsiteScopeEditor
         private readonly WebsiteScopeResolver $resolver,
         private readonly WebsiteConfigManager $websites,
         private readonly AggregateConfigLoader $deployment,
+        private readonly ScopeOverrides $overrides,
     ) {
     }
 
@@ -54,12 +58,7 @@ final class WebsiteScopeEditor
         $overrides = [];
         $invalid = false;
         if ($parsed['kind'] !== 'deployment' && $error === null) {
-            $kind = $parsed['kind'] === 'group' ? 'groups' : 'websites';
-            $overlay = $this->catalog->readOverlay($kind, (string) $parsed['id']);
-            $overrides = $overlay['ok'] ? array_values(array_filter(
-                array_keys($overlay['values']),
-                static fn (string $key): bool => in_array($key, ScopeKeys::allowed(), true),
-            )) : [];
+            $overrides = array_keys($this->overrides->own(ScopeId::fromValue($parsed['value'])));
             $token = $parsed['kind'] === 'website' ? $this->tokenForSiteId((string) $parsed['id']) : null;
             $view = $parsed['kind'] === 'group'
                 ? $this->resolver->forGroup((string) $parsed['id'])
@@ -104,43 +103,13 @@ final class WebsiteScopeEditor
     }
 
     /**
-     * @param array<string, mixed> $values
-     * @param list<string> $checked
+     * The website or group a save or reset names, refusing All websites, a
+     * scope that does not exist, websites sharing a token and an unreadable
+     * group list, as every scoped save does.
      */
-    public function saveCollection(string $raw, array $values, array $checked): void
+    public function writableScope(string $raw): ScopeId
     {
-        $selection = $this->requireWritable($raw);
-        $set = [];
-        $remove = [];
-        foreach (ScopeKeys::collectionGroups() as $group => $keys) {
-            if (in_array($group, $checked, true)) {
-                foreach ($keys as $key) {
-                    if (!array_key_exists($key, $values)) {
-                        throw new \InvalidArgumentException('A selected section was incomplete. Nothing was saved.');
-                    }
-                    $set[$key] = $values[$key];
-                }
-                continue;
-            }
-            array_push($remove, ...$keys);
-        }
-        $this->catalog->saveOverlay($selection['kind'] === 'group' ? 'groups' : 'websites', (string) $selection['id'], $set, $remove);
-    }
-
-    /**
-     * @param array<string, mixed> $model
-     */
-    public function saveModel(string $raw, array $model, bool $override): void
-    {
-        $selection = $this->requireWritable($raw);
-        $kind = $selection['kind'] === 'group' ? 'groups' : 'websites';
-        if (!$override) {
-            $this->catalog->saveOverlay($kind, (string) $selection['id'], [], ScopeKeys::modelKeys());
-
-            return;
-        }
-        (new CustomDataSettings($this->deployment))->validate($model);
-        $this->catalog->saveOverlay($kind, (string) $selection['id'], $model, []);
+        return ScopeId::fromValue($this->requireWritable($raw)['value']);
     }
 
     /**

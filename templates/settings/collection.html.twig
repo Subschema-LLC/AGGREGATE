@@ -18,36 +18,29 @@
         {{ component('Ui:CardControls', {class: 'page-card-controls mb-0'}) }}
     </div>
 </div>
-{% include 'partials/website_scope_switcher.html.twig' %}
+{{ component('Ui:WebsiteScopeBar', {scope: scope}) }}
 <div class="columns is-centered">
 <div class="column is-9-desktop">
 <details class="box" open>
 <summary><h2 class="title is-5">Collection settings</h2></summary>
-<p class="mb-4">{% if scope and scope.kind != 'deployment' %}The form shows the settings in effect. Check a section to save it for this scope; leave it unchecked to keep the broader setting. Environment variables still win.{% else %}Save collection controls in <code>config/aggregate.yaml</code>, or edit the active YAML configuration directly. Server environment variables take precedence.{% endif %}</p>
+<p class="mb-4">{% if scope and scope.kind != 'deployment' %}The form shows the settings in effect, and each one says where its value comes from. Saving keeps only the settings you change for {{ scope.label }}; the others keep following the broader setting. Reset to inherited removes this scope's own value. Environment variables still win.{% else %}Save collection controls in <code>config/aggregate.yaml</code>, or edit the active YAML configuration directly. Server environment variables take precedence.{% endif %}</p>
     <form action="{{ path('app_anonymous_settings_save') }}" method="post">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token('anonymous_settings') }}">
         <input type="hidden" name="scope" value="{{ scope ? scope.value : 'deployment' }}">
-        {% if scope and scope.kind != 'deployment' %}
-            <fieldset class="field">
-                <legend class="label">Save these sections for {{ scope.label }}</legend>
-                {% set section_saved = {
-                    profile: 'collection_profile' in scope.overrides,
-                    consent: 'google_consent_mode' in scope.overrides,
-                    bots: 'bot_traffic' in scope.overrides or 'bot_user_agents' in scope.overrides,
-                    tracking: 'anonymous_tracking_enabled' in scope.overrides or 'anonymous_excluded_paths' in scope.overrides,
-                    geography: 'anonymous_geo_enabled' in scope.overrides or 'anonymous_geo_level' in scope.overrides or 'anonymous_geo_database_path' in scope.overrides
-                } %}
-                {% for key, label in {profile: 'Collection profile', consent: 'Google Consent Mode', bots: 'Bot traffic', tracking: 'Collection switch and excluded paths', geography: 'Coarse geography'} %}
-                    <label class="checkbox mr-4">
-                        <input type="checkbox" name="override[]" value="{{ key }}"{% if section_saved[key] %} checked{% endif %}>
-                        {{ label }}
-                    </label>
-                {% endfor %}
-                <p class="help">Unchecked sections are removed from this scope and follow the broader setting.</p>
-            </fieldset>
+        {% if scope_form %}
+            {# Pressing Enter in a field saves; without this the first Reset button would. #}
+            <button type="submit" class="is-sr-only" tabindex="-1" aria-hidden="true">Save</button>
+            <input type="hidden" name="scope_shown" value="{{ scope_form.shown }}">
+            {% if scope_form.own %}
+                <details class="notification is-light mb-4">
+                    <summary class="is-clickable">{{ scope.label }} sets {{ scope_form.own|length }} setting{{ scope_form.own|length == 1 ? '' : 's' }} of its own</summary>
+                    <p class="mt-2">{{ scope_form.own|join(', ') }}.</p>
+                    <button type="submit" name="reset" value="all" formnovalidate class="button is-small is-danger is-outlined mt-2">Reset all to inherited</button>
+                </details>
+            {% endif %}
         {% endif %}
 
-        <fieldset class="field" aria-describedby="collection-profile-help">
+        <fieldset class="field" aria-describedby="collection-profile-help{% if scope_form %} scope-source-collection_profile{% endif %}">
             <legend class="label">Collection profile</legend>
             <div class="control">
                 <label class="radio">
@@ -70,13 +63,14 @@
             {% if collection_profile_env_override %}
                 <p class="help is-warning">The <code>COLLECTION_PROFILE</code> environment variable is set, so the <strong>{{ collection_profile }}</strong> profile is in effect regardless of the value saved here.</p>
             {% endif %}
+            {{ include('settings/_scope_source.html.twig', {key: 'collection_profile'}) }}
         </fieldset>
 
         <hr>
 
         <div class="field">
             <label class="label" for="google-consent-mode">Google Consent Mode signals</label>
-            <div class="control select"><select id="google-consent-mode" name="google_consent_mode" aria-describedby="google-consent-mode-help">
+            <div class="control select"><select id="google-consent-mode" name="google_consent_mode" aria-describedby="google-consent-mode-help{% if scope_form %} scope-source-google_consent_mode{% endif %}">
                 {% for value, label in {all: 'Follow defaults and visitor choices', updates: 'Follow visitor choices only', off: 'Ignore Google consent signals'} %}<option value="{{ value }}"{% if google_consent_mode == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
             </select></div>
             <div id="google-consent-mode-help" class="help content">
@@ -85,9 +79,10 @@
             {% if google_consent_mode_invalid %}
                 <p class="help is-danger">The saved <code>google_consent_mode</code> value is not valid, so Google signals are ignored until it is corrected or saved here.</p>
             {% endif %}
+            {{ include('settings/_scope_source.html.twig', {key: 'google_consent_mode'}) }}
         </div>
 
-        <fieldset class="field" aria-describedby="bot-traffic-help">
+        <fieldset class="field" aria-describedby="bot-traffic-help{% if scope_form %} scope-source-bot_traffic{% endif %}">
             <legend class="label">Bot traffic</legend>
             <div class="control">
                 <label class="radio">
@@ -108,32 +103,36 @@
             {% if bot_traffic_invalid %}
                 <p class="help is-danger">The saved <code>bot_traffic</code> or <code>bot_user_agents</code> value is not valid, so collection is stopped until it is corrected or saved here.</p>
             {% endif %}
+            {{ include('settings/_scope_source.html.twig', {key: 'bot_traffic'}) }}
         </fieldset>
 
         <div class="field">
             <label class="label" for="bot-user-agents">Additional bot User-Agent phrases</label>
             <div class="control">
-                <textarea class="textarea is-family-monospace" id="bot-user-agents" name="bot_user_agents" rows="3" placeholder="ExampleUptimeMonitor&#10;internal-load-test" aria-describedby="bot-user-agents-help">{{ bot_user_agents|join('\n') }}</textarea>
+                <textarea class="textarea is-family-monospace" id="bot-user-agents" name="bot_user_agents" rows="3" placeholder="ExampleUptimeMonitor&#10;internal-load-test" aria-describedby="bot-user-agents-help{% if scope_form %} scope-source-bot_user_agents{% endif %}">{{ bot_user_agents|join('\n') }}</textarea>
             </div>
             <p class="help" id="bot-user-agents-help">Optional. One phrase per line, such as your own monitoring or load-testing tool. A request whose User-Agent contains a phrase, ignoring case, is treated as a bot. At most 50 phrases of 3 to 100 characters.</p>
+            {{ include('settings/_scope_source.html.twig', {key: 'bot_user_agents'}) }}
         </div>
 
         <hr>
 
         <div class="field">
             <label class="checkbox">
-                <input type="checkbox" name="anonymous_tracking_enabled" value="1" {% if anonymous_tracking_enabled %}checked{% endif %}>
+                <input type="checkbox" name="anonymous_tracking_enabled" value="1" {% if anonymous_tracking_enabled %}checked{% endif %}{% if scope_form %} aria-describedby="scope-source-anonymous_tracking_enabled"{% endif %}>
                 Enable analytics collection
             </label>
             <p class="help">When disabled, the server rejects anonymous and consented enhanced events.</p>
+            {{ include('settings/_scope_source.html.twig', {key: 'anonymous_tracking_enabled'}) }}
         </div>
 
         <div class="field">
             <label class="label" for="anonymous-excluded-paths">Excluded paths</label>
             <div class="control">
-                <textarea class="textarea is-family-monospace" id="anonymous-excluded-paths" name="anonymous_excluded_paths" rows="6" placeholder="/account/*&#10;/checkout/**&#10;/health">{{ anonymous_excluded_paths|join('\n') }}</textarea>
+                <textarea class="textarea is-family-monospace" id="anonymous-excluded-paths" name="anonymous_excluded_paths" rows="6" placeholder="/account/*&#10;/checkout/**&#10;/health"{% if scope_form %} aria-describedby="scope-source-anonymous_excluded_paths"{% endif %}>{{ anonymous_excluded_paths|join('\n') }}</textarea>
             </div>
             <p class="help">One path or glob per line. Query strings and fragments are never accepted. Matching paths are excluded from anonymous and enhanced collection.</p>
+            {{ include('settings/_scope_source.html.twig', {key: 'anonymous_excluded_paths'}) }}
         </div>
 
         <hr>
@@ -141,31 +140,34 @@
 
         <div class="field">
             <label class="checkbox">
-                <input type="checkbox" name="anonymous_geo_enabled" value="1" {% if anonymous_geo_enabled %}checked{% endif %}>
+                <input type="checkbox" name="anonymous_geo_enabled" value="1" {% if anonymous_geo_enabled %}checked{% endif %}{% if scope_form %} aria-describedby="scope-source-anonymous_geo_enabled"{% endif %}>
                 Derive coarse geography from the request IP
             </label>
             <p class="help">Off by default. The lookup uses only a local MMDB file; the IP and detailed lookup record are not added to the event or queue. Failed lookups leave geography empty without rejecting the event.</p>
+            {{ include('settings/_scope_source.html.twig', {key: 'anonymous_geo_enabled'}) }}
         </div>
 
         <div class="field">
             <label class="label" for="anonymous-geo-level">Stored geography level</label>
             <div class="control">
                 <div class="select is-fullwidth">
-                    <select id="anonymous-geo-level" name="anonymous_geo_level" required>
+                    <select id="anonymous-geo-level" name="anonymous_geo_level" required{% if scope_form %} aria-describedby="scope-source-anonymous_geo_level"{% endif %}>
                         <option value="macro_region" {% if anonymous_geo_level == 'macro_region' %}selected{% endif %}>Macro-region</option>
                         <option value="country" {% if anonymous_geo_level == 'country' %}selected{% endif %}>Country</option>
                     </select>
                 </div>
             </div>
             <p class="help">Macro-region is recommended and stores a continent-level code such as <code>continent:NA</code>. Country stores an ISO country code such as <code>country:US</code>. This is approximate network-exit geography—not a visitor's precise physical location. City, subdivision, postcode, and coordinates are never retained.</p>
+            {{ include('settings/_scope_source.html.twig', {key: 'anonymous_geo_level'}) }}
         </div>
 
         <div class="field">
             <label class="label" for="anonymous-geo-database-path">Local GeoIP database path</label>
             <div class="control">
-                <input class="input is-family-monospace" type="text" id="anonymous-geo-database-path" name="anonymous_geo_database_path" value="{{ anonymous_geo_database_path }}" maxlength="4096" placeholder="/var/lib/GeoIP/GeoLite2-Country.mmdb">
+                <input class="input is-family-monospace" type="text" id="anonymous-geo-database-path" name="anonymous_geo_database_path" value="{{ anonymous_geo_database_path }}" maxlength="4096" placeholder="/var/lib/GeoIP/GeoLite2-Country.mmdb"{% if scope_form %} aria-describedby="scope-source-anonymous_geo_database_path"{% endif %}>
             </div>
             <p class="help">Use a local absolute path (recommended) or a path inside the project root to a read-only GeoLite2-Country-compatible <code>.mmdb</code>. URI schemes, project-directory escapes, UNC/network shares, and Windows device paths are rejected. The application does not download a database or call a GeoIP web service.</p>
+            {{ include('settings/_scope_source.html.twig', {key: 'anonymous_geo_database_path'}) }}
         </div>
 
         {% if not scope or scope.kind == 'deployment' %}
@@ -204,7 +206,7 @@
             </button>
         </div>
         {% else %}
-            <p class="help">Tracking retries stay with the deployment. Open Every website to change them.</p>
+            <p class="help">Tracking retries stay with the deployment. Choose All websites to change them.</p>
         {% endif %}
 
         <div class="field">
