@@ -96,12 +96,26 @@ export default class extends Controller {
             }
         }
 
+        this.keepTabAfterSave(name);
+
         if (updateHash) {
             const view = this.view();
             if (view && view.location && view.history && typeof view.history.replaceState === 'function') {
                 view.history.replaceState(null, '', '#' + name);
             }
         }
+    }
+
+    /**
+     * Saving redirects back to the page, and the browser carries the form
+     * action's fragment through that redirect, so the open tab stays open.
+     */
+    keepTabAfterSave(name) {
+        const form = this.scopeRoot();
+        if (!form || form.tagName !== 'FORM' || typeof form.getAttribute !== 'function') return;
+        const action = form.getAttribute('action');
+        if (typeof action !== 'string' || action === '') return;
+        form.setAttribute('action', action.replace(/#.*$/, '') + '#' + name);
     }
 
     revealInvalid(event) {

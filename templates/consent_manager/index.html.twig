@@ -59,6 +59,18 @@
             <input type="hidden" name="_csrf_token" value="{{ csrf_token('consent_manager_settings') }}">
             <input type="hidden" name="site" value="{{ selected_site }}">
 
+            {# One form across the three tabs: a hidden tab's fields still save. #}
+            {{ component('Ui:ToggleTabs', {
+                label: 'Consent manager sections',
+                current: 'banner',
+                items: [
+                    {id: 'banner', label: 'Banner', icon: 'fas fa-window-maximize'},
+                    {id: 'privacy-requests', label: 'Privacy requests (DSAR)', icon: 'fas fa-envelope-open-text'},
+                    {id: 'tracker-list', label: 'Tracker list', icon: 'fas fa-list'}
+                ]
+            }) }}
+
+            <div id="pane-banner" class="workspace-pane nested-toggle-pane is-active" role="tabpanel" aria-labelledby="tab-banner" data-toggle-pane="banner" data-pane-name="banner">
             <div class="box"><fieldset class="consent-settings-fieldset">
                 <legend class="title is-5">Banner</legend>
                 <div class="field">
@@ -429,7 +441,10 @@
                 </div>
             </fieldset></div>
 
+            </div>
+
             {% set requests = form.privacy_requests %}
+            <div id="pane-privacy-requests" class="workspace-pane nested-toggle-pane" role="tabpanel" aria-labelledby="tab-privacy-requests" data-toggle-pane="privacy-requests" data-pane-name="privacy-requests" hidden>
             <div class="box"><fieldset class="consent-settings-fieldset">
                 <legend class="title is-5">Privacy requests</legend>
                 <p class="help mb-4">Optional. Adds a link to the banner that opens a form for data privacy requests: a copy of a visitor’s data, a correction, deletion, or an opt-out of selling or sharing. The form sends each request to the provider you choose: your GRANT by Subschema install, which emails the requester a link to confirm it, or a Formspree form, a third-party service that emails you what the visitor typed and sends the visitor no confirmation. Nothing is sent until a visitor submits the form, and the form stores nothing in the browser.{% if docs_url('tracking.consent-manager') %} <a href="{{ docs_url('tracking.consent-manager') }}" target="_blank" rel="noopener noreferrer">Privacy requests in the consent manager guide<span class="is-sr-only"> (opens in a new tab)</span></a>{% endif %}</p>
@@ -499,10 +514,12 @@
                 <p class="help" data-request-provider="grant">GRANT’s own explanation is shown when it refuses a request, for example an invalid email address.</p>
                 <p class="help" data-request-provider="formspree">GRANT’s wording promises a confirmation email, so it never shows with Formspree, which sends none.</p>
             </fieldset></div>
+            </div>
 
+            <div id="pane-tracker-list" class="workspace-pane nested-toggle-pane" role="tabpanel" aria-labelledby="tab-tracker-list" data-toggle-pane="tracker-list" data-pane-name="tracker-list" hidden>
             <div class="box"><fieldset class="consent-settings-fieldset">
                 <legend class="title is-5">Tracker list</legend>
-                <p class="help mb-4">Optional. Adds a link to the banner that opens a read-only list of the trackers this website accounts for in its settings, grouped by consent category: this website’s anonymous measurement and enhanced analytics, the enabled tag manager tags and the other tags above. Nothing scans the website, so a script loaded outside these settings is not listed. Opening the list sends nothing and stores nothing.{% if docs_url('tracking.consent-manager') %} <a href="{{ docs_url('tracking.consent-manager') }}" target="_blank" rel="noopener noreferrer">Extra views in the consent manager guide<span class="is-sr-only"> (opens in a new tab)</span></a>{% endif %}</p>
+                <p class="help mb-4">Optional. Adds a link to the banner that opens a read-only list of the trackers this website accounts for in its settings, grouped by consent category: this website’s anonymous measurement and enhanced analytics, the enabled tag manager tags and the other tags on the <strong>Banner</strong> tab. Nothing scans the website, so a script loaded outside these settings is not listed. Opening the list sends nothing and stores nothing.{% if docs_url('tracking.consent-manager') %} <a href="{{ docs_url('tracking.consent-manager') }}" target="_blank" rel="noopener noreferrer">Extra views in the consent manager guide<span class="is-sr-only"> (opens in a new tab)</span></a>{% endif %}</p>
                 <div class="field">
                     <input type="hidden" name="tracker_list[enabled]" value="0">
                     <label class="checkbox" for="consent-tracker-list-enabled">
@@ -526,8 +543,10 @@
                 {% endfor %}
                 <p class="help">Keep the introduction honest: the list shows only what these settings name. Tag manager tags have no separate display name, so the list shows each tag’s ID.</p>
             </fieldset></div>
+            </div>
 
             <button class="button is-primary" type="submit">Save consent manager settings</button>
+            <p class="help mt-2">Saves all three tabs.</p>
         {% endblock %}
         {% endcomponent %}
         </div>

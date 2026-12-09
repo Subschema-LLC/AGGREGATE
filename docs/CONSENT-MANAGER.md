@@ -36,8 +36,11 @@ only one banner per page.
 
 ## Configure it in the dashboard
 
-Open **Collection → Consent manager lite** and choose a website. The page has
-nine parts, and a preview that updates as you edit:
+Open **Collection → Consent manager lite** and choose a website. The settings
+sit in three tabs of one form, beside a preview that updates as you edit. One
+**Save** button saves all three tabs, and the page reopens on the tab you saved.
+
+The **Banner** tab has seven parts:
 
 - **Banner**: whether the built-in banner is enabled, the name shown in its
   title, and an optional link to your privacy notice.
@@ -57,7 +60,10 @@ nine parts, and a preview that updates as you edit:
   see [Consent behavior](#consent-behavior).
 - **Regional consent rules**: optional regions, each with its own consent
   behavior and wording; see [Regions and the close button](#regions-and-the-close-button).
-- **Privacy requests**: an optional form that sends data privacy requests to
+
+The other two tabs each hold one optional view the banner can link to:
+
+- **Privacy requests (DSAR)**: an optional form that sends data privacy requests to
   your GRANT by Subschema install or to a Formspree form. Choose the provider
   under **Send requests to**, then fill in only its settings (GRANT's address
   and site key, or the Formspree form ID, which shows once Formspree is
