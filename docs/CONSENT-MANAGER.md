@@ -37,7 +37,8 @@ only one banner per page.
 ## Configure it in the dashboard
 
 Open **Collection → Consent manager lite** and choose a website in the website
-selector at the top right. The settings
+selector at the top right. With **All websites** or a group chosen, the page
+says banners are set per website and shows no form until you choose one. The settings
 sit in three tabs of one form, beside a preview that updates as you edit. One
 **Save** button saves all three tabs, and the page reopens on the tab you saved.
 

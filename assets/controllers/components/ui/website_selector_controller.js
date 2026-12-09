@@ -10,9 +10,14 @@ const COOKIE_TOKEN = 'aggregate_token';
  * - Persists chosen scope in localStorage and cookies (no DB storage)
  * - Expands matching website and group cards across views without hiding other items
  * - Sorts matching sites and groups to the top of list views
- * - Reloads pages scoped by it (Collection controls, Data model, Tag Manager, Consent Manager,
- *   Setup): each carries a hidden form whose input names the scope the page shows
+ * - Drives pages scoped by it (Collection controls, Data model, Tag Manager, Consent Manager,
+ *   Setup). Each carries a form[data-scope-form] saying which scope it shows, which it can edit
+ *   and how to ask for one. The choice is kept through refreshes and moves between pages: a page
+ *   that shows another scope reloads into the chosen one, and a page that cannot edit the choice
+ *   hides its form and says so, so the selector and the page never disagree. An address that
+ *   names a scope (such as ?site=) is a deliberate choice and becomes the selection.
  */
+
 export default class extends Controller {
     connect() {
         this.selectElement = this.element.tagName === 'SELECT' ? this.element : this.element.querySelector('select');
@@ -40,41 +45,150 @@ export default class extends Controller {
     }
 
     restoreSelection() {
-        const root = this.element.ownerDocument || document;
-
-        // If an in-page feature switcher is already present and active, it reflects current page view
-        const tagSelect = root.querySelector('#tag-manager-site');
-        const consentSelect = root.querySelector('#consent-manager-site');
-        const scopeSelect = root.querySelector('#website-scope');
-        const setupWebsite = root.querySelector('#setup-website');
-
-        let activeScope = null;
-        if (tagSelect) {
-            // An empty site is the tag manager's shared configuration.
-            activeScope = tagSelect.value ? `website:${tagSelect.value}` : 'all';
-        } else if (setupWebsite && setupWebsite.value) {
-            activeScope = this.scopeForToken(setupWebsite.value);
-        } else if (consentSelect && consentSelect.value) {
-            activeScope = `website:${consentSelect.value}`;
-        } else if (scopeSelect && scopeSelect.value) {
-            // The page shows this scope, so the global selector shows it too.
-            activeScope = scopeSelect.value === 'deployment' ? 'all' : scopeSelect.value;
+        const form = this.scopeForm();
+        if (form) {
+            this.restoreOnScopedPage(form);
+            return;
         }
 
-        const savedScope = activeScope || this.getStoredScope();
+        const savedScope = this.validScope(this.getStoredScope());
         if (savedScope) {
-            const hasOption = Array.from(this.selectElement.options || []).some((opt) => opt.value === savedScope);
-            if (hasOption) {
-                this.selectElement.value = savedScope;
-                this.saveScope(savedScope);
-                this.syncAllSelects(savedScope);
-                this.applyScope(savedScope, false);
-                return;
-            }
+            this.select(savedScope);
+            return;
         }
 
         const currentVal = this.selectElement.value || 'all';
         this.applyScope(currentVal, false);
+    }
+
+    restoreOnScopedPage(form) {
+        const page = this.pageScope(form);
+        const stored = this.validScope(this.getStoredScope());
+        const target = (this.addressNamesScope(page) || !stored) ? (page.shows || stored) : stored;
+        if (!target) {
+            this.applyScope(this.selectElement.value || 'all', false);
+            return;
+        }
+
+        this.select(target);
+        if (target === page.shows) return;
+        if (this.accepts(page, target)) {
+            this.navigate(form, page, target);
+        } else {
+            this.showUnsupported(form, target);
+        }
+    }
+
+    select(val) {
+        this.selectElement.value = val;
+        this.saveScope(val);
+        this.syncAllSelects(val);
+        this.applyScope(val, false);
+    }
+
+    validScope(val) {
+        if (!val) return null;
+        const options = Array.from(this.selectElement?.options || []);
+        return options.some((opt) => opt.value === val) ? val : null;
+    }
+
+    scopeForm() {
+        const root = this.element.ownerDocument || document;
+        return root.querySelector('form[data-scope-form]');
+    }
+
+    pageScope(form) {
+        const data = form.dataset || {};
+        let shows = data.scopeShows || '';
+        if (shows.startsWith('token:')) shows = this.scopeForToken(shows.slice(6)) || '';
+        return {
+            param: data.scopeParam || '',
+            format: data.scopeFormat || 'scope',
+            shows: this.validScope(shows),
+            accepts: (data.scopeAccepts || '').split(/\s+/).filter(Boolean),
+        };
+    }
+
+    accepts(page, val) {
+        if (page.accepts.includes(val)) return true;
+        const option = this.optionFor(val);
+        const token = option?.dataset?.token;
+        return Boolean(val.startsWith('website:') && token && page.accepts.includes(`token:${token}`));
+    }
+
+    optionFor(val) {
+        return Array.from(this.selectElement?.options || []).find((opt) => opt.value === val) || null;
+    }
+
+    paramValue(page, val) {
+        const option = this.optionFor(val);
+        if (page.format === 'token') return option?.dataset?.token || '';
+        if (page.format === 'site') {
+            if (val === 'all') return '';
+            return option?.dataset?.siteId || (val.startsWith('website:') ? val.slice(8) : '');
+        }
+        return val === 'all' ? 'deployment' : val;
+    }
+
+    location() {
+        const root = this.element.ownerDocument || document;
+        return root.defaultView?.location || (typeof window !== 'undefined' ? window.location : null);
+    }
+
+    addressNamesScope(page) {
+        const search = this.location()?.search || '';
+        return Boolean(page.param) && new URLSearchParams(search).has(page.param);
+    }
+
+    navigate(form, page, val) {
+        // Both copies of the toolbar run this controller; the page reloads once.
+        if (form.dataset?.scopeNavigating) return;
+        const input = form.querySelector('[data-scope-input]');
+        if (!input) return;
+        if (form.dataset) form.dataset.scopeNavigating = '1';
+        input.value = this.paramValue(page, val);
+        form.submit();
+    }
+
+    showUnsupported(form, val) {
+        const bar = form.closest?.('[data-scope-bar]');
+        if (!bar) return;
+        const option = this.optionFor(val);
+        let kind = 'Website';
+        if (val === 'all') kind = 'All websites';
+        else if (val.startsWith('group:')) kind = option?.parentElement?.label || 'Group';
+        const name = val === 'all' ? 'All websites' : (option?.textContent || val).trim();
+
+        const current = bar.querySelector('[data-scope-bar-current]');
+        const unsupported = bar.querySelector('[data-scope-bar-unsupported]');
+        if (current) current.hidden = true;
+        if (unsupported) unsupported.hidden = false;
+        const kindLabel = bar.querySelector('[data-scope-bar-choice-kind]');
+        const nameLabel = bar.querySelector('[data-scope-bar-choice]');
+        if (kindLabel) kindLabel.textContent = kind;
+        if (nameLabel) nameLabel.textContent = name;
+        bar.classList?.remove('is-warning', 'is-info');
+        bar.classList?.add(val.startsWith('group:') ? 'is-warning' : 'is-info');
+        if (bar.dataset) bar.dataset.scopeUnsupported = val;
+
+        // The page's form belongs to the scope it loaded, which is not the one selected.
+        for (let el = bar.nextElementSibling; el; el = el.nextElementSibling) {
+            if (!el.hidden) {
+                el.hidden = true;
+                if (el.dataset) el.dataset.scopeHidden = '1';
+            }
+        }
+        this.forgetAddressScope(this.pageScope(form));
+    }
+
+    forgetAddressScope(page) {
+        const loc = this.location();
+        const history = (this.element.ownerDocument || document).defaultView?.history;
+        if (!loc || !history?.replaceState || !page.param) return;
+        const url = new URL(loc.href);
+        if (!url.searchParams.has(page.param)) return;
+        url.searchParams.delete(page.param);
+        history.replaceState(history.state, '', url.toString());
     }
 
     change(event) {
@@ -92,10 +206,20 @@ export default class extends Controller {
     getStoredScope() {
         try {
             if (typeof localStorage !== 'undefined' && localStorage) {
-                return localStorage.getItem(STORAGE_KEY);
+                const stored = localStorage.getItem(STORAGE_KEY);
+                if (stored) return stored;
             }
         } catch (_) {}
-        return null;
+        return this.scopeFromCookie();
+    }
+
+    scopeFromCookie() {
+        const doc = this.element.ownerDocument || document;
+        const cookies = typeof doc?.cookie === 'string' ? doc.cookie : '';
+        const match = cookies.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${COOKIE_SCOPE}=`));
+        if (!match) return null;
+        const value = decodeURIComponent(match.slice(COOKIE_SCOPE.length + 1));
+        return value === 'deployment' ? 'all' : (value || null);
     }
 
     saveScope(val) {
@@ -274,54 +398,18 @@ export default class extends Controller {
     }
 
     handleInPageNavigation(val) {
-        const root = this.element.ownerDocument || document;
-
-        // Tag Manager: a website, or All websites for the shared configuration where allowed
-        const tagSelect = root.querySelector('#tag-manager-site');
-        if (tagSelect) {
-            const selectedOption = this.selectElement?.querySelector?.(`option[value="${val}"]`);
-            const targetSiteId = selectedOption?.dataset?.siteId || (val.startsWith('website:') ? val.slice(8) : '');
-            const sharedAllowed = tagSelect.dataset?.sharedScope === 'allowed';
-            const target = targetSiteId || (val === 'all' && sharedAllowed ? '' : null);
-            if (target !== null && tagSelect.value !== target) {
-                tagSelect.value = target;
-                tagSelect.form?.submit();
-                return;
-            }
+        const form = this.scopeForm();
+        if (!form) return;
+        const page = this.pageScope(form);
+        if (val === page.shows && !this.isUnsupportedShown(form)) return;
+        if (this.accepts(page, val)) {
+            this.navigate(form, page, val);
+        } else {
+            this.showUnsupported(form, val);
         }
+    }
 
-        // Setup works on one website, named by its token
-        const setupWebsite = root.querySelector('#setup-website');
-        if (setupWebsite) {
-            const selectedOption = this.selectElement?.querySelector?.(`option[value="${val}"]`);
-            const token = selectedOption?.dataset?.token || '';
-            if (token && setupWebsite.value !== token) {
-                setupWebsite.value = token;
-                setupWebsite.form?.submit();
-                return;
-            }
-        }
-
-        // Consent Manager
-        const consentSelect = root.querySelector('#consent-manager-site');
-        if (consentSelect) {
-            const selectedOption = this.selectElement?.querySelector?.(`option[value="${val}"]`);
-            const targetSiteId = selectedOption?.dataset?.siteId || (val.startsWith('website:') ? val.slice(8) : '');
-            if (targetSiteId && consentSelect.value !== targetSiteId) {
-                consentSelect.value = targetSiteId;
-                consentSelect.form?.submit();
-                return;
-            }
-        }
-
-        // Data Model / Collection Settings
-        const scopeSelect = root.querySelector('#website-scope');
-        if (scopeSelect) {
-            const targetScope = val === 'all' ? 'deployment' : val;
-            if (scopeSelect.value !== targetScope) {
-                scopeSelect.value = targetScope;
-                scopeSelect.form?.submit();
-            }
-        }
+    isUnsupportedShown(form) {
+        return Boolean(form.closest?.('[data-scope-bar]')?.dataset?.scopeUnsupported);
     }
 }

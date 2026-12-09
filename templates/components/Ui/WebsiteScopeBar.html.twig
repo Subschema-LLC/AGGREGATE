@@ -1,9 +1,10 @@
 {% props scope = null %}
 {#
     Ui:ScopeBar for pages scoped to the deployment, a group or a website, such
-    as Collection controls and Data model. The hidden form sends no scope: the
-    website selector saves its choice in a cookie, and the page reads the cookie
-    and falls back to the first scope the user may open.
+    as Collection controls and Data model. The hidden form asks for the scope the
+    website selector holds; the page reads ?scope=, then the selector's cookie,
+    then the first scope the user may open. It accepts only the scopes the user
+    may edit, so any other choice is named as one this page can't edit.
 #}
 {% if scope %}
     {% set prefix = scope.label ~ ' · ' %}
@@ -25,10 +26,14 @@
             : (scope.kind == 'group' ? scope.singular : 'Website'),
         name: scope.kind == 'deployment' ? 'All websites' : scope.label,
         detail: detail,
+        unsupported: 'You can edit only the scopes you manage.',
     } %}
         {% block content %}
-            <form method="get" action="{{ path(scope.route) }}" hidden>
-                <input type="hidden" id="website-scope" value="{{ scope.value }}">
+            <form method="get" action="{{ path(scope.route) }}" hidden data-scope-form
+                  data-scope-param="scope" data-scope-format="scope"
+                  data-scope-shows="{{ scope.value == 'deployment' ? 'all' : scope.value }}"
+                  data-scope-accepts="{{ scope.choices|map(c => c.value == 'deployment' ? 'all' : c.value)|join(' ') }}">
+                <input type="hidden" id="website-scope" name="scope" value="{{ scope.value }}" data-scope-input>
             </form>
         {% endblock %}
     {% endcomponent %}
