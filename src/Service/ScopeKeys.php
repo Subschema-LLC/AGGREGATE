@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Entities\WebsiteScope\ScopeSettingKeys;
+
 /**
  * Settings a website or website group may override.
  *
@@ -15,22 +17,10 @@ namespace App\Service;
 final class ScopeKeys
 {
     /** @var array<string, list<string>> */
-    private const COLLECTION_GROUPS = [
-        'profile' => [CollectionProfile::KEY],
-        'tracking' => ['anonymous_tracking_enabled', 'anonymous_excluded_paths'],
-        'geography' => ['anonymous_geo_enabled', 'anonymous_geo_level', 'anonymous_geo_database_path'],
-        'consent' => [CustomDataSettings::GOOGLE_CONSENT_MODE_KEY],
-        'bots' => [BotTrafficSettings::KEY, BotTrafficSettings::USER_AGENTS_KEY],
-    ];
+    private const COLLECTION_GROUPS = ScopeSettingKeys::COLLECTION_SECTIONS;
 
     /** @var list<string> */
-    private const MODEL_KEYS = [
-        CustomDataSettings::PROPERTIES_KEY,
-        CustomDataSettings::MAPPINGS_KEY,
-        CustomDataSettings::PAGE_SEQUENCE_ENABLED_KEY,
-        CustomDataSettings::PAGE_SEQUENCE_METHOD_KEY,
-        CustomDataSettings::QUERY_PERSISTENCE_KEY,
-    ];
+    private const MODEL_KEYS = ScopeSettingKeys::MODEL;
 
     /**
      * @return array<string, list<string>>
