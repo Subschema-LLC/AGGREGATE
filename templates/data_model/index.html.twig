@@ -39,6 +39,19 @@
     {% block content %}
         {% set scoped = scope is defined and scope and scope.kind != 'deployment' %}
         <input type="hidden" name="_csrf_token" value="{{ csrf_token('data_model_settings') }}">
+        {% set scope_form = scope_form|default(null) %}
+        {% if scope_form %}
+            {# Pressing Enter in a field saves; without this the first Reset button would. #}
+            <button type="submit" class="is-sr-only" tabindex="-1" aria-hidden="true">Save</button>
+            <input type="hidden" name="scope_shown" value="{{ scope_form.shown }}">
+            {% if scope_form.own %}
+                <details class="notification is-light mb-4">
+                    <summary class="is-clickable">{{ scope.label }} sets {{ scope_form.own|length }} model setting{{ scope_form.own|length == 1 ? '' : 's' }} of its own</summary>
+                    <p class="mt-2">{{ scope_form.own|join(', ') }}.</p>
+                    <button type="submit" name="reset" value="all" formnovalidate class="button is-small is-danger is-outlined mt-2">Reset all to inherited</button>
+                </details>
+            {% endif %}
+        {% endif %}
 
         <div class="workspace-tabs-container mb-4">
             <div class="workspace-subtabs" role="tablist" aria-label="Data model sections">
@@ -72,6 +85,7 @@
 
         {# PANE 1: Custom data properties #}
         <div id="pane-properties" class="workspace-pane is-active" role="tabpanel" data-pane-name="properties">
+            {{ include('settings/_scope_source.html.twig', {key: 'custom_data_properties'}) }}
             <section class="box built-in-properties" id="built-in-properties" aria-labelledby="built-in-properties-heading">
                 <h2 class="title is-4" id="built-in-properties-heading">Built-in properties</h2>
                 {{ component('Ui:DocsLink', {topic: 'data-model.builtin-properties', label: 'Built-in properties'}) }}
@@ -181,6 +195,7 @@
                 <div class="add-mapping-action-wrapper mt-4 mb-3">
                     <button class="button" type="button" id="add-mapping" data-action="pages--data-model--index#addMapping">Add parameter mapping</button>
                 </div>
+                {{ include('settings/_scope_source.html.twig', {key: 'query_parameter_mappings'}) }}
                 <p class="help">Up to 100 mappings. Names begin with a letter and may contain letters, digits, underscores, dots, or hyphens (64 characters maximum). The organization marker cannot be set through a query parameter.</p>
             </section>
 
@@ -190,13 +205,14 @@
                     <label class="label" for="query-persistence">Send mapped values with later pages</label>
                     <div class="control">
                         <div class="select">
-                            <select id="query-persistence" name="query_parameter_persistence" aria-describedby="query-persistence-help query-persistence-consented query-persistence-always">
+                            <select id="query-persistence" name="query_parameter_persistence" aria-describedby="query-persistence-help query-persistence-consented query-persistence-always{% if scope_form %} scope-source-query_parameter_persistence{% endif %}">
                                 <option value="off"{% if model.query_parameter_persistence == 'off' %} selected{% endif %}>Off — current page only (default)</option>
                                 <option value="consented"{% if model.query_parameter_persistence == 'consented' %} selected{% endif %}>With consent only</option>
                                 <option value="always"{% if model.query_parameter_persistence == 'always' %} selected{% endif %}>Consent-free properties always, others with consent</option>
                             </select>
                         </div>
                     </div>
+                    {{ include('settings/_scope_source.html.twig', {key: 'query_parameter_persistence'}) }}
                     <p class="help" id="query-persistence-help">Keeps the mapped values of the page a visitor arrived on in browser session storage for that tab, and sends them with every later page view and event until the tab closes, a page brings new mapped values, or the visitor arrives from another website without them. Each property still follows its consent setting on every event. The strict profile keeps nothing.</p>
                     <p class="help" id="query-persistence-consented"><strong>With consent only:</strong> nothing is written before an affirmative analytics choice. Values from the arrival page are held in memory until then; without a choice on that page they are gone on the next one. Withdrawal, or a later page that starts without consent, removes them.</p>
                     <p class="help" id="query-persistence-always"><strong>Consent-free properties always:</strong> properties set to “Allow without consent”, such as <code>utm_medium</code>, are also written before a choice and kept after a rejection, so they reach every anonymous event in the tab. Consent-required properties behave as above. This writes to the visitor’s device before consent: review storage consent requirements with your legal team. Repeating one value on every event also lets a rare or identifying value pass event-count thresholds sooner; keep consent-free values to broad channel codes.</p>
@@ -213,12 +229,13 @@
                     <label class="label" for="page-sequence-enabled">Include page depth on all events</label>
                     <div class="control">
                         <div class="select">
-                            <select id="page-sequence-enabled" name="page_sequence_enabled" aria-describedby="page-depth-help page-depth-privacy">
+                            <select id="page-sequence-enabled" name="page_sequence_enabled" aria-describedby="page-depth-help page-depth-privacy{% if scope_form %} scope-source-page_sequence_enabled{% endif %}">
                                 <option value="0"{% if not model.page_sequence_enabled %} selected{% endif %}>Off</option>
                                 <option value="1"{% if model.page_sequence_enabled %} selected{% endif %}>On — count up to 20+</option>
                             </select>
                         </div>
                     </div>
+                    {{ include('settings/_scope_source.html.twig', {key: 'page_sequence_enabled'}) }}
                     <p class="help" id="page-depth-help">Adds <code>customData.page_sequence</code>: the first tracked page is 1, the next is 2, and 20 means 20 or more. Interactions and asynchronous events reuse the current page's count. This setting applies to every event type.</p>
                     <p class="help" id="page-depth-privacy">Page depth continues when enhanced analytics is rejected. It adds no visitor identifier or path history. Review the selected method's storage or URL disclosures and applicable consent requirements. Counts do not establish individual journeys. Routine anonymous BI views do not expose page depth.</p>
                     {% component 'Ui:PageSpeedNote' with {enabled: tracker_omit_unused_features} %}
@@ -229,12 +246,13 @@
                     <label class="label" for="page-sequence-method">Carry page depth between pages</label>
                     <div class="control">
                         <div class="select">
-                            <select id="page-sequence-method" name="page_sequence_method" aria-describedby="page-depth-storage page-depth-url">
+                            <select id="page-sequence-method" name="page_sequence_method" aria-describedby="page-depth-storage page-depth-url{% if scope_form %} scope-source-page_sequence_method{% endif %}">
                                 <option value="session_storage"{% if model.page_sequence_method == 'session_storage' %} selected{% endif %}>Tab session storage (default)</option>
                                 <option value="url_parameter"{% if model.page_sequence_method == 'url_parameter' %} selected{% endif %}>URL parameter passing</option>
                             </select>
                         </div>
                     </div>
+                    {{ include('settings/_scope_source.html.twig', {key: 'page_sequence_method'}) }}
                     <p class="help" id="page-depth-storage"><strong>Tab session storage:</strong> keeps only a bounded number in browser session storage. Reloads count again. Review storage consent requirements before enabling.</p>
                     <p class="help" id="page-depth-url"><strong>URL parameter passing:</strong> reads <code>aggregate_page_sequence</code>, removes it from the address bar after capture, and adds the next number to ordinary same-origin links when activated. The counter uses no cookies or Web Storage. Reloads of cleaned URLs restart at 1; copied or shared links can carry an inaccurate depth before cleanup. Initial requests, logs or earlier scripts may still see the parameter. Review canonical URLs, SEO, router integrations and whether destinations accept the extra parameter. Links to excluded pages are left alone. Event page information contains no query string even if address-bar cleanup fails.</p>
                 </div>
@@ -242,20 +260,11 @@
             </section>
         </div>
 
-        {% if scoped %}
-            <label class="checkbox">
-                <input type="hidden" name="model_override" value="0">
-                <input type="checkbox" name="model_override" value="1"{% if 'custom_data_properties' in scope.overrides or 'query_parameter_mappings' in scope.overrides or 'page_sequence_enabled' in scope.overrides or 'page_sequence_method' in scope.overrides or 'query_parameter_persistence' in scope.overrides %} checked{% endif %}>
-                Save this data model for {{ scope.label }}
-            </label>
-            <p class="help">Checked: saving keeps this page as the model for {{ scope.label }}, replacing the broader model for its future events. Unchecked: saving removes any model of its own, so {{ scope.label }} follows the broader model again and the changes on this page are not kept.</p>
-            <p class="help">Either way, the private reporting views keep following the Every website model until its columns are published.</p>
-        {% endif %}
         <div class="buttons mt-5">
             <button class="button is-primary" type="submit"{% if configuration_error %} disabled{% endif %}>Save model{% if scoped %} for {{ scope.label }}{% endif %}</button>
             {% if not configuration_error and not scoped and dashboard_allowed('app_data_model_download') %}<a class="button" href="{{ path('app_data_model_download') }}">Download saved YAML</a>{% endif %}
         </div>
-        <p class="help mb-5">{% if scoped %}A saved model for {{ scope.label }} changes collection on its future events. It does not change the private reporting views until its columns are published from Every website, and it does not erase existing data.{% else %}Saves only these model settings to the active environment in <code>config/aggregate.yaml</code> or its environment-specific file, then updates the private reporting views to match. Collection changes affect future requests; they do not erase existing data.{% endif %}</p>
+        <p class="help mb-5">{% if scoped %}Saving changes collection for {{ scope.label }} on its future events, only for the settings you changed. It does not erase existing data.{% else %}Saves only these model settings to the active environment in <code>config/aggregate.yaml</code> or its environment-specific file, then updates the private reporting views to match. Collection changes affect future requests; they do not erase existing data.{% endif %}</p>
     {% endblock %}
     {% endcomponent %}
     {% if can_publish|default(false) %}

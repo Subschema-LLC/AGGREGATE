@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Features\WebsiteScope\DescribeScopeSettings;
 
 use App\Entities\WebsiteScope\CollectionValues;
+use App\Entities\WebsiteScope\ModelComparison;
+use App\Entities\WebsiteScope\ModelValues;
 use App\Entities\WebsiteScope\ScopeId;
 use App\Entities\WebsiteScope\ScopeOverrides;
 use App\Entities\WebsiteScope\ScopeSettingKeys;
@@ -21,6 +23,7 @@ final class DescribeScopeSettings
         private readonly ScopeOverrides $overrides,
         private readonly ScopeTree $tree,
         private readonly CollectionValues $collection,
+        private readonly ModelValues $model,
     ) {
     }
 
@@ -33,13 +36,42 @@ final class DescribeScopeSettings
      */
     public function collection(ScopeId $scope): array
     {
-        $values = $this->collection->effective($scope);
-        $sources = $this->describe(
+        return $this->page(
             $scope,
-            $values,
+            $this->collection->effective($scope),
             $this->collection->inherited($scope),
             $this->collection->locked(),
         );
+    }
+
+    /**
+     * The data model for a website or group, as its page shows it; null when
+     * its YAML cannot be read as a valid model.
+     *
+     * @return array{sources: array<string, SettingSource>, shown: string, own: list<string>}|null
+     */
+    public function model(ScopeId $scope): ?array
+    {
+        $values = $this->model->effective($scope);
+
+        return $values === null ? null : $this->page(
+            $scope,
+            $values,
+            $this->model->inherited($scope) ?? [],
+            $this->model->locked(),
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     * @param array<string, mixed> $inherited
+     * @param list<string> $locked
+     *
+     * @return array{sources: array<string, SettingSource>, shown: string, own: list<string>}
+     */
+    private function page(ScopeId $scope, array $values, array $inherited, array $locked): array
+    {
+        $sources = $this->describe($scope, $values, $inherited, $locked);
         $own = array_keys(array_filter(
             $sources,
             static fn (SettingSource $source): bool => $source->canReset(),
@@ -69,7 +101,7 @@ final class DescribeScopeSettings
         );
         $sources = [];
         foreach (array_keys($values) as $key) {
-            $same = ($values[$key] ?? null) === ($inherited[$key] ?? null);
+            $same = ModelComparison::same($values[$key] ?? null, $inherited[$key] ?? null);
             $sources[$key] = $layers->source($key, $same, in_array($key, $locked, true));
         }
 

@@ -12,6 +12,7 @@ use App\Features\WebsiteScope\SaveScopeSettings\SaveScopeSettings;
 use App\Integrations\WebsiteScope\CatalogScopeOverrides;
 use App\Integrations\WebsiteScope\CatalogScopeTree;
 use App\Integrations\WebsiteScope\CollectionScopeValues;
+use App\Integrations\WebsiteScope\ModelScopeValues;
 use App\Service\AggregateConfigLoader;
 use App\Service\WebsiteConfigManager;
 use App\Service\WebsiteScopeCatalog;
@@ -203,15 +204,26 @@ final class CollectionScopeSettingsTest extends TestCase
     private function values(): CollectionScopeValues
     {
         $loader = new AggregateConfigLoader($this->projectDir, 'test');
-        $editor = new WebsiteScopeEditor(
+
+        return new CollectionScopeValues($loader, $this->editor($loader), $this->tree());
+    }
+
+    private function model(): ModelScopeValues
+    {
+        $loader = new AggregateConfigLoader($this->projectDir, 'test');
+
+        return new ModelScopeValues($loader, $this->editor($loader), $this->tree());
+    }
+
+    private function editor(AggregateConfigLoader $loader): WebsiteScopeEditor
+    {
+        return new WebsiteScopeEditor(
             $this->catalog(),
             new WebsiteScopeResolver($loader, $this->catalog()),
             new WebsiteConfigManager($this->projectDir),
             $loader,
             $this->overrides(),
         );
-
-        return new CollectionScopeValues($loader, $editor, $this->tree());
     }
 
     private function save(): SaveScopeSettings
@@ -221,12 +233,12 @@ final class CollectionScopeSettingsTest extends TestCase
 
     private function reset(): ResetScopeSettings
     {
-        return new ResetScopeSettings($this->overrides(), $this->tree());
+        return new ResetScopeSettings($this->overrides(), $this->tree(), $this->model());
     }
 
     private function describe(): DescribeScopeSettings
     {
-        return new DescribeScopeSettings($this->overrides(), $this->tree(), $this->values());
+        return new DescribeScopeSettings($this->overrides(), $this->tree(), $this->values(), $this->model());
     }
 
     private function catalog(): WebsiteScopeCatalog

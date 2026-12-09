@@ -728,7 +728,7 @@ final class DataModelControllerTest extends TestCase
         $notice = (new Crawler($html))->filter('[data-model-scope="website"]');
 
         self::assertCount(1, $notice);
-        self::assertStringContainsString('editing the data model for Example shop', $notice->text());
+        self::assertStringContainsString('keeps only the settings you change for Example shop', $notice->text());
         self::assertStringContainsString('does not change the private reporting views', $notice->text());
         self::assertCount(1, $notice->filter('a[href="/dashboard/data-model?scope=deployment"]'));
     }

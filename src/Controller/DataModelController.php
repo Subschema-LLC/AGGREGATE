@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Entities\WebsiteScope\ScopeId;
 use App\Features\DataModel\ListUnpublishedColumns\ListUnpublishedColumns;
+use App\Features\WebsiteScope\DescribeScopeSettings\DescribeScopeSettings;
+use App\Features\WebsiteScope\ResetScopeSettings\ResetScopeSettings;
+use App\Features\WebsiteScope\SaveScopeModel\SaveScopeModel;
 use App\Security\Access\DashboardAccessVoter;
 use App\Service\AggregateConfigLoader;
 use App\Service\AnalyticsPrivacySettings;
 use App\Service\AnonymousBiViewManager;
 use App\Service\CustomDataSettings;
+use App\Delivery\Web\DataModel\BuiltinPropertyBox;
 use App\Service\DataModelViews;
 use App\Service\Glossary\GlossarySync;
 use App\Service\ReportingViewManager;
@@ -39,6 +44,9 @@ final class DataModelController extends AbstractController
         private readonly ?AnonymousBiViewManager $biViews = null,
         private readonly ?AnalyticsPrivacySettings $privacySettings = null,
         private readonly ?ListUnpublishedColumns $unpublishedColumns = null,
+        private readonly ?DescribeScopeSettings $describe = null,
+        private readonly ?SaveScopeModel $saveScope = null,
+        private readonly ?ResetScopeSettings $reset = null,
     ) {
     }
 
@@ -102,7 +110,7 @@ final class DataModelController extends AbstractController
             ...$context,
             'model' => $model,
             'custom_properties' => array_diff_key($model[CustomDataSettings::PROPERTIES_KEY], CustomDataSettings::BUILTIN_PROPERTIES),
-            'builtin_properties' => $this->builtinProperties($context['model'], $submittedBuiltins),
+            'builtin_properties' => BuiltinPropertyBox::rows($context['model'], $submittedBuiltins),
             'builtin_focus' => $builtinFocus,
             'unsaved_property' => $unsavedProperty,
             'addition_error' => $additionError,
@@ -111,50 +119,10 @@ final class DataModelController extends AbstractController
             'restored_form' => $restoredForm,
             'tracker_omit_unused_features' => (new TrackerBuilds($this->config))->enabled(),
             'scope' => $scope,
+            'scope_form' => $this->describe !== null && $scope !== null && $scope['kind'] !== 'deployment'
+                ? $this->describe->model(ScopeId::fromValue((string) $scope['value'])) : null,
             'can_publish' => $this->publisher !== null && ($scope === null || $scope['kind'] === 'deployment') && $this->isGranted(DashboardAccessVoter::ROUTE, 'app_data_model_publish'),
         ]));
-    }
-
-    /**
-     * The built-in properties box: whether each has a reporting column, and
-     * its name. A failed save shows what was submitted.
-     *
-     * @return list<array{key: string, label: string, help: string, kind: string, included: bool, column: string, text_column: string}>
-     */
-    private function builtinProperties(array $model, ?array $submitted): array
-    {
-        $items = [];
-        foreach (CustomDataSettings::BUILTIN_PROPERTIES as $key => $builtin) {
-            $saved = $model[CustomDataSettings::PROPERTIES_KEY][$key] ?? null;
-            $column = (string) ($saved[$builtin['alias']] ?? '');
-            $included = $column !== '';
-            if (is_array($submitted[$key] ?? null)) {
-                $included = ($submitted[$key]['include'] ?? '0') === '1';
-                $column = is_string($submitted[$key]['column'] ?? null) ? trim($submitted[$key]['column']) : $column;
-            }
-            $items[] = [
-                'key' => $key,
-                'label' => match ($key) {
-                    CustomDataSettings::PAGE_SEQUENCE_PROPERTY => 'Page depth',
-                    CustomDataSettings::ENTRY_CHANNEL_PROPERTY => 'Entry channel',
-                    CustomDataSettings::WEBSITE_GROUP_PROPERTY => 'Website group',
-                    default => 'Organization traffic',
-                },
-                'help' => match ($key) {
-                    CustomDataSettings::PAGE_SEQUENCE_PROPERTY => '1 for the first tracked page in a browser tab, then 2, 3 and so on; 20 means 20 or more. Recorded while page depth is on.',
-                    CustomDataSettings::ENTRY_CHANNEL_PROPERTY => 'How the visitor arrived in the browser tab: direct, search, social, email, referral or internal, kept for the pages that follow. Recorded while values are kept for the tab session.',
-                    CustomDataSettings::WEBSITE_GROUP_PROPERTY => 'The display name of the website’s group from Website groups, or (ungrouped) when the website is not in a group. Added to both the approved bi_anonymous_* views and the private reporting views for roll-up reporting.',
-                    default => 'true when the browser carries your team’s marker, false otherwise. Recorded on every event, so reports can leave out your own visits.',
-                },
-                'kind' => $builtin['alias'] === 'numeric_column' ? 'number' : 'text',
-                'included' => $included,
-                'column' => $column !== '' ? $column : $key,
-                // An earlier text alias of page_sequence stays as it is.
-                'text_column' => $builtin['alias'] === 'numeric_column' ? (string) ($saved['column'] ?? '') : '',
-            ];
-        }
-
-        return $items;
     }
 
     #[Route('/dashboard/data-model/discovery', name: 'app_data_model_discovery', methods: ['GET'])]
@@ -259,16 +227,17 @@ final class DataModelController extends AbstractController
             return $this->back('app_data_model', $params);
         }
         $submitted = $request->request->all();
-        $override = ($submitted['model_override'] ?? '0') === '1';
-        unset($submitted['model_override']);
         try {
-            $model = $this->modelFromForm($submitted);
             if ($this->scopes !== null && $params !== []) {
-                $this->scopes->saveModel($scope, $model, $override);
-                $this->addFlash('success', $override ? 'Data model saved for this website or group. Collection uses it on future events. The private reporting views are built from the Every website model, so new reporting columns from this model reach them only after you publish them from Every website.' : 'This website or group now follows the broader data model again; the model on this page was not saved for it. Tick "Save this data model" to keep a model of its own.');
+                $target = $this->scopes->writableScope($scope);
+                $saved = new CustomDataSettings($this->scopes->configFor($this->scopes->selection($scope, 'app_data_model')));
+                $message = is_string($submitted['reset'] ?? null) ? $this->reset?->modelForm($target, $submitted['reset'])
+                    : $this->saveScope?->form($target, $this->modelFromForm($submitted, $saved->properties()), (string) ($submitted[SaveScopeModel::SHOWN] ?? ''));
+                $this->addFlash('success', $message ?? throw new \RuntimeException('Saving a website or group model is unavailable.'));
 
                 return $this->back('app_data_model', $params);
             }
+            $model = $this->modelFromForm($submitted, $this->settings->properties());
             $this->settings->save($model);
         } catch (\Throwable $e) {
             if ($e instanceof \InvalidArgumentException) {
@@ -382,9 +351,9 @@ final class DataModelController extends AbstractController
         ]));
     }
 
-    private function modelFromForm(array $submitted): array
+    private function modelFromForm(array $submitted, array $saved): array
     {
-        if (array_diff(array_keys($submitted), ['_csrf_token', 'properties', 'builtin', 'mappings', CustomDataSettings::PAGE_SEQUENCE_ENABLED_KEY, CustomDataSettings::PAGE_SEQUENCE_METHOD_KEY, CustomDataSettings::QUERY_PERSISTENCE_KEY]) !== []) {
+        if (array_diff(array_keys($submitted), ['_csrf_token', SaveScopeModel::SHOWN, 'reset', 'properties', 'builtin', 'mappings', CustomDataSettings::PAGE_SEQUENCE_ENABLED_KEY, CustomDataSettings::PAGE_SEQUENCE_METHOD_KEY, CustomDataSettings::QUERY_PERSISTENCE_KEY]) !== []) {
             throw new \InvalidArgumentException('The model form contained an unexpected setting. Nothing was saved.');
         }
         $pageSequenceEnabled = array_key_exists(CustomDataSettings::PAGE_SEQUENCE_ENABLED_KEY, $submitted)
@@ -431,7 +400,7 @@ final class DataModelController extends AbstractController
                 $properties[$key]['numeric_column'] = trim($row['numeric_column']);
             }
         }
-        $properties = $this->withBuiltinProperties($properties, $submitted['builtin'] ?? null);
+        $properties = BuiltinPropertyBox::fromForm($properties, $submitted['builtin'] ?? null, $saved);
         $mappings = [];
         foreach ($mappingRows as $row) {
             if (!is_array($row) || array_diff(array_keys($row), ['parameter', 'property']) !== []
@@ -465,53 +434,6 @@ final class DataModelController extends AbstractController
         }
 
         return $model;
-    }
-
-    /**
-     * Adds the built-in properties box to the submitted rows. A ticked box
-     * sets that property's reporting column; an unticked one clears it. Other
-     * fields of a saved definition, such as an earlier text alias of
-     * page_sequence, stay. Forms without the box keep the saved definitions.
-     *
-     * @param array<string, array<string, mixed>> $properties
-     *
-     * @return array<string, array<string, mixed>>
-     */
-    private function withBuiltinProperties(array $properties, mixed $builtins): array
-    {
-        if ($builtins !== null && (!is_array($builtins) || array_diff(array_keys($builtins), array_keys(CustomDataSettings::BUILTIN_PROPERTIES)) !== [])) {
-            throw new \InvalidArgumentException('Invalid built-in property settings. Nothing was saved.');
-        }
-        $saved = $this->settings->properties();
-        foreach (CustomDataSettings::BUILTIN_PROPERTIES as $key => $builtin) {
-            $row = $builtins[$key] ?? null;
-            if ($row === null) {
-                // An older form, or an API client, lists them as ordinary rows.
-                if (!isset($properties[$key]) && isset($saved[$key])) {
-                    $properties[$key] = $saved[$key];
-                }
-                continue;
-            }
-            if (isset($properties[$key])) {
-                throw new \InvalidArgumentException($key.' is built in: choose its reporting column under Built-in properties instead of adding it as a property. Nothing was saved.');
-            }
-            if (!is_array($row) || array_diff(array_keys($row), ['include', 'column']) !== []
-                || !in_array($row['include'] ?? '0', ['0', '1'], true) || !is_string($row['column'] ?? '')) {
-                throw new \InvalidArgumentException('Invalid built-in property settings. Nothing was saved.');
-            }
-            $column = trim((string) ($row['column'] ?? ''));
-            if (($row['include'] ?? '0') === '1') {
-                $properties[$key] = [...($saved[$key] ?? CustomDataSettings::builtinDefinition($key, '')), $builtin['alias'] => $column !== '' ? $column : $key];
-            } elseif (isset($saved[$key])) {
-                $properties[$key] = $saved[$key];
-                unset($properties[$key][$builtin['alias']]);
-                if ($builtin['alias'] === 'column') {
-                    $properties[$key]['column'] = '';
-                }
-            }
-        }
-
-        return $properties;
     }
 
     private function validToken(Request $request): bool
