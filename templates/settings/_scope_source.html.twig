@@ -1,7 +1,7 @@
 {# Where a setting's value comes from on a website or group, and its "Reset to inherited" button. #}
 {% set source = scope_form ? (scope_form.sources[key] ?? null) : null %}
 {% if source %}
-    <p class="help scope-source">
+    <p class="help scope-source" id="scope-source-{{ key }}">
         <span class="tag is-light{% if source.kind == 'own' %} is-info{% elseif source.kind == 'environment' %} is-warning{% endif %}">{{ source.text }}</span>
         {% if source.websitesNote %}<span class="ml-1">{{ source.websitesNote }}.</span>{% endif %}
         {% if source.canReset %}

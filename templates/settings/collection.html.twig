@@ -40,7 +40,7 @@
             {% endif %}
         {% endif %}
 
-        <fieldset class="field" aria-describedby="collection-profile-help">
+        <fieldset class="field" aria-describedby="collection-profile-help{% if scope_form %} scope-source-collection_profile{% endif %}">
             <legend class="label">Collection profile</legend>
             <div class="control">
                 <label class="radio">
@@ -70,7 +70,7 @@
 
         <div class="field">
             <label class="label" for="google-consent-mode">Google Consent Mode signals</label>
-            <div class="control select"><select id="google-consent-mode" name="google_consent_mode" aria-describedby="google-consent-mode-help">
+            <div class="control select"><select id="google-consent-mode" name="google_consent_mode" aria-describedby="google-consent-mode-help{% if scope_form %} scope-source-google_consent_mode{% endif %}">
                 {% for value, label in {all: 'Follow defaults and visitor choices', updates: 'Follow visitor choices only', off: 'Ignore Google consent signals'} %}<option value="{{ value }}"{% if google_consent_mode == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
             </select></div>
             <div id="google-consent-mode-help" class="help content">
@@ -82,7 +82,7 @@
             {{ include('settings/_scope_source.html.twig', {key: 'google_consent_mode'}) }}
         </div>
 
-        <fieldset class="field" aria-describedby="bot-traffic-help">
+        <fieldset class="field" aria-describedby="bot-traffic-help{% if scope_form %} scope-source-bot_traffic{% endif %}">
             <legend class="label">Bot traffic</legend>
             <div class="control">
                 <label class="radio">
@@ -109,7 +109,7 @@
         <div class="field">
             <label class="label" for="bot-user-agents">Additional bot User-Agent phrases</label>
             <div class="control">
-                <textarea class="textarea is-family-monospace" id="bot-user-agents" name="bot_user_agents" rows="3" placeholder="ExampleUptimeMonitor&#10;internal-load-test" aria-describedby="bot-user-agents-help">{{ bot_user_agents|join('\n') }}</textarea>
+                <textarea class="textarea is-family-monospace" id="bot-user-agents" name="bot_user_agents" rows="3" placeholder="ExampleUptimeMonitor&#10;internal-load-test" aria-describedby="bot-user-agents-help{% if scope_form %} scope-source-bot_user_agents{% endif %}">{{ bot_user_agents|join('\n') }}</textarea>
             </div>
             <p class="help" id="bot-user-agents-help">Optional. One phrase per line, such as your own monitoring or load-testing tool. A request whose User-Agent contains a phrase, ignoring case, is treated as a bot. At most 50 phrases of 3 to 100 characters.</p>
             {{ include('settings/_scope_source.html.twig', {key: 'bot_user_agents'}) }}
@@ -119,7 +119,7 @@
 
         <div class="field">
             <label class="checkbox">
-                <input type="checkbox" name="anonymous_tracking_enabled" value="1" {% if anonymous_tracking_enabled %}checked{% endif %}>
+                <input type="checkbox" name="anonymous_tracking_enabled" value="1" {% if anonymous_tracking_enabled %}checked{% endif %}{% if scope_form %} aria-describedby="scope-source-anonymous_tracking_enabled"{% endif %}>
                 Enable analytics collection
             </label>
             <p class="help">When disabled, the server rejects anonymous and consented enhanced events.</p>
@@ -129,7 +129,7 @@
         <div class="field">
             <label class="label" for="anonymous-excluded-paths">Excluded paths</label>
             <div class="control">
-                <textarea class="textarea is-family-monospace" id="anonymous-excluded-paths" name="anonymous_excluded_paths" rows="6" placeholder="/account/*&#10;/checkout/**&#10;/health">{{ anonymous_excluded_paths|join('\n') }}</textarea>
+                <textarea class="textarea is-family-monospace" id="anonymous-excluded-paths" name="anonymous_excluded_paths" rows="6" placeholder="/account/*&#10;/checkout/**&#10;/health"{% if scope_form %} aria-describedby="scope-source-anonymous_excluded_paths"{% endif %}>{{ anonymous_excluded_paths|join('\n') }}</textarea>
             </div>
             <p class="help">One path or glob per line. Query strings and fragments are never accepted. Matching paths are excluded from anonymous and enhanced collection.</p>
             {{ include('settings/_scope_source.html.twig', {key: 'anonymous_excluded_paths'}) }}
@@ -140,7 +140,7 @@
 
         <div class="field">
             <label class="checkbox">
-                <input type="checkbox" name="anonymous_geo_enabled" value="1" {% if anonymous_geo_enabled %}checked{% endif %}>
+                <input type="checkbox" name="anonymous_geo_enabled" value="1" {% if anonymous_geo_enabled %}checked{% endif %}{% if scope_form %} aria-describedby="scope-source-anonymous_geo_enabled"{% endif %}>
                 Derive coarse geography from the request IP
             </label>
             <p class="help">Off by default. The lookup uses only a local MMDB file; the IP and detailed lookup record are not added to the event or queue. Failed lookups leave geography empty without rejecting the event.</p>
@@ -151,7 +151,7 @@
             <label class="label" for="anonymous-geo-level">Stored geography level</label>
             <div class="control">
                 <div class="select is-fullwidth">
-                    <select id="anonymous-geo-level" name="anonymous_geo_level" required>
+                    <select id="anonymous-geo-level" name="anonymous_geo_level" required{% if scope_form %} aria-describedby="scope-source-anonymous_geo_level"{% endif %}>
                         <option value="macro_region" {% if anonymous_geo_level == 'macro_region' %}selected{% endif %}>Macro-region</option>
                         <option value="country" {% if anonymous_geo_level == 'country' %}selected{% endif %}>Country</option>
                     </select>
@@ -164,7 +164,7 @@
         <div class="field">
             <label class="label" for="anonymous-geo-database-path">Local GeoIP database path</label>
             <div class="control">
-                <input class="input is-family-monospace" type="text" id="anonymous-geo-database-path" name="anonymous_geo_database_path" value="{{ anonymous_geo_database_path }}" maxlength="4096" placeholder="/var/lib/GeoIP/GeoLite2-Country.mmdb">
+                <input class="input is-family-monospace" type="text" id="anonymous-geo-database-path" name="anonymous_geo_database_path" value="{{ anonymous_geo_database_path }}" maxlength="4096" placeholder="/var/lib/GeoIP/GeoLite2-Country.mmdb"{% if scope_form %} aria-describedby="scope-source-anonymous_geo_database_path"{% endif %}>
             </div>
             <p class="help">Use a local absolute path (recommended) or a path inside the project root to a read-only GeoLite2-Country-compatible <code>.mmdb</code>. URI schemes, project-directory escapes, UNC/network shares, and Windows device paths are rejected. The application does not download a database or call a GeoIP web service.</p>
             {{ include('settings/_scope_source.html.twig', {key: 'anonymous_geo_database_path'}) }}

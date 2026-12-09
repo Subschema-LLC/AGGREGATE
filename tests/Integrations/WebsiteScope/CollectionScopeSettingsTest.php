@@ -57,6 +57,7 @@ final class CollectionScopeSettingsTest extends TestCase
 
     protected function tearDown(): void
     {
+        unset($_SERVER['ANONYMOUS_GEO_ENABLED']);
         (new Filesystem())->remove($this->projectDir);
     }
 
@@ -133,6 +134,20 @@ final class CollectionScopeSettingsTest extends TestCase
             'Set for this website, same as Shop (group)',
             $sources['google_consent_mode']->text,
         );
+    }
+
+    public function testASettingAnEnvironmentVariableSetsIsLabeledAndNotSaved(): void
+    {
+        $_SERVER['ANONYMOUS_GEO_ENABLED'] = '1';
+        $post = $this->post($this->website);
+        $post['anonymous_geo_enabled'] = '0';
+
+        $sources = $this->describe()->collection($this->website)['sources'];
+        $message = $this->save()->collectionForm($this->website, $post);
+
+        self::assertSame(SettingSource::ENVIRONMENT, $sources['anonymous_geo_enabled']->kind);
+        self::assertSame('Nothing changed, so nothing was saved for Store.', $message);
+        self::assertSame(['bot_traffic' => 'drop'], $this->overrides()->own($this->website));
     }
 
     public function testResetMakesASettingFollowTheGroupAgain(): void
