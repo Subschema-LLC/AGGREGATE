@@ -315,6 +315,7 @@ final class TagManagerControllerTest extends TestCase
 
         self::assertSame(200, $response->getStatusCode());
         self::assertSame($this->siteId, $crawler->filter('form[hidden] #tag-manager-site')->attr('value'));
+        self::assertSame('website:'.$this->siteId, $crawler->filter('form[data-scope-form]')->attr('data-scope-shows'));
         self::assertCount(0, $crawler->filter('select#tag-manager-site'), 'the website selector chooses the site');
         $scopeBar = $crawler->filter('[data-scope-bar="website"]');
         self::assertSame('First shop', $scopeBar->filter('strong')->text());

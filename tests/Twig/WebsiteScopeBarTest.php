@@ -36,15 +36,28 @@ final class WebsiteScopeBarTest extends TestCase
         self::assertStringContainsString('The default for every website', $bar->text());
     }
 
-    public function testHiddenFormReloadsThePageWithoutNamingTheScope(): void
+    public function testScopeFormSaysWhatThePageShowsAndCanEdit(): void
     {
         $crawler = $this->render(self::scope('group', 'group:retail', 'Retail'));
 
-        $form = $crawler->filter('form[method="get"][action="/dashboard/collection"][hidden]');
+        $form = $crawler->filter('form[data-scope-form][method="get"][action="/dashboard/collection"][hidden]');
         self::assertCount(1, $form);
-        $input = $form->filter('input#website-scope');
+        self::assertSame('scope', $form->attr('data-scope-param'));
+        self::assertSame('group:retail', $form->attr('data-scope-shows'));
+        self::assertSame('all group:retail website:shop', $form->attr('data-scope-accepts'));
+        $input = $form->filter('input#website-scope[data-scope-input]');
+        self::assertSame('scope', $input->attr('name'));
         self::assertSame('group:retail', $input->attr('value'));
-        self::assertNull($input->attr('name'), 'the page reads the selector cookie, not a query');
+    }
+
+    public function testUnsupportedLineWaitsHiddenForTheSelector(): void
+    {
+        $bar = $this->render(self::scope('deployment', 'deployment', 'Every website'))->filter('.scope-bar');
+
+        self::assertSame('all', $bar->filter('form[data-scope-form]')->attr('data-scope-shows'));
+        $line = $bar->filter('[data-scope-bar-unsupported][hidden]');
+        self::assertCount(1, $line);
+        self::assertStringContainsString("can't be edited here. You can edit only the scopes you manage.", $line->text());
     }
 
     public function testScopeErrorIsShownAsAnAlert(): void

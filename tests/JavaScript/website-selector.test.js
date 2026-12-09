@@ -14,17 +14,54 @@ function loadController(sandbox = {}) {
   return vm.runInNewContext(
     source.replace(/^import .*;\n/m, '').replace('export default class', 'class WebsiteSelectorController') +
       '\nWebsiteSelectorController;',
-    { Controller: class {}, ...sandbox }
+    { Controller: class {}, URL, URLSearchParams, ...sandbox }
   );
 }
 
-function createMockDom({ savedScope = null, cards = [], groupCards = [], inPageSelect = null } = {}) {
+function createScopePage({ param, format = 'scope', shows, accepts, search = '' }) {
+  const submits = [];
+  const replaced = [];
+  const input = { value: '' };
+  const sibling2 = { hidden: false, dataset: {}, nextElementSibling: null };
+  const sibling1 = { hidden: false, dataset: {}, nextElementSibling: sibling2 };
+  const classes = new Set(['notification', 'scope-bar', 'is-warning']);
+  const parts = {
+    '[data-scope-bar-current]': { hidden: false },
+    '[data-scope-bar-unsupported]': { hidden: true },
+    '[data-scope-bar-choice-kind]': { textContent: '' },
+    '[data-scope-bar-choice]': { textContent: '' },
+  };
+  const bar = {
+    dataset: { scopeBar: 'website' },
+    classList: {
+      add: (...n) => n.forEach((x) => classes.add(x)),
+      remove: (...n) => n.forEach((x) => classes.delete(x)),
+      contains: (n) => classes.has(n),
+    },
+    querySelector: (sel) => parts[sel] || null,
+    nextElementSibling: sibling1,
+  };
+  const form = {
+    dataset: { scopeForm: '', scopeParam: param, scopeFormat: format, scopeShows: shows, scopeAccepts: accepts },
+    querySelector: (sel) => (sel === '[data-scope-input]' ? input : null),
+    closest: (sel) => (sel === '[data-scope-bar]' ? bar : null),
+    submit: () => submits.push(input.value),
+  };
+  const href = `https://aggregate.test/dashboard/page${search}`;
+  const view = {
+    location: { search, href },
+    history: { state: null, replaceState: (_s, _t, url) => replaced.push(url) },
+  };
+  return { form, bar, parts, input, siblings: [sibling1, sibling2], submits, replaced, view };
+}
+
+function createMockDom({ savedScope = null, cards = [], groupCards = [], inPageSelect = null, scopePage = null, cookie = null } = {}) {
   const storage = new Map();
   if (savedScope) {
     storage.set('aggregate_selected_scope', savedScope);
   }
 
-  const cookies = [];
+  const cookies = cookie ? [cookie] : [];
   const classListFor = (initial = []) => {
     const set = new Set(initial);
     return {
@@ -42,7 +79,7 @@ function createMockDom({ savedScope = null, cards = [], groupCards = [], inPageS
 
   const options = [
     { value: 'all', textContent: 'All websites', dataset: {} },
-    { value: 'group:retail', textContent: 'Retail', dataset: { groupId: 'retail' } },
+    { value: 'group:retail', textContent: 'Retail', dataset: { groupId: 'retail' }, parentElement: { label: 'Brands' } },
     { value: 'website:site-1', textContent: 'Shop US', dataset: { siteId: 'site-1', token: 'tok-1', groupId: 'retail' } },
     { value: 'website:site-2', textContent: 'Blog', dataset: { siteId: 'site-2', token: 'tok-2', groupId: '' } },
   ];
@@ -112,7 +149,9 @@ function createMockDom({ savedScope = null, cards = [], groupCards = [], inPageS
       if (sel === '.global-website-select') return [select];
       return [];
     },
+    defaultView: scopePage ? scopePage.view : undefined,
     querySelector(sel) {
+      if (sel === 'form[data-scope-form]') return scopePage ? scopePage.form : null;
       if (sel === '#tag-manager-site') return inPageSelect?.id === 'tag-manager-site' ? inPageSelect : null;
       if (sel === '#consent-manager-site') return inPageSelect?.id === 'consent-manager-site' ? inPageSelect : null;
       if (sel === '#website-scope') return inPageSelect?.id === 'website-scope' ? inPageSelect : null;
@@ -262,156 +301,179 @@ test('website selector expands matching group card on Groups page', () => {
   assert.equal(groupCard.badge.hidden, false);
 });
 
-test('website selector triggers form submission when user changes selection on Tag Manager page', () => {
-  let submitted = false;
-  const inPageSelect = {
-    id: 'tag-manager-site',
-    value: 'site-1',
-    dataset: {},
-    form: {
-      submit: () => { submitted = true; },
-    },
-    addEventListener() {},
-  };
+function connect({ savedScope = null, scope, cookie = null }) {
+  const scopePage = createScopePage(scope);
+  const dom = createMockDom({ savedScope, scopePage, cookie });
+  const WebsiteSelector = loadController({ localStorage: dom.mockLocalStorage });
+  const instance = Object.assign(new WebsiteSelector(), { element: dom.select });
+  instance.connect();
+  return { ...dom, page: scopePage, instance };
+}
 
-  const { select, mockLocalStorage } = createMockDom({
-    inPageSelect,
+function choose(ctx, value) {
+  ctx.select.value = value;
+  ctx.instance.change({ target: ctx.select });
+}
+
+const consentPage = { param: 'site', format: 'site', shows: 'website:site-1', accepts: 'website:site-1 website:site-2' };
+
+test('All websites on Consent manager keeps the choice and hides the website form', () => {
+  const ctx = connect({ scope: consentPage });
+  assert.equal(ctx.select.value, 'website:site-1', 'first visit shows the page website');
+
+  choose(ctx, 'all');
+
+  assert.equal(ctx.select.value, 'all');
+  assert.deepEqual(ctx.page.submits, [], 'no reload into a scope the page cannot edit');
+  assert.equal(ctx.page.parts['[data-scope-bar-current]'].hidden, true);
+  assert.equal(ctx.page.parts['[data-scope-bar-unsupported]'].hidden, false);
+  assert.equal(ctx.page.parts['[data-scope-bar-choice]'].textContent, 'All websites');
+  assert.equal(ctx.page.bar.classList.contains('is-info'), true);
+  assert.equal(ctx.page.siblings.every((el) => el.hidden), true, 'the old website form is hidden');
+  assert.equal(ctx.storage.get('aggregate_selected_scope'), 'all');
+});
+
+test('a group on Consent manager names the group', () => {
+  const ctx = connect({ scope: consentPage });
+  choose(ctx, 'group:retail');
+
+  assert.equal(ctx.page.parts['[data-scope-bar-choice-kind]'].textContent, 'Brands');
+  assert.equal(ctx.page.parts['[data-scope-bar-choice]'].textContent, 'Retail');
+  assert.equal(ctx.page.bar.classList.contains('is-warning'), true);
+});
+
+test('a website on Consent manager reloads the page for that website', () => {
+  const ctx = connect({ scope: consentPage });
+  choose(ctx, 'website:site-2');
+
+  assert.deepEqual(ctx.page.submits, ['site-2']);
+  assert.ok(ctx.select.ownerDocument.cookie.includes('aggregate_site=site-2'));
+});
+
+test('picking the page website again after All websites brings its form back', () => {
+  const ctx = connect({ scope: consentPage });
+  choose(ctx, 'all');
+  choose(ctx, 'website:site-1');
+
+  assert.deepEqual(ctx.page.submits, ['site-1']);
+});
+
+test('refreshing Consent manager keeps All websites selected', () => {
+  // The server fell back to the first website because the cookie names none.
+  const ctx = connect({ savedScope: 'all', scope: consentPage });
+
+  assert.equal(ctx.select.value, 'all');
+  assert.equal(ctx.storage.get('aggregate_selected_scope'), 'all', 'the choice is not replaced by the fallback');
+  assert.deepEqual(ctx.page.submits, []);
+  assert.equal(ctx.page.parts['[data-scope-bar-unsupported]'].hidden, false);
+});
+
+test('moving from Collection controls with a group chosen to Tag manager keeps the group', () => {
+  const ctx = connect({
+    savedScope: 'group:retail',
+    scope: { param: 'site', format: 'site', shows: 'website:site-1', accepts: 'website:site-1 website:site-2' },
   });
 
-  const WebsiteSelector = loadController({ localStorage: mockLocalStorage });
-  const instance = Object.assign(new WebsiteSelector(), { element: select });
-  instance.connect();
-
-  // User changes global select to site-2
-  select.value = 'website:site-2';
-  instance.change({ target: select });
-
-  assert.equal(inPageSelect.value, 'site-2');
-  assert.equal(submitted, true, 'tag manager form must be submitted on user selection change');
+  assert.equal(ctx.select.value, 'group:retail');
+  assert.deepEqual(ctx.page.submits, []);
+  assert.equal(ctx.page.parts['[data-scope-bar-choice]'].textContent, 'Retail');
 });
 
-test('global selector reloads Collection controls through its hidden scope form', () => {
-  let submitted = false;
-  const scopeInput = {
-    id: 'website-scope',
-    value: 'website:site-1',
-    dataset: {},
-    form: { submit: () => { submitted = true; } },
-  };
-
-  const { select, mockLocalStorage, storage } = createMockDom({ inPageSelect: scopeInput });
-
-  const WebsiteSelector = loadController({ localStorage: mockLocalStorage });
-  const instance = Object.assign(new WebsiteSelector(), { element: select });
-  instance.connect();
-
-  assert.equal(select.value, 'website:site-1', 'global select shows the page scope');
-  assert.equal(submitted, false, 'loading the page does not reload it');
-
-  select.value = 'group:retail';
-  instance.change({ target: select });
-
-  assert.equal(storage.get('aggregate_selected_scope'), 'group:retail');
-  assert.ok(select.ownerDocument.cookie.includes('aggregate_scope=group%3Aretail'));
-  assert.equal(scopeInput.value, 'group:retail');
-  assert.equal(submitted, true, 'page reloads for the chosen scope');
-});
-
-test('global selector shows All websites when the page shows the deployment scope', () => {
-  const scopeInput = { id: 'website-scope', value: 'deployment', dataset: {}, form: { submit() {} } };
-
-  const { select, mockLocalStorage, storage } = createMockDom({
-    savedScope: 'website:site-2',
-    inPageSelect: scopeInput,
+test('moving to Tag manager with All websites chosen opens the shared configuration where allowed', () => {
+  const ctx = connect({
+    savedScope: 'all',
+    scope: { param: 'site', format: 'site', shows: 'website:site-1', accepts: 'all website:site-1 website:site-2' },
   });
 
-  const WebsiteSelector = loadController({ localStorage: mockLocalStorage });
-  const instance = Object.assign(new WebsiteSelector(), { element: select });
-  instance.connect();
-
-  assert.equal(select.value, 'all');
-  assert.equal(storage.get('aggregate_selected_scope'), 'all');
-  assert.ok(select.ownerDocument.cookie.includes('aggregate_scope=deployment'));
-});
-
-test('All websites opens the shared tag manager configuration where it is allowed', () => {
-  let submitted = false;
-  const siteInput = {
-    id: 'tag-manager-site',
-    value: 'site-1',
-    dataset: { sharedScope: 'allowed' },
-    form: { submit: () => { submitted = true; } },
-  };
-
-  const { select, mockLocalStorage } = createMockDom({ inPageSelect: siteInput });
-
-  const WebsiteSelector = loadController({ localStorage: mockLocalStorage });
-  const instance = Object.assign(new WebsiteSelector(), { element: select });
-  instance.connect();
-
-  select.value = 'all';
-  instance.change({ target: select });
-
-  assert.equal(siteInput.value, '');
-  assert.equal(submitted, true);
-});
-
-test('All websites and groups leave a website-only tag manager page alone', () => {
-  let submitted = false;
-  const siteInput = {
-    id: 'tag-manager-site',
-    value: 'site-1',
-    dataset: { sharedScope: 'none' },
-    form: { submit: () => { submitted = true; } },
-  };
-
-  const { select, mockLocalStorage } = createMockDom({ inPageSelect: siteInput });
-
-  const WebsiteSelector = loadController({ localStorage: mockLocalStorage });
-  const instance = Object.assign(new WebsiteSelector(), { element: select });
-  instance.connect();
-
-  for (const choice of ['all', 'group:retail']) {
-    select.value = choice;
-    instance.change({ target: select });
-  }
-
-  assert.equal(siteInput.value, 'site-1');
-  assert.equal(submitted, false);
+  assert.equal(ctx.select.value, 'all');
+  assert.deepEqual(ctx.page.submits, [''], 'an empty site is the shared configuration');
 });
 
 test('the shared tag manager configuration shows as All websites', () => {
-  const siteInput = { id: 'tag-manager-site', value: '', dataset: { sharedScope: 'allowed' } };
+  const ctx = connect({
+    savedScope: 'all',
+    scope: { param: 'site', format: 'site', shows: 'all', accepts: 'all website:site-1', search: '?site=' },
+  });
 
-  const { select, mockLocalStorage } = createMockDom({ savedScope: 'website:site-2', inPageSelect: siteInput });
+  assert.equal(ctx.select.value, 'all');
+  assert.deepEqual(ctx.page.submits, []);
+});
 
-  const WebsiteSelector = loadController({ localStorage: mockLocalStorage });
-  const instance = Object.assign(new WebsiteSelector(), { element: select });
-  instance.connect();
+test('an address that names a website wins over the saved choice and becomes it', () => {
+  const ctx = connect({ savedScope: 'all', scope: { ...consentPage, shows: 'website:site-2', search: '?site=site-2' } });
 
-  assert.equal(select.value, 'all');
+  assert.equal(ctx.select.value, 'website:site-2');
+  assert.equal(ctx.storage.get('aggregate_selected_scope'), 'website:site-2');
+  assert.deepEqual(ctx.page.submits, []);
+});
+
+test('choosing a scope the page cannot edit drops the website from the address so a refresh keeps it', () => {
+  const ctx = connect({ scope: { ...consentPage, search: '?site=site-1' } });
+  choose(ctx, 'all');
+
+  assert.equal(ctx.page.replaced.length, 1);
+  assert.equal(new URL(ctx.page.replaced[0]).searchParams.has('site'), false);
+});
+
+test('Collection controls reloads for the chosen scope and keeps it through a refresh', () => {
+  const collection = { param: 'scope', shows: 'website:site-1', accepts: 'all group:retail website:site-1 website:site-2' };
+  const ctx = connect({ scope: collection });
+  choose(ctx, 'group:retail');
+  assert.deepEqual(ctx.page.submits, ['group:retail']);
+
+  // A later visit without the scope in the address, where the page loaded another scope.
+  const refreshed = connect({ savedScope: 'group:retail', scope: collection });
+  assert.equal(refreshed.select.value, 'group:retail');
+  assert.deepEqual(refreshed.page.submits, ['group:retail']);
+});
+
+test('All websites asks Collection controls for the deployment scope', () => {
+  const ctx = connect({ scope: { param: 'scope', shows: 'website:site-1', accepts: 'all website:site-1' } });
+  choose(ctx, 'all');
+
+  assert.deepEqual(ctx.page.submits, ['deployment']);
+});
+
+test('a page in the chosen scope does not reload', () => {
+  const ctx = connect({ savedScope: 'all', scope: { param: 'scope', shows: 'all', accepts: 'all website:site-1' } });
+
+  assert.equal(ctx.select.value, 'all');
+  assert.deepEqual(ctx.page.submits, []);
+  assert.equal(ctx.page.parts['[data-scope-bar-unsupported]'].hidden, true);
+});
+
+test('Collection controls says so when the choice is a scope the user cannot edit', () => {
+  const ctx = connect({ savedScope: 'all', scope: { param: 'scope', shows: 'group:retail', accepts: 'group:retail website:site-1' } });
+
+  assert.equal(ctx.select.value, 'all');
+  assert.deepEqual(ctx.page.submits, []);
+  assert.equal(ctx.page.parts['[data-scope-bar-unsupported]'].hidden, false);
 });
 
 test('Setup follows the selector by website token', () => {
-  let submitted = false;
-  const websiteInput = {
-    id: 'setup-website',
-    value: 'tok-2',
-    dataset: {},
-    form: { submit: () => { submitted = true; } },
-  };
+  const setup = { param: 'website', format: 'token', shows: 'token:tok-1', accepts: 'token:tok-1 token:tok-2' };
+  const ctx = connect({ scope: setup });
+  assert.equal(ctx.select.value, 'website:site-1', 'the setup website shows in the selector');
 
-  const { select, mockLocalStorage } = createMockDom({ inPageSelect: websiteInput });
+  choose(ctx, 'website:site-2');
+  assert.deepEqual(ctx.page.submits, ['tok-2']);
 
-  const WebsiteSelector = loadController({ localStorage: mockLocalStorage });
-  const instance = Object.assign(new WebsiteSelector(), { element: select });
-  instance.connect();
+  const grouped = connect({ scope: setup });
+  choose(grouped, 'group:retail');
+  assert.deepEqual(grouped.page.submits, []);
+  assert.equal(grouped.page.parts['[data-scope-bar-unsupported]'].hidden, false);
+});
 
-  assert.equal(select.value, 'website:site-2', 'the selector shows the website Setup installs');
+test('the scope cookie stands in when local storage has no choice', () => {
+  const ctx = connect({ cookie: 'aggregate_scope=deployment', scope: consentPage });
 
-  select.value = 'website:site-1';
-  instance.change({ target: select });
+  assert.equal(ctx.select.value, 'all');
+  assert.equal(ctx.page.parts['[data-scope-bar-unsupported]'].hidden, false);
+});
 
-  assert.equal(websiteInput.value, 'tok-1');
-  assert.equal(submitted, true);
+test('the duplicate toolbar does not reload the page twice', () => {
+  const ctx = connect({ savedScope: 'website:site-2', scope: consentPage });
+  ctx.instance.connect();
+
+  assert.deepEqual(ctx.page.submits, ['site-2']);
 });
