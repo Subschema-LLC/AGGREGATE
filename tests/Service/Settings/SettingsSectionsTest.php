@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\Settings;
 
+use App\Integrations\WebsiteScope\CatalogScopeOverrides;
 use App\Service\AggregateConfigLoader;
 use App\Service\Alerts\AlertSettings;
 use App\Service\AnalyticsDataLifecyclePolicy;
@@ -266,6 +267,7 @@ final class SettingsSectionsTest extends TestCase
             new WebsiteScopeResolver($loader, new WebsiteScopeCatalog($this->directory, 'test')),
             new WebsiteConfigManager($this->directory),
             $loader,
+            new CatalogScopeOverrides(new WebsiteScopeCatalog($this->directory, 'test')),
         );
     }
 

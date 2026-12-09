@@ -9,6 +9,7 @@ use App\Controller\ReceiveController;
 use App\Service\EventIngestion;
 use App\Controller\ScriptController;
 use App\Entity\Event;
+use App\Integrations\WebsiteScope\CatalogScopeOverrides;
 use App\Service\AggregateConfigLoader;
 use App\Service\AnonymousEventRecorder;
 use App\Service\CollectionProfile;
@@ -179,7 +180,7 @@ final class WebsiteScopeResolverTest extends TestCase
         ]);
         $websites = new WebsiteConfigManager($directory);
         $websites->addWebsite('Store', 'store.example', 'store-token');
-        $editor = new WebsiteScopeEditor(new WebsiteScopeCatalog($directory, 'test'), new WebsiteScopeResolver($loader, new WebsiteScopeCatalog($directory, 'test')), $websites, $loader);
+        $editor = new WebsiteScopeEditor(new WebsiteScopeCatalog($directory, 'test'), new WebsiteScopeResolver($loader, new WebsiteScopeCatalog($directory, 'test')), $websites, $loader, new CatalogScopeOverrides(new WebsiteScopeCatalog($directory, 'test')));
         $catalog = new WebsiteScopeCatalog($directory, 'test');
         $group = $catalog->createGroup('Amazon');
 

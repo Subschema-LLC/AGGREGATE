@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Entities\WebsiteScope\ScopeId;
+use App\Entities\WebsiteScope\ScopeOverrides;
+
 /**
  * Dashboard and command-line editing of one website or group scope.
  *
@@ -17,6 +20,7 @@ final class WebsiteScopeEditor
         private readonly WebsiteScopeResolver $resolver,
         private readonly WebsiteConfigManager $websites,
         private readonly AggregateConfigLoader $deployment,
+        private readonly ScopeOverrides $overrides,
     ) {
     }
 
@@ -54,12 +58,7 @@ final class WebsiteScopeEditor
         $overrides = [];
         $invalid = false;
         if ($parsed['kind'] !== 'deployment' && $error === null) {
-            $kind = $parsed['kind'] === 'group' ? 'groups' : 'websites';
-            $overlay = $this->catalog->readOverlay($kind, (string) $parsed['id']);
-            $overrides = $overlay['ok'] ? array_values(array_filter(
-                array_keys($overlay['values']),
-                static fn (string $key): bool => in_array($key, ScopeKeys::allowed(), true),
-            )) : [];
+            $overrides = array_keys($this->overrides->own(ScopeId::fromValue($parsed['value'])));
             $token = $parsed['kind'] === 'website' ? $this->tokenForSiteId((string) $parsed['id']) : null;
             $view = $parsed['kind'] === 'group'
                 ? $this->resolver->forGroup((string) $parsed['id'])
@@ -124,7 +123,7 @@ final class WebsiteScopeEditor
             }
             array_push($remove, ...$keys);
         }
-        $this->catalog->saveOverlay($selection['kind'] === 'group' ? 'groups' : 'websites', (string) $selection['id'], $set, $remove);
+        $this->overrides->change(ScopeId::fromValue($selection['value']), $set, $remove);
     }
 
     /**
@@ -132,15 +131,14 @@ final class WebsiteScopeEditor
      */
     public function saveModel(string $raw, array $model, bool $override): void
     {
-        $selection = $this->requireWritable($raw);
-        $kind = $selection['kind'] === 'group' ? 'groups' : 'websites';
+        $scope = ScopeId::fromValue($this->requireWritable($raw)['value']);
         if (!$override) {
-            $this->catalog->saveOverlay($kind, (string) $selection['id'], [], ScopeKeys::modelKeys());
+            $this->overrides->change($scope, [], ScopeKeys::modelKeys());
 
             return;
         }
         (new CustomDataSettings($this->deployment))->validate($model);
-        $this->catalog->saveOverlay($kind, (string) $selection['id'], $model, []);
+        $this->overrides->change($scope, $model, []);
     }
 
     /**

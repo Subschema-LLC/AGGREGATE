@@ -22,6 +22,7 @@ services:
     App\Entities\TagManager\SnippetShares: '@App\Integrations\TagManager\YamlSnippetShares'
     App\Entities\Incident\DeliveryHistory: '@App\Integrations\Alerts\AuditDeliveryHistory'
     App\Entities\Incident\IncidentStates: '@App\Integrations\Alerts\TaskIncidentStates'
+    App\Entities\WebsiteScope\ScopeOverrides: '@App\Integrations\WebsiteScope\CatalogScopeOverrides'
     App\Entities\TrafficClass\BotUserAgents: '@App\Integrations\TrafficRanges\BotDetectorUserAgents'
     App\Entities\TrafficClass\PublishedRanges: '@App\Integrations\TrafficRanges\FileRangeStore'
     App\Entities\TrafficClass\RangeDownloads: '@App\Integrations\TrafficRanges\HttpRangeDownloads'
