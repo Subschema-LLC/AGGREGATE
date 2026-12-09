@@ -36,7 +36,8 @@ only one banner per page.
 
 ## Configure it in the dashboard
 
-Open **Collection → Consent manager lite** and choose a website. The settings
+Open **Collection → Consent manager lite** and choose a website in the website
+selector at the top right. The settings
 sit in three tabs of one form, beside a preview that updates as you edit. One
 **Save** button saves all three tabs, and the page reopens on the tab you saved.
 

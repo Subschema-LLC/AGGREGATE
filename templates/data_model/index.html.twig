@@ -19,7 +19,7 @@
             {{ component('Ui:CardControls', {class: 'page-card-controls mb-0'}) }}
         </div>
     </div>
-    {% include 'partials/website_scope_switcher.html.twig' %}
+    {{ component('Ui:WebsiteScopeBar', {scope: scope|default(null)}) }}
     {{ component('DataModel:ScopeNotice', {scope: scope|default(null)}) }}
 
     {% if configuration_error %}<div class="notification is-danger" role="alert">{{ configuration_error }}</div>{% endif %}

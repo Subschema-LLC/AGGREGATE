@@ -244,7 +244,7 @@ Shared settings are separate YAML files, not database tables:
 - `config/website-scopes/groups/<id>.yaml` for a group
 - `config/website-scopes/websites/<site-id>.yaml` for one website
 
-On **Collection controls** and **Data model**, choose the deployment, a group, or a website. The page shows the settings in effect. Check a section to save it for that scope; leave it unchecked to keep the broader setting. Only collection controls and the data model can vary. Branding, retention, reporting views, users and the dashboard stay on the deployment.
+On **Collection controls** and **Data model**, the website selector at the top right of the page chooses the scope: **All websites** for the deployment, a group, or a website. A bar under the page title names the scope you are editing. The page shows the settings in effect. Check a section to save it for that scope; leave it unchecked to keep the broader setting. Only collection controls and the data model can vary. Branding, retention, reporting views, users and the dashboard stay on the deployment.
 
 The approved `bi_anonymous_*` views and the private custom reporting views are still built from the deployment data model. A website or group model changes what that website collects. To add a new reporting column from those models, open the deployment data model and choose **Publish website and group columns**, or run `php bin/console app:website-scopes publish-model`, then regenerate views if they are not already current. **Reporting views** lists the website and group columns that are not published yet. Publishing does not change a column the deployment model already has, and it refuses two scopes that introduce the same new property with different columns.
 

@@ -6,6 +6,7 @@
 @import './components/layout/section_tabs.css';
 @import './shared/settings.css';
 @import './components/ui/docs_link.css';
+@import './components/ui/scope_bar.css';
 @import './pages/users/index.css';
 @import './pages/settings/branding.css';
 @import './pages/settings/page_speed.css';

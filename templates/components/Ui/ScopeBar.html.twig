@@ -1,0 +1,15 @@
+{% props kind, kind_label, name, detail = '', hint = 'Change it in the website selector above.' %}
+{#
+    One slim line under a page title naming what the page edits: a website, a
+    group, every website or a shared configuration. The website selector at the
+    top right chooses it. The page passes, as content, the hidden form that the
+    selector submits to reload the page for its choice.
+#}
+<div {{ attributes.defaults({class: 'notification scope-bar is-light '
+    ~ (kind == 'website' or kind == 'group' ? 'is-warning' : 'is-info'),
+    role: 'status', 'data-scope-bar': kind}) }}>
+    <span class="tag scope-bar-kind">{{ kind_label }}</span>
+    <span class="scope-bar-text">Editing <strong>{{ name }}</strong>.{% if detail %} {{ detail }}{% endif %}</span>
+    {% if hint %}<span class="scope-bar-hint">{{ hint }}</span>{% endif %}
+    {% block content %}{% endblock %}
+</div>

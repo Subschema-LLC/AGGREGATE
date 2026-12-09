@@ -18,48 +18,50 @@
         <div class="level-left">
             <div>
                 <h1 class="title">Tag manager lite</h1>
-                <p class="subtitle">Choose a website, configure its tags, and download its YAML. Its consent banner has its own page, <a href="{{ path('app_consent_manager', site ? {site: selected_site} : {}) }}">Consent manager lite</a>.</p>
+                <p class="subtitle">Configure the tags of the website chosen in the website selector, and download its YAML. Its consent banner has its own page, <a href="{{ path('app_consent_manager', site ? {site: selected_site} : {}) }}">Consent manager lite</a>.</p>
                 {{ component('Ui:DocsLink', {topic: 'tracking.tag-manager', label: 'Tag manager guide'}) }}
             </div>
         </div>
         <div class="level-right">
-            {{ component('Ui:CardControls', {class: 'page-card-controls mb-0', website_selector: false}) }}
+            {{ component('Ui:CardControls', {class: 'page-card-controls mb-0'}) }}
         </div>
     </div>
     {{ component('TagManager:Navigation', {current_page: 'app_tag_manager', selected_site: selected_site}) }}
+    {% set shared_allowed = can_use_shared is not defined or can_use_shared %}
+    {% component 'Ui:ScopeBar' with {
+        kind: site ? 'website' : 'shared',
+        kind_label: site ? 'Website' : 'Shared',
+        name: site ? site.name : 'Shared configuration',
+        detail: site ? 'Tags are set per website, not per group.'
+            ~ (shared_allowed ? ' All websites opens the shared configuration.' : '')
+            : 'Used by the unscoped tag script, not by website scripts.',
+    } %}
+        {% block content %}
+            <form method="get" action="{{ path('app_tag_manager') }}" hidden>
+                <input type="hidden" id="tag-manager-site" name="site" value="{{ selected_site }}"
+                       data-shared-scope="{{ shared_allowed ? 'allowed' : 'none' }}">
+            </form>
+        {% endblock %}
+    {% endcomponent %}
+    {% if not configuration_error %}
     <div class="box">
-        <div class="columns">
+        <div class="columns is-vcentered">
             <div class="column">
-                <form method="get" action="{{ path('app_tag_manager') }}">
-                    <div class="field">
-                        <label class="label" for="tag-manager-site">Website</label>
-                        <div class="control select"><select id="tag-manager-site" name="site">
-                            {% for website in sites %}<option value="{{ website.id }}"{% if selected_site == website.id %} selected{% endif %}>{{ website.name }} ({{ website.domain }})</option>{% endfor %}
-                            {% if can_use_shared is not defined or can_use_shared %}<option value=""{% if selected_site == '' %} selected{% endif %}>Shared configuration</option>{% endif %}
-                        </select></div>
-                    </div>
-                    <div class="buttons">
-                        <button type="submit" class="button">Open website settings</button>
-                        {% if not configuration_error %}
-                            <a class="button" href="{{ path('app_tag_manager_download', {site: selected_site}) }}">Download settings YAML</a>
-                        {% endif %}
-                    </div>
-                </form>
-            </div>
-            {% if not configuration_error %}
-                <div class="column">
-                    <div class="field">
-                        <label class="label" for="tag-manager-enabled">Tag manager</label>
-                        <div class="control select"><select id="tag-manager-enabled" name="enabled" form="tag-manager-form" required aria-describedby="tag-manager-enabled-help">
-                            <option value="0"{% if not settings.enabled %} selected{% endif %}>Disabled</option>
-                            <option value="1"{% if settings.enabled %} selected{% endif %}>Enabled</option>
-                        </select></div>
-                        <p class="help" id="tag-manager-enabled-help">Disabling preserves definitions and prevents new page loads from receiving these tags.</p>
-                    </div>
+                <div class="field">
+                    <label class="label" for="tag-manager-enabled">Tag manager</label>
+                    <div class="control select"><select id="tag-manager-enabled" name="enabled" form="tag-manager-form" required aria-describedby="tag-manager-enabled-help">
+                        <option value="0"{% if not settings.enabled %} selected{% endif %}>Disabled</option>
+                        <option value="1"{% if settings.enabled %} selected{% endif %}>Enabled</option>
+                    </select></div>
+                    <p class="help" id="tag-manager-enabled-help">Disabling preserves definitions and prevents new page loads from receiving these tags.</p>
                 </div>
-            {% endif %}
+            </div>
+            <div class="column is-narrow">
+                <a class="button" href="{{ path('app_tag_manager_download', {site: selected_site}) }}">Download settings YAML</a>
+            </div>
         </div>
     </div>
+    {% endif %}
     <h2 class="title is-4" id="tag-manager-scope">{{ site ? site.name : 'Shared configuration' }}</h2>
     <div class="content">
         {% if site %}

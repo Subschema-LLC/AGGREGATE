@@ -100,7 +100,11 @@ element: the data-model page root contains its form and row templates, and each
 tag row has its own controller. Use unique HTML IDs for labels and copy targets.
 
 Shared components include `Ui:CopyButton`, `Ui:Confirm`, `Ui:Validation`,
-`Ui:Notification`, and `Ui:DocsLink`. `Ui:DocsLink` links a page to its
+`Ui:Notification`, `Ui:DocsLink`, `Ui:ScopeBar` and `Ui:WebsiteScopeBar`.
+`Ui:ScopeBar` is the slim line under a page title that names the website, group
+or All websites the page edits; it holds the hidden form the global website
+selector submits. `Ui:WebsiteScopeBar` builds it from a `WebsiteScopeEditor`
+scope. `Ui:DocsLink` links a page to its
 documentation topic (`{{ component('Ui:DocsLink', {topic: 'data-model', label:
 'Data model guide'}) }}`) and renders nothing when documentation links are
 turned off. Confirm and Validation render forms with a `content` block:

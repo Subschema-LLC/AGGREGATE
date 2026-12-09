@@ -1,5 +1,5 @@
 {% props label = 'Page cards', expand_label = 'Expand all', collapse_label = 'Collapse all', website_selector = true %}
-{# Pages with their own website choice, such as the tag and consent managers, turn the global one off. #}
+{# A page that cannot be scoped by website can turn the global selector off. Scoped pages keep it and show a Ui:ScopeBar. #}
 {% set selector_data = website_selector ? global_website_selector_options() : null %}
 <div {{ attributes.defaults({class: 'page-card-controls is-flex is-flex-wrap-wrap is-justify-content-flex-end is-align-items-center mb-4', role: 'toolbar', 'aria-label': label}) }} data-card-controls>
     {% if selector_data and selector_data.websites|length > 0 %}
