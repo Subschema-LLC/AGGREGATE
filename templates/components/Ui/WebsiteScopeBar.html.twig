@@ -1,0 +1,38 @@
+{% props scope = null %}
+{#
+    Ui:ScopeBar for pages scoped to the deployment, a group or a website, such
+    as Collection controls and Data model. The hidden form sends no scope: the
+    website selector saves its choice in a cookie, and the page reads the cookie
+    and falls back to the first scope the user may open.
+#}
+{% if scope %}
+    {% set prefix = scope.label ~ ' · ' %}
+    {% set choice = scope.choices|filter(c => c.value == scope.value)|first %}
+    {% set group_name = scope.kind == 'website' and choice and choice.label starts with prefix
+        ? choice.label|slice(prefix|length) : null %}
+    {% set singular = scope.singular|lower %}
+    {% if scope.kind == 'website' %}
+        {% set detail = 'Settings saved here override '
+            ~ (group_name ? 'its ' ~ singular ~ ', ' ~ group_name ~ ', and ' : '') ~ 'All websites.' %}
+    {% elseif scope.kind == 'group' %}
+        {% set detail = 'Settings saved here override All websites. Its websites can still override them.' %}
+    {% else %}
+        {% set detail = 'The default for every website. A ' ~ singular ~ ' or website can override it.' %}
+    {% endif %}
+    {% component 'Ui:ScopeBar' with {
+        kind: scope.kind == 'deployment' ? 'all' : scope.kind,
+        kind_label: scope.kind == 'deployment' ? 'All websites'
+            : (scope.kind == 'group' ? scope.singular : 'Website'),
+        name: scope.kind == 'deployment' ? 'All websites' : scope.label,
+        detail: detail,
+    } %}
+        {% block content %}
+            <form method="get" action="{{ path(scope.route) }}" hidden>
+                <input type="hidden" id="website-scope" value="{{ scope.value }}">
+            </form>
+        {% endblock %}
+    {% endcomponent %}
+    {% if scope.error %}
+        <div class="notification is-warning is-light" role="alert">{{ scope.error }}</div>
+    {% endif %}
+{% endif %}

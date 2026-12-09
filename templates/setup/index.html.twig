@@ -23,6 +23,24 @@
     </nav>
     <p class="is-size-7 mb-3">Step {{ step }} of {{ steps|length }}. You can return to any step; these instructions do not automatically change settings.</p>
     {% if setup_error %}<div class="notification is-warning" role="alert">{{ setup_error }}</div>{% endif %}
+    {% set setup_site = websites|filter(w => w.token == selected_website)|first %}
+    {% if setup_site %}
+        {% component 'Ui:ScopeBar' with {
+            kind: 'website',
+            kind_label: 'Website',
+            name: setup_site.name,
+            detail: 'Setup installs one website at a time.',
+        } %}
+            {% block content %}
+                <form method="get" action="{{ path('app_setup') }}" hidden>
+                    {% for key, value in query|merge({step: step}) %}
+                        {% if key != 'website' %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}
+                    {% endfor %}
+                    <input type="hidden" id="setup-website" name="website" value="{{ selected_website }}">
+                </form>
+            {% endblock %}
+        {% endcomponent %}
+    {% endif %}
     <section class="box" aria-labelledby="setup-step-title">
     {% if step == 1 %}
         <h2 class="title is-4" id="setup-step-title">Choose your website</h2>
@@ -34,16 +52,7 @@
         {% if websites is empty %}
             <p class="notification is-info is-light">Add a website to generate an installation snippet.</p>
         {% else %}
-            <form method="get" action="{{ path('app_setup') }}">
-                <input type="hidden" name="step" value="1">
-                <input type="hidden" name="tags" value="{{ include_tags ? '1' : '0' }}">
-                <input type="hidden" name="format" value="{{ snippet_format }}">
-                <input type="hidden" name="consent_option" value="{{ consent_option }}">
-                <div class="field"><label class="label" for="setup-website">Website</label><div class="control"><div class="select"><select id="setup-website" name="website">
-                    {% for website in websites %}<option value="{{ website.token }}"{% if website.token == selected_website %} selected{% endif %}>{{ website.name }} ({{ website.domain }})</option>{% endfor %}
-                </select></div></div></div>
-                <button type="submit" class="button" data-pages--setup--index-target="tip" data-tour-title="Select your installation" data-tour-text="Use the registered website whose pages will send events. This chooses its public website token for the script shown in step 3.">Use this website</button>
-            </form>
+            <p>The website selector at the top right chooses the website these steps install. Pick the registered website whose pages will send events.</p>
         {% endif %}
     {% elseif step == 2 %}
         <h2 class="title is-4" id="setup-step-title">Review collection and consent</h2>
@@ -63,9 +72,7 @@
         {% if websites is not empty %}
             <form method="get" action="{{ path('app_setup') }}" class="mb-5">
                 <input type="hidden" name="step" value="3">
-                <div class="field"><label class="label" for="setup-website">Website</label><div class="control"><div class="select"><select id="setup-website" name="website">
-                    {% for website in websites %}<option value="{{ website.token }}"{% if website.token == selected_website %} selected{% endif %}>{{ website.name }} ({{ website.domain }})</option>{% endfor %}
-                </select></div></div></div>
+                <input type="hidden" name="website" value="{{ selected_website }}">
                 <fieldset class="field setup-installation-options">
                     <legend class="label">Installation method</legend>
                     <label class="radio"><input type="radio" name="installation" value="window"{% if not include_tags and snippet_format == 'window' %} checked{% endif %}> Tracker with window configuration</label>

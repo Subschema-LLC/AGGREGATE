@@ -314,13 +314,15 @@ final class TagManagerControllerTest extends TestCase
         $crawler = new Crawler((string) $response->getContent(), 'https://analytics.example/dashboard/tag-manager');
 
         self::assertSame(200, $response->getStatusCode());
-        self::assertSame($this->siteId, $crawler->filter('#tag-manager-site option[selected]')->attr('value'));
-        $websiteCard = $crawler->filter('#tag-manager-site')->ancestors()->filter('.box');
-        self::assertCount(1, $websiteCard->filter('#tag-manager-enabled[form="tag-manager-form"]'));
-        self::assertCount(1, $websiteCard->filter('a[href="/dashboard/tag-manager/download?site='.$this->siteId.'"].button'));
+        self::assertSame($this->siteId, $crawler->filter('form[hidden] #tag-manager-site')->attr('value'));
+        self::assertCount(0, $crawler->filter('select#tag-manager-site'), 'the website selector chooses the site');
+        $scopeBar = $crawler->filter('[data-scope-bar="website"]');
+        self::assertSame('First shop', $scopeBar->filter('strong')->text());
+        $settingsCard = $crawler->filter('#tag-manager-enabled')->ancestors()->filter('.box');
+        self::assertCount(1, $settingsCard->filter('#tag-manager-enabled[form="tag-manager-form"]'));
+        self::assertCount(1, $settingsCard->filter('a[href="/dashboard/tag-manager/download?site='.$this->siteId.'"].button'));
         self::assertSame('1', $crawler->filter('#tag-manager-enabled option[selected]')->attr('value'));
         self::assertSame('1', $crawler->selectButton('Save script settings')->form()->getPhpValues()['enabled'] ?? null);
-        self::assertArrayNotHasKey('enabled', $crawler->selectButton('Open website settings')->form()->getPhpValues());
         self::assertSame('First shop', $crawler->filter('#tag-manager-scope')->text());
         self::assertSame($this->siteId, $crawler->filter('input[name="site"]')->attr('value'));
         self::assertCount(0, $crawler->filter('[name^="consent_manager"]'));
@@ -350,9 +352,9 @@ final class TagManagerControllerTest extends TestCase
 
         $legacyRequest = Request::create('/dashboard/tag-manager', 'GET', ['site' => '']);
         $legacy = new Crawler((string) $this->controller($legacyRequest)->index($legacyRequest)->getContent());
-        self::assertSame('', $legacy->filter('#tag-manager-site option[selected]')->attr('value'));
+        self::assertSame('', $legacy->filter('#tag-manager-site')->attr('value'));
         self::assertSame('Shared configuration', $legacy->filter('#tag-manager-scope')->text());
-        self::assertSame('Shared configuration', $legacy->filter('#tag-manager-site option[selected]')->text());
+        self::assertSame('Shared configuration', $legacy->filter('[data-scope-bar="shared"] strong')->text());
         self::assertStringNotContainsString('Consent manager lite: ', $legacy->text());
         self::assertSame('', $legacy->filter('#tag-0-id')->attr('value'));
     }

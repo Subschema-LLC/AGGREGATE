@@ -10,8 +10,8 @@ const COOKIE_TOKEN = 'aggregate_token';
  * - Persists chosen scope in localStorage and cookies (no DB storage)
  * - Expands matching website and group cards across views without hiding other items
  * - Sorts matching sites and groups to the top of list views
- * - Keeps in-page feature switchers (Tag Manager, Consent Manager, Data Model) in sync
- * - Reloads Collection controls, whose hidden #website-scope form follows this selector
+ * - Reloads pages scoped by it (Collection controls, Data model, Tag Manager, Consent Manager,
+ *   Setup): each carries a hidden form whose input names the scope the page shows
  */
 export default class extends Controller {
     connect() {
@@ -19,7 +19,6 @@ export default class extends Controller {
         if (!this.selectElement) return;
 
         this.initOriginalOrder();
-        this.bindInPageSwitchers();
         this.restoreSelection();
     }
 
@@ -40,47 +39,6 @@ export default class extends Controller {
         });
     }
 
-    bindInPageSwitchers() {
-        const root = this.element.ownerDocument || document;
-
-        // Tag Manager
-        const tagSelect = root.querySelector('#tag-manager-site');
-        if (tagSelect && !tagSelect.dataset?.globalSyncBound) {
-            if (tagSelect.dataset) tagSelect.dataset.globalSyncBound = '1';
-            tagSelect.addEventListener?.('change', () => {
-                const siteId = tagSelect.value;
-                const scopeVal = siteId ? `website:${siteId}` : 'all';
-                this.saveScope(scopeVal);
-                this.syncAllSelects(scopeVal);
-            });
-        }
-
-        // Consent Manager
-        const consentSelect = root.querySelector('#consent-manager-site');
-        if (consentSelect && !consentSelect.dataset?.globalSyncBound) {
-            if (consentSelect.dataset) consentSelect.dataset.globalSyncBound = '1';
-            consentSelect.addEventListener?.('change', () => {
-                const siteId = consentSelect.value;
-                const scopeVal = siteId ? `website:${siteId}` : 'all';
-                this.saveScope(scopeVal);
-                this.syncAllSelects(scopeVal);
-            });
-        }
-
-        // Data Model / Collection Settings
-        const scopeSelect = root.querySelector('#website-scope');
-        if (scopeSelect && !scopeSelect.dataset?.globalSyncBound) {
-            if (scopeSelect.dataset) scopeSelect.dataset.globalSyncBound = '1';
-            scopeSelect.addEventListener?.('change', () => {
-                const val = scopeSelect.value;
-                const scopeVal = val === 'deployment' ? 'all' : val;
-                this.saveScope(scopeVal);
-                this.syncAllSelects(scopeVal);
-                scopeSelect.form?.submit();
-            });
-        }
-    }
-
     restoreSelection() {
         const root = this.element.ownerDocument || document;
 
@@ -88,10 +46,14 @@ export default class extends Controller {
         const tagSelect = root.querySelector('#tag-manager-site');
         const consentSelect = root.querySelector('#consent-manager-site');
         const scopeSelect = root.querySelector('#website-scope');
+        const setupWebsite = root.querySelector('#setup-website');
 
         let activeScope = null;
-        if (tagSelect && tagSelect.value) {
-            activeScope = `website:${tagSelect.value}`;
+        if (tagSelect) {
+            // An empty site is the tag manager's shared configuration.
+            activeScope = tagSelect.value ? `website:${tagSelect.value}` : 'all';
+        } else if (setupWebsite && setupWebsite.value) {
+            activeScope = this.scopeForToken(setupWebsite.value);
         } else if (consentSelect && consentSelect.value) {
             activeScope = `website:${consentSelect.value}`;
         } else if (scopeSelect && scopeSelect.value) {
@@ -120,6 +82,11 @@ export default class extends Controller {
         this.saveScope(val);
         this.syncAllSelects(val);
         this.applyScope(val, true);
+    }
+
+    scopeForToken(token) {
+        const option = Array.from(this.selectElement?.options || []).find((opt) => opt.dataset?.token === token);
+        return option ? option.value : null;
     }
 
     getStoredScope() {
@@ -309,14 +276,28 @@ export default class extends Controller {
     handleInPageNavigation(val) {
         const root = this.element.ownerDocument || document;
 
-        // Tag Manager
+        // Tag Manager: a website, or All websites for the shared configuration where allowed
         const tagSelect = root.querySelector('#tag-manager-site');
         if (tagSelect) {
             const selectedOption = this.selectElement?.querySelector?.(`option[value="${val}"]`);
             const targetSiteId = selectedOption?.dataset?.siteId || (val.startsWith('website:') ? val.slice(8) : '');
-            if (targetSiteId && tagSelect.value !== targetSiteId) {
-                tagSelect.value = targetSiteId;
+            const sharedAllowed = tagSelect.dataset?.sharedScope === 'allowed';
+            const target = targetSiteId || (val === 'all' && sharedAllowed ? '' : null);
+            if (target !== null && tagSelect.value !== target) {
+                tagSelect.value = target;
                 tagSelect.form?.submit();
+                return;
+            }
+        }
+
+        // Setup works on one website, named by its token
+        const setupWebsite = root.querySelector('#setup-website');
+        if (setupWebsite) {
+            const selectedOption = this.selectElement?.querySelector?.(`option[value="${val}"]`);
+            const token = selectedOption?.dataset?.token || '';
+            if (token && setupWebsite.value !== token) {
+                setupWebsite.value = token;
+                setupWebsite.form?.submit();
                 return;
             }
         }

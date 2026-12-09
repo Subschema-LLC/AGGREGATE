@@ -10,7 +10,7 @@ button. The numbered steps and downloads remain usable without JavaScript.
 
 The wizard links to existing settings pages; it does not change settings or
 certify an installation automatically. Choose the website whose public token
-belongs in the snippet. Check the application host URL, tracker namespace,
+belongs in the snippet in the website selector at the top right. Check the application host URL, tracker namespace,
 allowed domains, excluded paths, property model, and privacy notice before using
 the code on a real website.
 

@@ -72,7 +72,8 @@ final class ConsentManagerControllerTest extends TestCase
 
         self::assertSame(200, $response->getStatusCode());
         self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
-        self::assertSame($this->siteId, $page->filter('#consent-manager-site option[selected]')->attr('value'));
+        self::assertSame($this->siteId, $page->filter('form[hidden] #consent-manager-site')->attr('value'));
+        self::assertSame('First shop', $page->filter('[data-scope-bar="website"] strong')->text());
         self::assertSame('First shop', $page->filter('#consent-manager-scope')->text());
         self::assertSame('1', $page->filter('#consent-enabled option[selected]')->attr('value'));
         self::assertSame('First shop', $page->filter('#consent-name')->attr('value'));
