@@ -181,7 +181,7 @@ final class ConsentManagerControllerTest extends TestCase
         self::assertStringContainsString('consent_manager.theme: text #EEEEEE on background #FFFFFF has a contrast ratio', $errors[0]);
         self::assertSame($before, file_get_contents($this->sitePath($this->siteId)));
 
-        self::assertCount(0, $this->view($request, $this->otherSiteId)->filter('.notification.is-warning'), 'another website never receives the draft');
+        self::assertCount(0, $this->view($request, $this->otherSiteId)->filter('.notification.is-warning:not(.scope-bar)'), 'another website never receives the draft');
         $request->getSession()->set(ConsentManagerController::SUBMITTED_FORM_KEY, ['site' => $this->siteId, 'form' => array_diff_key($form, ['_csrf_token' => true])]);
         $page = $this->view($request, $this->siteId);
         self::assertStringContainsString('Values preserved', $page->text());

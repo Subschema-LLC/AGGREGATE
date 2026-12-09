@@ -101,7 +101,8 @@ final class DashboardPermissionsRoutesTest extends TestCase
         $crawler = $browser->request('GET', '/dashboard/tag-manager');
         self::assertSame(200, $browser->getResponse()->getStatusCode());
         self::assertSame(['Websites', 'Tag manager lite', 'Consent manager lite', 'Collection controls'], $this->menuLinks($crawler));
-        self::assertSame([$this->siteA], $crawler->filter('select[name="site"] option')->each(static fn (Crawler $option): string => (string) $option->attr('value')), 'only Shop A, and no shared configuration');
+        self::assertSame([$this->siteA], $crawler->filter('.global-website-select option[data-site-id]')->each(static fn (Crawler $option): string => (string) $option->attr('data-site-id')), 'only Shop A');
+        self::assertSame('none', $crawler->filter('#tag-manager-site')->attr('data-shared-scope'), 'and no shared configuration');
         self::assertCount(0, $crawler->filter('.view-only-notice'), 'tag manager is editable');
 
         $browser->request('GET', '/dashboard/tag-manager', ['site' => $this->siteB]);

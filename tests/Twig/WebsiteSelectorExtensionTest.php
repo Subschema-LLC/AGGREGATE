@@ -158,11 +158,13 @@ final class WebsiteSelectorExtensionTest extends TestCase
         self::assertStringContainsString('Expand all', $html, 'The card buttons stay.');
     }
 
-    public function testTheTagAndConsentManagerPagesTurnTheGlobalWebsiteSelectorOff(): void
+    public function testTheTagAndConsentManagerPagesFollowTheGlobalWebsiteSelector(): void
     {
         foreach (['tag_manager/index.html.twig', 'consent_manager/index.html.twig'] as $template) {
             $source = (string) file_get_contents(dirname(__DIR__, 2) . '/templates/' . $template);
-            self::assertStringContainsString("component('Ui:CardControls', {class: 'page-card-controls mb-0', website_selector: false})", $source, $template);
+            self::assertStringContainsString("component('Ui:CardControls', {class: 'page-card-controls mb-0'})", $source, $template);
+            self::assertStringNotContainsString('website_selector: false', $source, $template);
+            self::assertStringContainsString("component 'Ui:ScopeBar'", $source, $template);
         }
     }
 }
