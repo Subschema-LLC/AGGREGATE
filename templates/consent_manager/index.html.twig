@@ -18,7 +18,7 @@
             </div>
         </div>
         <div class="level-right">
-            {{ component('Ui:CardControls', {class: 'page-card-controls mb-0', website_selector: false}) }}
+            {{ component('Ui:CardControls', {class: 'page-card-controls mb-0'}) }}
         </div>
     </div>
     {{ component('TagManager:Navigation', {current_page: 'app_consent_manager', selected_site: selected_site}) }}
@@ -26,15 +26,18 @@
     {% if sites is empty %}
         <p class="notification is-info is-light">Register a website first. Each website has its own consent manager settings.</p>
     {% else %}
-    <form method="get" action="{{ path('app_consent_manager') }}" class="box">
-        <div class="field">
-            <label class="label" for="consent-manager-site">Website</label>
-            <div class="control select"><select id="consent-manager-site" name="site">
-                {% for website in sites %}<option value="{{ website.id }}"{% if selected_site == website.id %} selected{% endif %}>{{ website.name }} ({{ website.domain }})</option>{% endfor %}
-            </select></div>
-        </div>
-        <button type="submit" class="button">Open website settings</button>
-    </form>
+    {% component 'Ui:ScopeBar' with {
+        kind: 'website',
+        kind_label: 'Website',
+        name: site.name,
+        detail: 'Banners are set per website, not per group.',
+    } %}
+        {% block content %}
+            <form method="get" action="{{ path('app_consent_manager') }}" hidden>
+                <input type="hidden" id="consent-manager-site" name="site" value="{{ selected_site }}">
+            </form>
+        {% endblock %}
+    {% endcomponent %}
 
     <h2 class="title is-4" id="consent-manager-scope">{{ site.name }}</h2>
     <div class="content">
@@ -455,6 +458,12 @@
                         Show the privacy request form
                     </label>
                 </div>
+                <div class="field consent-view-link">
+                    <p class="help mb-2" id="consent-requests-link-help">To open the form from your privacy policy or any other page where the banner loads, add this link. It works whether or not the banner is showing, and needs no script.{% if docs_url('tracking.consent-manager') %} <a href="{{ docs_url('tracking.consent-manager') }}#links-from-your-own-pages" target="_blank" rel="noopener noreferrer">Other ways to open it<span class="is-sr-only"> (opens in a new tab)</span></a>{% endif %}</p>
+                    <pre class="mb-2" tabindex="0" aria-label="Privacy request link" aria-describedby="consent-requests-link-help"><code id="consent-requests-link-snippet">&lt;a href="#aggregate-privacy-request"&gt;Make a privacy request&lt;/a&gt;</code></pre>
+                    {{ component('Ui:CopyButton', {target: 'consent-requests-link-snippet', status: 'consent-requests-link-status', label: 'Copy link', success: 'Link copied.', class: 'button is-small'}) }}
+                    <p id="consent-requests-link-status" class="help" role="status" aria-live="polite"></p>
+                </div>
                 <fieldset class="field" id="consent-requests-provider" aria-describedby="consent-requests-provider-help">
                     <legend class="label">Send requests to</legend>
                     <div class="control">
@@ -526,6 +535,12 @@
                         <input type="checkbox" id="consent-tracker-list-enabled" name="tracker_list[enabled]" value="1"{% if form.tracker_list %} checked{% endif %}>
                         Show the tracker list
                     </label>
+                </div>
+                <div class="field consent-view-link">
+                    <p class="help mb-2" id="consent-trackers-link-help">To open the list from your privacy policy or any other page where the banner loads, add this link. It works whether or not the banner is showing, and needs no script.{% if docs_url('tracking.consent-manager') %} <a href="{{ docs_url('tracking.consent-manager') }}#links-from-your-own-pages" target="_blank" rel="noopener noreferrer">Other ways to open it<span class="is-sr-only"> (opens in a new tab)</span></a>{% endif %}</p>
+                    <pre class="mb-2" tabindex="0" aria-label="Tracker list link" aria-describedby="consent-trackers-link-help"><code id="consent-trackers-link-snippet">&lt;a href="#aggregate-tracker-list"&gt;Trackers on this website&lt;/a&gt;</code></pre>
+                    {{ component('Ui:CopyButton', {target: 'consent-trackers-link-snippet', status: 'consent-trackers-link-status', label: 'Copy link', success: 'Link copied.', class: 'button is-small'}) }}
+                    <p id="consent-trackers-link-status" class="help" role="status" aria-live="polite"></p>
                 </div>
                 <div class="columns is-multiline">
                     {% for key, label in {tracker_list_link: 'Link in the banner', tracker_list_title: 'List title', tracker_list_no_consent: 'Heading for trackers that need no consent', tracker_list_empty: 'A category with nothing listed', tracker_list_allowed: 'A category the visitor allows', tracker_list_denied: 'A category the visitor does not allow', tracker_list_back: 'Back button'} %}

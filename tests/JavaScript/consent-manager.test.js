@@ -75,7 +75,7 @@ function runtime(options = {}) {
     CustomEvent: class { constructor(type, details) { this.type = type; Object.assign(this, details); } },
     console, URL, screen: {width: 1440},
     self: {crypto: {randomUUID: () => '00000000-0000-4000-8000-000000000001'}},
-    location: {origin: 'https://example.test', pathname: '/pricing', protocol: 'https:', search: ''},
+    location: {origin: 'https://example.test', pathname: '/pricing', protocol: 'https:', search: '', hash: options.hash || ''},
     setTimeout: () => {},
     fetch: (url, request) => { requests.push(JSON.parse(request.body)); return Promise.resolve({ok: true}); }
   });
@@ -986,6 +986,73 @@ test('the privacy request link opens the form in the dialog and Back returns to 
   assert.equal(app.window.dataLayer.length, layer);
   assert.equal(app.tagChoices.length, choices);
   assert.equal(app.window.AggregateConsent.getState().analytics, false);
+});
+
+// A click whose target sits inside an element matching one of `selectors`.
+function hookClick(selectors) {
+  let prevented = false;
+  const link = {};
+  const event = {type: 'click', target: {closest: (selector) => (selectors.includes(selector) ? link : null)},
+    preventDefault: () => { prevented = true; }};
+  return {event, prevented: () => prevented};
+}
+const requestSelector = '[data-aggregate-privacy-request], a[href="#aggregate-privacy-request"]';
+const trackerSelector = '[data-aggregate-tracker-list], a[href="#aggregate-tracker-list"]';
+
+test('a privacy policy link opens the privacy request form after a choice, with no script of its own', () => {
+  const {app} = requestRuntime({status: 202}, {saved: JSON.stringify({analytics: false})});
+  const panel = app.panel();
+  const view = byId(app, 'ac-consent-request');
+  assert.equal(panel.hidden, true, 'the banner is closed after a saved choice');
+  const click = hookClick([requestSelector]);
+  app.document.dispatchEvent(click.event);
+  assert.equal(click.prevented(), true);
+  assert.equal(panel.hidden, false);
+  assert.equal(view.hidden, false);
+  assert.equal(app.document.activeElement, byId(app, 'ac-consent-request-title'));
+  assert.equal(app.window.AggregateConsent.getState().analytics, false);
+  assert.deepEqual(app.requests, []);
+  const other = hookClick(['a[href]']);
+  panel.hidden = true;
+  app.document.dispatchEvent(other.event);
+  assert.equal(other.prevented(), false, 'other links are left alone');
+  assert.equal(panel.hidden, true);
+});
+
+test('a page address ending in #aggregate-privacy-request opens the form on load and on change', () => {
+  const {app} = requestRuntime({status: 202}, {saved: JSON.stringify({analytics: true}), hash: '#aggregate-privacy-request'});
+  assert.equal(app.panel().hidden, false);
+  assert.equal(byId(app, 'ac-consent-request').hidden, false);
+  app.window.AggregateConsent.open();
+  app.panel().hidden = true;
+  app.window.location.hash = '#aggregate-privacy-request';
+  app.window.dispatchEvent({type: 'hashchange'});
+  assert.equal(app.panel().hidden, false);
+  assert.equal(byId(app, 'ac-consent-request').hidden, false);
+  const plain = requestRuntime({status: 202}, {saved: JSON.stringify({analytics: true}), hash: '#pricing'}).app;
+  assert.equal(plain.panel().hidden, true, 'another fragment opens nothing');
+});
+
+test('with the form off, a privacy request link keeps its own address and opens nothing', () => {
+  const app = runtime({saved: JSON.stringify({analytics: false}), hash: '#aggregate-privacy-request'});
+  assert.equal(app.panel().hidden, true);
+  const click = hookClick([requestSelector]);
+  app.document.dispatchEvent(click.event);
+  assert.equal(click.prevented(), false);
+  assert.equal(app.panel().hidden, true);
+});
+
+test('a tracker list link opens the tracker list the same way', () => {
+  const app = runtime({saved: JSON.stringify({analytics: false}), config: {trackerList: {tags: []}}});
+  const click = hookClick([trackerSelector]);
+  app.document.dispatchEvent(click.event);
+  assert.equal(click.prevented(), true);
+  assert.equal(app.panel().hidden, false);
+  assert.equal(byId(app, 'ac-consent-trackers').hidden, false);
+  const off = runtime({saved: JSON.stringify({analytics: false})});
+  const ignored = hookClick([trackerSelector]);
+  off.document.dispatchEvent(ignored.event);
+  assert.equal(ignored.prevented(), false);
 });
 
 test('a privacy request posts exactly the GRANT contract body without credentials', async () => {

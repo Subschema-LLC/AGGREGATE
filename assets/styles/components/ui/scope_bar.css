@@ -1,0 +1,38 @@
+/*
+ * Ui:ScopeBar: one slim line under the page title naming the scope the page
+ * edits. Colors come from the light notification variants, which follow light
+ * and dark mode; the kind tag takes the bar's own text color, so it keeps the
+ * same contrast.
+ */
+.notification.scope-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    padding-top: 0.625rem;
+    padding-bottom: 0.625rem;
+    margin-bottom: 1rem;
+}
+
+.notification.scope-bar::before {
+    top: 50%;
+    transform: translateY(-50%);
+}
+
+.scope-bar .scope-bar-kind {
+    background-color: transparent;
+    border: 1px solid currentColor;
+    color: inherit;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.scope-bar .scope-bar-text strong {
+    color: inherit;
+}
+
+.scope-bar .scope-bar-hint {
+    margin-left: auto;
+    font-size: 0.875rem;
+}
