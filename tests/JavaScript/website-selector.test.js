@@ -318,3 +318,47 @@ test('in-page switcher change updates saved scope and syncs global select', () =
   assert.equal(select.value, 'website:site-2', 'global select must reflect in-page choice');
 });
 
+
+test('global selector reloads Collection controls through its hidden scope form', () => {
+  let submitted = false;
+  const scopeInput = {
+    id: 'website-scope',
+    value: 'website:site-1',
+    dataset: {},
+    form: { submit: () => { submitted = true; } },
+  };
+
+  const { select, mockLocalStorage, storage } = createMockDom({ inPageSelect: scopeInput });
+
+  const WebsiteSelector = loadController({ localStorage: mockLocalStorage });
+  const instance = Object.assign(new WebsiteSelector(), { element: select });
+  instance.connect();
+
+  assert.equal(select.value, 'website:site-1', 'global select shows the page scope');
+  assert.equal(submitted, false, 'loading the page does not reload it');
+
+  select.value = 'group:retail';
+  instance.change({ target: select });
+
+  assert.equal(storage.get('aggregate_selected_scope'), 'group:retail');
+  assert.ok(select.ownerDocument.cookie.includes('aggregate_scope=group%3Aretail'));
+  assert.equal(scopeInput.value, 'group:retail');
+  assert.equal(submitted, true, 'page reloads for the chosen scope');
+});
+
+test('global selector shows All websites when the page shows the deployment scope', () => {
+  const scopeInput = { id: 'website-scope', value: 'deployment', dataset: {}, form: { submit() {} } };
+
+  const { select, mockLocalStorage, storage } = createMockDom({
+    savedScope: 'website:site-2',
+    inPageSelect: scopeInput,
+  });
+
+  const WebsiteSelector = loadController({ localStorage: mockLocalStorage });
+  const instance = Object.assign(new WebsiteSelector(), { element: select });
+  instance.connect();
+
+  assert.equal(select.value, 'all');
+  assert.equal(storage.get('aggregate_selected_scope'), 'all');
+  assert.ok(select.ownerDocument.cookie.includes('aggregate_scope=deployment'));
+});

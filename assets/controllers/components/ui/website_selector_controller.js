@@ -10,7 +10,8 @@ const COOKIE_TOKEN = 'aggregate_token';
  * - Persists chosen scope in localStorage and cookies (no DB storage)
  * - Expands matching website and group cards across views without hiding other items
  * - Sorts matching sites and groups to the top of list views
- * - Keeps in-page feature switchers (Tag Manager, Consent Manager, Data Model, Collection) in sync
+ * - Keeps in-page feature switchers (Tag Manager, Consent Manager, Data Model) in sync
+ * - Reloads Collection controls, whose hidden #website-scope form follows this selector
  */
 export default class extends Controller {
     connect() {
@@ -93,8 +94,9 @@ export default class extends Controller {
             activeScope = `website:${tagSelect.value}`;
         } else if (consentSelect && consentSelect.value) {
             activeScope = `website:${consentSelect.value}`;
-        } else if (scopeSelect && scopeSelect.value && scopeSelect.value !== 'deployment') {
-            activeScope = scopeSelect.value;
+        } else if (scopeSelect && scopeSelect.value) {
+            // The page shows this scope, so the global selector shows it too.
+            activeScope = scopeSelect.value === 'deployment' ? 'all' : scopeSelect.value;
         }
 
         const savedScope = activeScope || this.getStoredScope();
