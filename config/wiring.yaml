@@ -23,6 +23,7 @@ services:
     App\Entities\Incident\DeliveryHistory: '@App\Integrations\Alerts\AuditDeliveryHistory'
     App\Entities\Incident\IncidentStates: '@App\Integrations\Alerts\TaskIncidentStates'
     App\Entities\WebsiteScope\CollectionValues: '@App\Integrations\WebsiteScope\CollectionScopeValues'
+    App\Entities\WebsiteScope\ModelValues: '@App\Integrations\WebsiteScope\ModelScopeValues'
     App\Entities\WebsiteScope\ScopeOverrides: '@App\Integrations\WebsiteScope\CatalogScopeOverrides'
     App\Entities\WebsiteScope\ScopeTree: '@App\Integrations\WebsiteScope\CatalogScopeTree'
     App\Entities\TrafficClass\BotUserAgents: '@App\Integrations\TrafficRanges\BotDetectorUserAgents'

@@ -10,6 +10,7 @@ use App\Features\WebsiteScope\SaveScopeSettings\SaveScopeSettings;
 use App\Integrations\WebsiteScope\CatalogScopeOverrides;
 use App\Integrations\WebsiteScope\CatalogScopeTree;
 use App\Integrations\WebsiteScope\CollectionScopeValues;
+use App\Integrations\WebsiteScope\ModelScopeValues;
 use App\Service\AggregateConfigLoader;
 use App\Service\Alerts\AlertSettings;
 use App\Service\AnalyticsDataLifecyclePolicy;
@@ -229,13 +230,14 @@ final class SettingsSectionsTest extends TestCase
         $overrides = new CatalogScopeOverrides(new WebsiteScopeCatalog($this->directory, 'test'));
         $tree = new CatalogScopeTree(new WebsiteScopeCatalog($this->directory, 'test'), new WebsiteConfigManager($this->directory));
         $values = new CollectionScopeValues($this->config(), $scopes, $tree);
+        $model = new ModelScopeValues($this->config(), $scopes, $tree);
         $section = new CollectionSection(
             $this->config(),
             new TrackingFailureSettings($this->config()),
             $scopes,
             new SaveScopeSettings($overrides, $values, $tree),
-            new ResetScopeSettings($overrides, $tree),
-            new DescribeScopeSettings($overrides, $tree, $values),
+            new ResetScopeSettings($overrides, $tree, $model),
+            new DescribeScopeSettings($overrides, $tree, $values, $model),
         );
 
         $section->apply(['anonymous_excluded_paths' => ['/admin', '/checkout']]);

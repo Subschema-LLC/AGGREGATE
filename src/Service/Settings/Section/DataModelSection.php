@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace App\Service\Settings\Section;
 
+use App\Entities\WebsiteScope\ScopeId;
+use App\Entities\WebsiteScope\SettingSource;
+use App\Features\WebsiteScope\DescribeScopeSettings\DescribeScopeSettings;
+use App\Features\WebsiteScope\ResetScopeSettings\ResetScopeSettings;
+use App\Features\WebsiteScope\SaveScopeModel\SaveScopeModel;
 use App\Service\AggregateConfigLoader;
 use App\Service\CustomDataSettings;
 use App\Service\DataModelViews;
@@ -16,10 +21,11 @@ use App\Service\WebsiteScopeEditor;
  * The data model, as the Data model page saves it: custom properties, query
  * parameter mappings, page depth and query persistence, checked as a whole.
  * Saving the deployment's model updates the reporting views as the page
- * does. With --scope a website or group gets its own model, which the
- * reporting views follow only once its columns are published
- * (app:website-scopes publish-model); unset gives the scope the broader
- * model back.
+ * does. With --scope a website or group gets its own value for each
+ * setting named, checked with the settings it keeps following; the
+ * reporting views follow its new columns only once they are published
+ * (app:website-scopes publish-model). unset gives back the broader value of
+ * each setting named, or of every setting.
  */
 final class DataModelSection extends AbstractSection implements SettingsWithScopeOverrides
 {
@@ -28,6 +34,9 @@ final class DataModelSection extends AbstractSection implements SettingsWithScop
         private readonly CustomDataSettings $settings,
         private readonly DataModelViews $views,
         private readonly WebsiteScopeEditor $scopes,
+        private readonly SaveScopeModel $save,
+        private readonly ResetScopeSettings $reset,
+        private readonly DescribeScopeSettings $describe,
     ) {
     }
 
@@ -70,15 +79,17 @@ final class DataModelSection extends AbstractSection implements SettingsWithScop
     {
         $this->assertKnown($changes);
         $selection = $this->selection($target);
+        if ($selection['kind'] !== 'deployment') {
+            $saved = $this->save->model(ScopeId::fromValue($selection['value']), $changes, $check);
+
+            return [self::done($check, $saved === []
+                ? 'Nothing to save for '.$selection['label'].'.'
+                : 'Saved for '.$selection['label'].': '.implode(', ', $saved).'. The other settings keep following the broader model. Reporting views still follow the deployment model until you publish new columns (app:website-scopes publish-model).')];
+        }
         $model = [...$this->values($target), ...$changes];
         $this->settings->validate($model);
         if ($check) {
             return [self::done(true, '')];
-        }
-        if ($selection['kind'] !== 'deployment') {
-            $this->scopes->saveModel($selection['value'], $model, true);
-
-            return ['Data model saved for '.$selection['label'].'. Collection uses it on future events. Reporting views still follow the deployment model until you publish its columns (app:website-scopes publish-model).'];
         }
         $this->settings->save($model);
 
@@ -90,18 +101,24 @@ final class DataModelSection extends AbstractSection implements SettingsWithScop
         $this->assertKnown(array_fill_keys($keys, null));
         $selection = $this->selection($target);
         if ($selection['kind'] === 'deployment') {
-            throw new \InvalidArgumentException('Only a website or group has its own model to remove: name it with --scope.');
+            throw new \InvalidArgumentException('Only a website or group has its own values to remove: name it with --scope.');
         }
-        if (!$check) {
-            $this->scopes->saveModel($selection['value'], [], false);
-        }
+        $removed = $this->reset->reset(ScopeId::fromValue($selection['value']), $keys, $check);
 
-        return self::done($check, $selection['label'].' now follows the broader data model. A website or group overrides the whole model, never single keys.');
+        return self::done($check, $removed === []
+            ? 'Nothing to reset: '.$selection['label'].' already follows the broader setting for '.implode(', ', $keys).'.'
+            : $selection['label'].' now follows the broader setting for '.implode(', ', $removed).'.');
     }
 
     public function sources(string $target): array
     {
-        return [];
+        $selection = $this->selection($target);
+        if ($selection['kind'] === 'deployment') {
+            return [];
+        }
+        $sources = $this->describe->model(ScopeId::fromValue($selection['value']))['sources'] ?? [];
+
+        return array_map(static fn (SettingSource $source): string => $source->text, $sources);
     }
 
     /** @return array{kind: string, id: ?string, value: string, label: string, overrides: list<string>, invalid: bool, error: ?string} */

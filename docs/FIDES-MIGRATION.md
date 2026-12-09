@@ -436,7 +436,7 @@ Progress:
   controls one setting at a time. They read values through the
   `CollectionValues` and `ScopeTree` contracts, which `CollectionScopeValues`
   and `CatalogScopeTree` provide.
-- [ ] The data model, one setting at a time, the same way.
+- [x] The data model, one setting at a time, the same way.
 
 ### Phase 3: the hard parts last
 

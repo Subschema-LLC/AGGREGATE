@@ -113,21 +113,6 @@ final class WebsiteScopeEditor
     }
 
     /**
-     * @param array<string, mixed> $model
-     */
-    public function saveModel(string $raw, array $model, bool $override): void
-    {
-        $scope = $this->writableScope($raw);
-        if (!$override) {
-            $this->overrides->change($scope, [], ScopeKeys::modelKeys());
-
-            return;
-        }
-        (new CustomDataSettings($this->deployment))->validate($model);
-        $this->overrides->change($scope, $model, []);
-    }
-
-    /**
      * The token of the website with this script id, or null when none or
      * several have it: websites that share a token have no settings of their
      * own, as ingestion and the script settings also refuse them.
