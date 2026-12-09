@@ -300,7 +300,7 @@ environments:
     anonymous_geo_database_path: ""
 ```
 
-The two BI disclosure thresholds, `anonymous_min_cell_count` (default `5`) and `anonymous_geo_min_cell_count` (default `25`), can also be set in this file. Saving them on the BI disclosure page applies them to the reporting views; after editing the YAML directly, run `php bin/console app:analytics:bi-views:regenerate` (in a scheduled task if you have no SSH access).
+The two BI disclosure thresholds, `anonymous_min_cell_count` (default `5`) and `anonymous_geo_min_cell_count` (default `25`), and `split_out_consented_traffic` (default `false`; leave it off if any site uses implied consent), can also be set in this file. Saving them on the BI disclosure page applies them to the reporting views; after editing the YAML directly, run `php bin/console app:analytics:bi-views:regenerate` (in a scheduled task if you have no SSH access).
 
 A reporting timezone other than `UTC` needs MySQL or MariaDB time zone tables. On the server, as root:
 
@@ -758,6 +758,7 @@ allow their primary domain and all subdomains. Invalid explicit rules reject eve
 - [ ] `anonymous_min_cell_count` reviewed for your traffic volume and applied to the views (default `5`, range `2`–`1000`)
 - [ ] If coarse geography is enabled: local MMDB is current/read-only, macro-region is preferred, and the processing purpose/legal basis/notice are documented
 - [ ] `anonymous_geo_min_cell_count` reviewed for geography traffic volume and applied to the views (default `25`, range `10`–`1000`; counts events, not people)
+- [ ] `split_out_consented_traffic` left off (the default) if any site uses implied consent (`implicit_us`), since it releases consented rows at any count
 - [ ] `APP_DEBUG=0` in `.env`
 - [ ] `.env` is not publicly accessible (it's outside `public/`, so this is automatic)
 - [ ] Database user has minimal required privileges

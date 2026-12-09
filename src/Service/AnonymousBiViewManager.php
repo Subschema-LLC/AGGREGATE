@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Entities\BiDisclosure\ConsentedTrafficSplits;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
@@ -13,7 +14,7 @@ use Doctrine\DBAL\Platforms\SQLServerPlatform;
 
 /**
  * Regenerates the approved bi_anonymous_* views from the configured disclosure
- * thresholds and page groups. Server databases replace each view in place,
+ * thresholds, consented-traffic split and page groups. Server databases replace each view in place,
  * which keeps the reporting account's grants; SQLite has no grants and drops
  * and recreates.
  *
@@ -34,8 +35,8 @@ final class AnonymousBiViewManager
         private readonly ?MysqlTimeZoneTables $timeZones = null,
         private readonly ?CustomDataSettings $customData = null,
         private readonly ?WebsiteScopeCatalog $scopes = null,
-    ) {
-    }
+        private readonly ?ConsentedTrafficSplits $consentedTraffic = null,
+    ) {}
 
     public function regenerate(int $minimumCellCount, int $geoMinimumCellCount, bool $force = false): void
     {
@@ -95,7 +96,8 @@ final class AnonymousBiViewManager
             }
             $websiteGroups = $this->scopes?->groups() ?? [];
         }
-        $sql = new AnonymousBiViewSqlBuilder($platform, $this->reportingTimezoneName(), $websiteGroupColumn, $websiteGroups);
+        $splitOut = $this->consentedTraffic?->current()->isSplitOut() ?? false;
+        $sql = new AnonymousBiViewSqlBuilder($platform, $this->reportingTimezoneName(), $websiteGroupColumn, $websiteGroups, $splitOut);
         // Read and validate page groups before any statement runs, so invalid
         // YAML leaves every existing view in place.
         $pageGroups = $this->pageGroups?->rules() ?? [];
@@ -152,7 +154,6 @@ final class AnonymousBiViewManager
         if ($query === null) {
             return null;
         }
-
         try {
             $definition = $this->connection->fetchOne($query);
         } catch (\Throwable) {
@@ -179,10 +180,8 @@ final class AnonymousBiViewManager
     }
 
     /**
-     * Turns the builder's CREATE VIEW into the engine's in-place replacement.
-     * Threshold and page-group changes alter only literals and CASE branches,
-     * so column names, order and types stay the same, which CREATE OR REPLACE
-     * requires on PostgreSQL.
+     * Turns the builder's CREATE VIEW into the engine's in-place replacement. Settings change
+     * the SQL but never column names, order or types, which CREATE OR REPLACE needs on PostgreSQL.
      */
     public static function replaceViewSql(AbstractPlatform $platform, string $name, string $createSql): string
     {

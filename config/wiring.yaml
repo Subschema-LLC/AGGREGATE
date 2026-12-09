@@ -13,6 +13,7 @@ services:
     App\Entities\AlertRule\WindowBreaches: '@App\Integrations\Alerts\EventCountWindowBreaches'
     App\Entities\Destination\Destinations: '@App\Integrations\Alerts\YamlDestinations'
     App\Entities\Destination\SigningSecrets: '@App\Integrations\Alerts\FileSigningSecrets'
+    App\Entities\BiDisclosure\ConsentedTrafficSplits: '@App\Integrations\BiDisclosure\YamlConsentedTrafficSplits'
     App\Entities\DataModel\ScopeModels: '@App\Integrations\DataModel\WebsiteScopeModels'
     App\Entities\ConsentManager\ConsentManagers: '@App\Integrations\ConsentManager\YamlConsentManagers'
     App\Entities\TagManager\CustomDataProperties: '@App\Integrations\TagManager\CustomDataSettingsProperties'

@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace App\Service\Settings\Section;
 
+use App\Entities\BiDisclosure\ConsentedTrafficSplit;
+use App\Entities\BiDisclosure\ConsentedTrafficSplits;
 use App\Service\AggregateConfigLoader;
 use App\Service\AnalyticsPrivacySettings;
 use App\Service\AnonymousBiViewManager;
 use App\Service\Settings\AbstractSection;
 
 /**
- * The BI disclosure thresholds, as the BI disclosure page saves them: both
- * are whole numbers in their ranges, and saving regenerates the BI views
- * with the thresholds in effect.
+ * The BI disclosure settings, as the BI disclosure page saves them: both
+ * thresholds are whole numbers in their ranges, split_out_consented_traffic is
+ * true or false, and saving regenerates the BI views with the values in effect.
  */
 final class BiDisclosureSection extends AbstractSection
 {
@@ -20,6 +22,7 @@ final class BiDisclosureSection extends AbstractSection
         private readonly AggregateConfigLoader $config,
         private readonly AnalyticsPrivacySettings $settings,
         private readonly AnonymousBiViewManager $views,
+        private readonly ConsentedTrafficSplits $consentedTraffic,
     ) {
     }
 
@@ -35,7 +38,7 @@ final class BiDisclosureSection extends AbstractSection
 
     public function keys(): array
     {
-        return [AnalyticsPrivacySettings::ANONYMOUS_MINIMUM_KEY, AnalyticsPrivacySettings::GEO_MINIMUM_KEY];
+        return [AnalyticsPrivacySettings::ANONYMOUS_MINIMUM_KEY, AnalyticsPrivacySettings::GEO_MINIMUM_KEY, ConsentedTrafficSplit::SETTING];
     }
 
     public function values(?string $target = null): array
@@ -43,7 +46,11 @@ final class BiDisclosureSection extends AbstractSection
         $this->assertTarget($target);
         $counts = $this->settings->getMinimumCellCounts();
 
-        return [AnalyticsPrivacySettings::ANONYMOUS_MINIMUM_KEY => $counts['anonymous'], AnalyticsPrivacySettings::GEO_MINIMUM_KEY => $counts['geo']];
+        return [
+            AnalyticsPrivacySettings::ANONYMOUS_MINIMUM_KEY => $counts['anonymous'],
+            AnalyticsPrivacySettings::GEO_MINIMUM_KEY => $counts['geo'],
+            ConsentedTrafficSplit::SETTING => $this->consentedTraffic->current()->isSplitOut(),
+        ];
     }
 
     public function apply(array $changes, ?string $target = null, bool $check = false, bool $confirmed = false): array
@@ -66,20 +73,23 @@ final class BiDisclosureSection extends AbstractSection
         if ($geo < AnalyticsPrivacySettings::GEO_MINIMUM_CELL_COUNT || $geo > AnalyticsPrivacySettings::MAXIMUM_CELL_COUNT) {
             throw new \InvalidArgumentException('Geography minimum BI cell count must be between 10 and 1000.');
         }
+        $split = ConsentedTrafficSplit::fromSetting($saved[ConsentedTrafficSplit::SETTING]);
         if ($check) {
             return [self::done(true, '')];
         }
         $this->settings->saveMinimumCellCounts($minimum, $geo);
+        $this->consentedTraffic->save($split);
         $effective = $this->settings->getMinimumCellCounts();
         $notes = [];
         try {
             $this->views->regenerate($effective['anonymous'], $effective['geo']);
-            $notes[] = 'BI disclosure thresholds were saved to configuration and BI views were regenerated.';
+            $notes[] = 'BI disclosure settings were saved to configuration and BI views were regenerated.';
         } catch (\Throwable $e) {
-            $notes[] = 'The thresholds were saved, but the BI views were not regenerated: '.$e->getMessage().' Run php bin/console app:analytics:bi-views:regenerate after correcting the problem.';
+            $notes[] = 'The settings were saved, but the BI views were not regenerated: '.$e->getMessage().' Run php bin/console app:analytics:bi-views:regenerate after correcting the problem.';
         }
-        if ($this->settings->hasAnonymousMinimumEnvironmentOverride() || $this->settings->hasGeoMinimumEnvironmentOverride()) {
-            $notes[] = 'Environment variables override one or more saved BI threshold values.';
+        if ($this->settings->hasAnonymousMinimumEnvironmentOverride() || $this->settings->hasGeoMinimumEnvironmentOverride()
+            || $this->consentedTraffic->isOverriddenByEnvironment()) {
+            $notes[] = 'Environment variables override one or more saved BI disclosure values.';
         }
 
         return $notes;

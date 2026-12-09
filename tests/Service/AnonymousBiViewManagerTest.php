@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Service;
 
+use App\Entities\BiDisclosure\ConsentedTrafficSplit;
+use App\Entities\BiDisclosure\ConsentedTrafficSplits;
 use App\Service\AggregateConfigLoader;
 use App\Service\AnonymousBiViewManager;
 use App\Service\BiPageGroups;
@@ -54,12 +56,12 @@ final class AnonymousBiViewManagerTest extends TestCase
             self::assertStringStartsWith($verb.' VIEW '.$view.' AS', $executed[$index]);
             self::assertStringNotContainsString('DROP VIEW', $executed[$index]);
         }
-        self::assertStringContainsString('event_counts.event_count >= 7', $executed[0]);
-        self::assertStringContainsString('goal_counts.event_count >= 7', $executed[1]);
+        self::assertStringContainsString('event_counts_rows.event_count >= 7', $executed[0]);
+        self::assertStringContainsString('goal_counts_rows.event_count >= 7', $executed[1]);
         self::assertStringContainsString('30 AS minimum_cell_count', $executed[2]);
-        self::assertStringContainsString('WHERE daily_cells.event_count >= 7', $executed[3]);
+        self::assertStringContainsString('WHERE daily_cells_rows.event_count >= 7', $executed[3]);
         self::assertStringContainsString('daily_cells.event_count - daily_cells.released_hourly_count >= 7', $executed[3]);
-        self::assertStringContainsString('WHEN event_count >= 7', $executed[4]);
+        self::assertStringContainsString('WHEN daily_cells_rows.event_count >= 7', $executed[4]);
         self::assertStringContainsString('WHERE day_totals.total_count >= 7', $executed[5]);
     }
 
@@ -118,9 +120,25 @@ final class AnonymousBiViewManagerTest extends TestCase
         $executed = [];
         (new AnonymousBiViewManager($this->connection(new PostgreSQLPlatform(), $executed)))->regenerate(11, 40);
 
-        self::assertStringContainsString('event_counts.event_count >= 11', $executed[0]);
-        self::assertStringContainsString('THEN event_count ELSE 0 END AS released_hourly_count', $executed[3]);
-        self::assertStringContainsString('CASE WHEN event_count >= 11 THEN', $executed[3]);
+        self::assertStringContainsString('event_counts_rows.event_count >= 11', $executed[0]);
+        self::assertStringContainsString('AND anonymous_count >= 11 THEN anonymous_count ELSE 0 END AS released_anonymous_count', $executed[3]);
+        self::assertStringContainsString('AND event_count >= 11 THEN event_count ELSE 0 END AS released_pooled_count', $executed[3]);
+    }
+
+    public function testTheConsentedTrafficSettingReachesEveryEventView(): void
+    {
+        $pooled = [];
+        (new AnonymousBiViewManager($this->connection(new PostgreSQLPlatform(), $pooled)))->regenerate(5, 25);
+        $split = [];
+        $splits = $this->createStub(ConsentedTrafficSplits::class);
+        $splits->method('current')->willReturn(ConsentedTrafficSplit::splitOut());
+        (new AnonymousBiViewManager($this->connection(new PostgreSQLPlatform(), $split), consentedTraffic: $splits))->regenerate(5, 25);
+
+        foreach ([0, 1, 3, 4] as $view) {
+            self::assertStringNotContainsString("consent_mode = 'consented' OR", $pooled[$view]);
+            self::assertStringContainsString("consent_mode = 'consented' OR", $split[$view]);
+        }
+        self::assertStringContainsString("'consented' AS consent_mode", $split[2]);
     }
 
     public function testConfiguredPageGroupsReachTheDailyViewOnly(): void

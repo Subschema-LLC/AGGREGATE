@@ -30,20 +30,16 @@ final class AnonymousGeoBiViewMigrationTest extends TestCase
         self::assertStringContainsString('CREATE VIEW bi_anonymous_geo_events_v1', $viewSql);
         self::assertStringNotContainsString('analytics_privacy_settings', $viewSql);
         self::assertStringContainsString('25 AS minimum_cell_count', $viewSql);
-        self::assertStringContainsString("events.privacy_mode = 'anonymous'", $viewSql);
+        self::assertStringContainsString("combined_geo_cells.privacy_mode = 'enhanced'", $viewSql);
         self::assertStringContainsString('CAST(events.created_at AS date) AS event_day', $viewSql);
         self::assertStringContainsString('events.event_name', $viewSql);
         self::assertStringContainsString('events.geo_area', $viewSql);
         self::assertStringContainsString("THEN 'country'", $viewSql);
         self::assertStringContainsString("ELSE 'continent'", $viewSql);
         self::assertStringContainsString(<<<'SQL'
-SELECT
-    website_token,
-    event_day,
-    event_name,
-    geo_area,
-    event_count
-FROM classified_geo_counts
+    SELECT website_token, event_day, event_name, geo_area, event_count AS event_count, anonymous_count, consented_count AS consented_count
+    FROM classified_geo_counts
+    WHERE disclosed_count >= minimum_cell_count AND pool_in_other = 0
 SQL, $viewSql);
         self::assertStringNotContainsString('events.url', $viewSql);
         self::assertStringNotContainsString('referrer', $viewSql);
@@ -58,7 +54,7 @@ SQL, $viewSql);
         $viewSql = $this->viewSqlFor(new PostgreSQLPlatform());
 
         self::assertStringContainsString(
-            'CASE WHEN event_count < minimum_cell_count THEN 1 ELSE 0 END',
+            'CASE WHEN disclosed_count < minimum_cell_count THEN 1 ELSE 0 END',
             $viewSql,
         );
         self::assertStringContainsString(
@@ -74,7 +70,7 @@ SQL, $viewSql);
         self::assertStringContainsString("ELSE 'continent:other'", $viewSql);
         self::assertStringContainsString('WHERE pool_in_other = 1', $viewSql);
         self::assertStringContainsString(
-            'HAVING SUM(event_count) >= minimum_cell_count',
+            'HAVING SUM(disclosed_count) >= minimum_cell_count',
             $viewSql,
         );
     }

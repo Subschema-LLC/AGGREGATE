@@ -45,7 +45,7 @@ final class AnonymousDailyBiViewMigrationTest extends TestCase
         $daily = array_values(array_filter($statements, static fn (string $sql): bool => str_contains($sql, 'VIEW bi_anonymous_daily_v1 AS')));
         self::assertCount(1, $daily);
         self::assertStringStartsWith($create.' VIEW bi_anonymous_daily_v1 AS', $daily[0]);
-        self::assertStringContainsString('WHERE daily_cells.event_count >= 8', $daily[0]);
+        self::assertStringContainsString('WHERE daily_cells_rows.event_count >= 8', $daily[0]);
         self::assertStringContainsString('page_path AS page_group', $daily[0]);
         // The hourly view keeps its definition and its grants.
         self::assertSame([], array_filter($statements, static fn (string $sql): bool => str_contains($sql, 'bi_anonymous_events_v1')));
@@ -67,8 +67,8 @@ final class AnonymousDailyBiViewMigrationTest extends TestCase
         $daily = array_values(array_filter($statements, static fn (string $sql): bool => str_contains($sql, 'VIEW bi_anonymous_daily_v1 AS')));
         self::assertCount(1, $hourly);
         self::assertCount(1, $daily);
-        self::assertSame(1, preg_match('/event_counts\.event_count >= ([0-9]+)/', $hourly[0], $hourlyMatch));
-        self::assertSame(1, preg_match('/WHERE daily_cells\.event_count >= ([0-9]+)/', $daily[0], $dailyMatch));
+        self::assertSame(1, preg_match('/event_counts_rows\.event_count >= ([0-9]+)/', $hourly[0], $hourlyMatch));
+        self::assertSame(1, preg_match('/WHERE daily_cells_rows\.event_count >= ([0-9]+)/', $daily[0], $dailyMatch));
         self::assertSame($hourlyMatch[1], $dailyMatch[1]);
     }
 
