@@ -35,10 +35,16 @@
         detail: site ? 'Tags are set per website, not per group.'
             ~ (shared_allowed ? ' All websites opens the shared configuration.' : '')
             : 'Used by the unscoped tag script, not by website scripts.',
+        unsupported: shared_allowed
+            ? 'Tags are set per website, or for All websites in the shared configuration.'
+            : 'Tags are set per website.',
     } %}
         {% block content %}
-            <form method="get" action="{{ path('app_tag_manager') }}" hidden>
-                <input type="hidden" id="tag-manager-site" name="site" value="{{ selected_site }}"
+            <form method="get" action="{{ path('app_tag_manager') }}" hidden data-scope-form
+                  data-scope-param="site" data-scope-format="site"
+                  data-scope-shows="{{ site ? 'website:' ~ selected_site : 'all' }}"
+                  data-scope-accepts="{{ ((shared_allowed ? ['all'] : [])|merge(sites|map(s => 'website:' ~ s.id)))|join(' ') }}">
+                <input type="hidden" id="tag-manager-site" name="site" value="{{ selected_site }}" data-scope-input
                        data-shared-scope="{{ shared_allowed ? 'allowed' : 'none' }}">
             </form>
         {% endblock %}
@@ -204,7 +210,7 @@
                     <tr><td>dataLayer event</td><td>A new <code>dataLayer.push({event: 'purchase'})</code> entry</td><td><code>purchase</code></td></tr>
                 </tbody></table></div><p class="help">Custom names must be emitted by your website. Document/window events and dataLayer entries received before consent are not replayed. Script actions load once per page; method actions can run for each eligible event.</p></details>
             </div>
-            <button class="button is-primary mt-3" type="submit">Save script settings</button>
+            <button class="button is-primary tag-save-button" type="submit">Save script settings</button>
         {% endblock %}
         {% endcomponent %}
     {% endif %}

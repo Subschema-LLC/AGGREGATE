@@ -30,13 +30,17 @@
             kind_label: 'Website',
             name: setup_site.name,
             detail: 'Setup installs one website at a time.',
+            unsupported: 'Setup installs one website at a time.',
         } %}
             {% block content %}
-                <form method="get" action="{{ path('app_setup') }}" hidden>
+                <form method="get" action="{{ path('app_setup') }}" hidden data-scope-form
+                      data-scope-param="website" data-scope-format="token"
+                      data-scope-shows="token:{{ selected_website }}"
+                      data-scope-accepts="{{ websites|map(w => 'token:' ~ w.token)|join(' ') }}">
                     {% for key, value in query|merge({step: step}) %}
                         {% if key != 'website' %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}
                     {% endfor %}
-                    <input type="hidden" id="setup-website" name="website" value="{{ selected_website }}">
+                    <input type="hidden" id="setup-website" name="website" value="{{ selected_website }}" data-scope-input>
                 </form>
             {% endblock %}
         {% endcomponent %}

@@ -36,3 +36,12 @@
     margin-left: auto;
     font-size: 0.875rem;
 }
+
+/* Each line's tag and text sit in the bar's own row; a hidden line takes no room. */
+.scope-bar .scope-bar-line {
+    display: contents;
+}
+
+.scope-bar .scope-bar-line[hidden] {
+    display: none;
+}
