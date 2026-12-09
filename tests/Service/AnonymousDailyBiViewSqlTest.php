@@ -53,9 +53,16 @@ final class AnonymousDailyBiViewSqlTest extends TestCase
     {
         $sql = (new AnonymousBiViewSqlBuilder(new PostgreSQLPlatform()))->dailyViewSql(7);
 
-        self::assertStringContainsString('CASE WHEN event_count >= 7 THEN event_count ELSE 0 END AS released_hourly_count', $sql);
-        self::assertStringContainsString('WHERE daily_cells.event_count >= 7', $sql);
-        self::assertStringContainsString('daily_cells.event_count = daily_cells.released_hourly_count', $sql);
+        // Each mode's released hourly part is what the hourly view shows for that mode.
+        self::assertStringContainsString('AND anonymous_count >= 7 THEN anonymous_count ELSE 0 END AS released_anonymous_count', $sql);
+        self::assertStringContainsString('AND consented_count >= 7 THEN consented_count ELSE 0 END AS released_consented_count', $sql);
+        self::assertStringContainsString('= 1 AND event_count >= 7 THEN event_count ELSE 0 END AS released_pooled_count', $sql);
+        self::assertStringContainsString('WHERE daily_cells_rows.event_count >= 7', $sql);
+        self::assertStringContainsString('daily_cells_rows.event_count = daily_cells_rows.released_hourly_count', $sql);
+        self::assertStringContainsString('daily_cells_rows.event_count - daily_cells_rows.released_hourly_count >= 7', $sql);
+        // A day splits by consent mode only when no mode's withheld part, or the total's, is small.
+        self::assertStringContainsString('daily_cells.anonymous_count - daily_cells.released_anonymous_count >= 7', $sql);
+        self::assertStringContainsString('daily_cells.consented_count - daily_cells.released_consented_count >= 7', $sql);
         self::assertStringContainsString('daily_cells.event_count - daily_cells.released_hourly_count >= 7', $sql);
         // The hourly cells are rebuilt with the hourly view's exact grouping.
         self::assertStringContainsString("GROUP BY\n        website_token,\n        event_hour,\n        event_name,\n        page_path,\n        referrer_channel,\n        device_class,\n        viewport_bucket", $sql);
@@ -86,8 +93,8 @@ final class AnonymousDailyBiViewSqlTest extends TestCase
         $hourly = $cells($sql->eventViewSql(7), 'event_counts', $completedHour);
         self::assertSame($hourly, $cells($sql->dailyViewSql(7), 'hourly_cells', $completedDay));
         self::assertSame($hourly, $cells($sql->rollupViewSql(7), 'hourly_cells', $completedDay));
-        self::assertStringEndsWith("\nWHERE event_counts.event_count >= 7", $sql->eventViewSql(7));
-        self::assertStringContainsString('CASE WHEN event_count >= 7 THEN event_count ELSE 0 END AS released_hourly_count', $sql->rollupViewSql(7));
+        self::assertStringEndsWith("\nWHERE event_counts_rows.event_count >= 7", $sql->eventViewSql(7));
+        self::assertStringContainsString('AND anonymous_count >= 7 THEN anonymous_count ELSE 0 END AS released_anonymous_count', $sql->rollupViewSql(7));
     }
 
     public static function periods(): iterable
@@ -146,12 +153,12 @@ final class AnonymousDailyBiViewSqlTest extends TestCase
         $mysql = new AnonymousBiViewSqlBuilder(new MySQL80Platform(), 'UTC', 'brand', $groups);
         $noGroupsPostgres = new AnonymousBiViewSqlBuilder(new PostgreSQLPlatform(), 'UTC', 'website_group', []);
 
-        self::assertStringContainsString("WHEN event_counts.website_token IN ('site-a', 'site-b') THEN 'Amazon'", $postgres->eventViewSql(5));
-        self::assertStringContainsString("WHEN event_counts.website_token = 'site-c' THEN 'Retail'", $postgres->eventViewSql(5));
+        self::assertStringContainsString("WHEN event_counts_rows.website_token IN ('site-a', 'site-b') THEN 'Amazon'", $postgres->eventViewSql(5));
+        self::assertStringContainsString("WHEN event_counts_rows.website_token = 'site-c' THEN 'Retail'", $postgres->eventViewSql(5));
         self::assertStringContainsString("ELSE '(ungrouped)'\n        END AS website_group", $postgres->eventViewSql(5));
         self::assertStringNotContainsString('Empty', $postgres->eventViewSql(5));
         self::assertStringContainsString("ELSE '(ungrouped)'\n        END AS website_group", $postgres->goalViewSql(5));
-        self::assertSame(2, substr_count($postgres->geoViewSql(25), 'END AS website_group'));
+        self::assertSame(1, substr_count($postgres->geoViewSql(25), 'END AS website_group'));
         self::assertStringContainsString("ELSE '(ungrouped)'\n        END AS website_group", $postgres->dailyViewSql(5));
         self::assertSame(5, substr_count($postgres->rollupViewSql(5), 'END AS website_group'));
         self::assertStringContainsString("ELSE '(ungrouped)'\n        END AS website_group", $postgres->coverageViewSql(5));

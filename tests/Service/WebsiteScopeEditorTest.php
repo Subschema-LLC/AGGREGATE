@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service;
 
+use App\Integrations\WebsiteScope\CatalogScopeOverrides;
 use App\Service\AggregateConfigLoader;
 use App\Service\WebsiteConfigManager;
 use App\Service\WebsiteScopeCatalog;
@@ -56,7 +57,8 @@ final class WebsiteScopeEditorTest extends TestCase
         self::assertNull($selection['error']);
         self::assertSame('store-token', $editor->tokenForSiteId($id));
 
-        $editor->saveCollection('website:'.$id, ['anonymous_tracking_enabled' => false, 'anonymous_excluded_paths' => []], ['tracking']);
+        $overrides = new CatalogScopeOverrides(new WebsiteScopeCatalog($this->directory, 'test'));
+        $overrides->change($editor->writableScope('website:'.$id), ['anonymous_tracking_enabled' => false], []);
         self::assertFalse((new WebsiteScopeCatalog($this->directory, 'test'))->readOverlay('websites', $id)['values']['anonymous_tracking_enabled']);
     }
 
@@ -77,7 +79,7 @@ final class WebsiteScopeEditorTest extends TestCase
         self::assertNotContains('website:'.$id, $values, 'neither website that shares the token is offered');
 
         try {
-            $editor->saveCollection('website:'.$id, ['anonymous_tracking_enabled' => false, 'anonymous_excluded_paths' => []], ['tracking']);
+            $editor->writableScope('website:'.$id);
             self::fail('A shared token must not get a setting file.');
         } catch (\InvalidArgumentException) {
         }
@@ -93,6 +95,7 @@ final class WebsiteScopeEditorTest extends TestCase
             new WebsiteScopeResolver($loader, new WebsiteScopeCatalog($this->directory, 'test')),
             new WebsiteConfigManager($this->directory),
             $loader,
+            new CatalogScopeOverrides(new WebsiteScopeCatalog($this->directory, 'test')),
         );
     }
 }

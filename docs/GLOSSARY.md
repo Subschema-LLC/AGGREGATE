@@ -55,6 +55,13 @@ goal codes, and ignores consent and every other dimension.
 that has ended. Reporting views release only completed buckets, so the current
 hour or day never appears.
 
+**Consent mode.** The `consent_mode` column of the approved event, goal and
+geography views: `anonymous`, `consented` or `combined`, saying which events a
+row counts. The views count consented (enhanced) events too, reduced to the
+same coarse dimensions; `split_out_consented_traffic` decides whether they are
+released separately at any count. See
+[anonymous and consented traffic](BI-CONNECTION.md#anonymous-and-consented-traffic).
+
 **Custom data model.** The list of optional event properties an installation
 accepts (`custom_data_properties`), each with its consent requirement, type and
 reporting columns. An event sends them in its request's `customData` object
@@ -125,7 +132,9 @@ administrator's approval or using an API token with the MCP grant.
 **Minimum cell count.** The suppression threshold: `anonymous_min_cell_count`
 (default 5) for events and goals, and `anonymous_geo_min_cell_count` (default 25)
 for geography. Set in YAML or on the BI disclosure page and applied to the views
-by regenerating them. They count events, not people.
+by regenerating them. They count events, not people. By default a cell meets
+them on its anonymous and consented total; with `split_out_consented_traffic`
+on, only anonymous rows have to.
 
 **Namespace.** `js_namespace`: the global JavaScript name the tracker uses on a
 website (default `window.Aggregate`).

@@ -76,7 +76,7 @@ final class ConfigCommand extends Command
                   php bin/console app:config get branding             the values in effect
                   php bin/console app:config set branding.brand_name "Acme Analytics"
                   php bin/console app:config set collection.bot_traffic drop --scope=group:shop
-                  php bin/console app:config unset collection.bot_traffic --scope=group:shop
+                  php bin/console app:config unset collection.bot_traffic --scope=group:shop   (no setting: all)
                   php bin/console app:config export data-lifecycle > lifecycle.yaml
                   php bin/console app:config import data-lifecycle --file=lifecycle.yaml --check
                   php bin/console app:config secret email.postmark_server_token --stdin < token.txt
@@ -109,18 +109,8 @@ final class ConfigCommand extends Command
             return match ($action) {
                 'get' => $this->get($io, $output, $section, $key, $target, (bool) $input->getOption('json')),
                 'export' => $this->export($output, $section, $key, $target),
-                'set' => $this->report($io, $section->apply(
-                    [$this->requireKey($section, $key) => $this->value($input)],
-                    $target,
-                    (bool) $input->getOption('check'),
-                    (bool) $input->getOption('confirm'),
-                )),
-                'import' => $this->report($io, $section->apply(
-                    $this->mapping($this->read($input, true), $key),
-                    $target,
-                    (bool) $input->getOption('check'),
-                    (bool) $input->getOption('confirm'),
-                )),
+                'set' => $this->report($io, $section->apply([$this->requireKey($section, $key) => $this->value($input)], $target, (bool) $input->getOption('check'), (bool) $input->getOption('confirm'))),
+                'import' => $this->report($io, $section->apply($this->mapping($this->read($input, true), $key), $target, (bool) $input->getOption('check'), (bool) $input->getOption('confirm'))),
                 'unset' => $this->unset($io, $section, $key, $target, (bool) $input->getOption('check')),
                 'secret' => $this->secret($io, $input, $section, $key, $target),
             };
@@ -168,17 +158,22 @@ final class ConfigCommand extends Command
         $values = $this->selected($section, $key, $target);
         $overridden = array_values(array_intersect(array_keys($values), $section->environmentOverrides($target)));
         $secrets = $key === null && $section instanceof SettingsWithSecrets ? $section->secretsSet($target) : [];
+        $sources = $section instanceof SettingsWithScopeOverrides && $target !== null ? array_intersect_key($section->sources($target), $values) : [];
         if ($json) {
             $output->writeln(json_encode(array_filter([
                 'section' => $section->name(),
                 'values' => $values,
                 'environment_overrides' => $overridden,
                 'secrets_set' => $secrets === [] ? null : $secrets,
+                'sources' => $sources === [] ? null : $sources,
             ], static fn (mixed $value): bool => $value !== null), \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_THROW_ON_ERROR));
 
             return Command::SUCCESS;
         }
         $output->write(Yaml::dump($values, 6, 2, Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE));
+        if ($sources !== []) {
+            $io->listing(array_map(static fn (string $name, string $text): string => $name.': '.$text, array_keys($sources), $sources));
+        }
         if ($overridden !== []) {
             $io->note('Set by an environment variable, which takes precedence: '.implode(', ', $overridden).'.');
         }
@@ -206,7 +201,7 @@ final class ConfigCommand extends Command
             throw new \InvalidArgumentException('Name the website or group with --scope.');
         }
 
-        return $this->report($io, [$section->unset([$this->requireKey($section, $key)], $target, $check)]);
+        return $this->report($io, [$section->unset($key === null ? $section->keys() : [$key], $target, $check)]);
     }
 
     private function secret(SymfonyStyle $io, InputInterface $input, SettingsSection $section, ?string $key, ?string $target): int

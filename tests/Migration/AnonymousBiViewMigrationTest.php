@@ -29,10 +29,10 @@ final class AnonymousBiViewMigrationTest extends TestCase
         self::assertNotSame('', $viewSql);
         self::assertStringNotContainsString('analytics_privacy_settings', $viewSql);
         self::assertStringContainsString("events.privacy_mode = 'anonymous'", $viewSql);
-        self::assertStringContainsString('events.created_at AS event_hour', $viewSql);
+        self::assertStringContainsString("CAST(DATE_FORMAT(events.created_at, '%Y-%m-%d %H:00:00') AS DATETIME) AS event_hour", $viewSql);
         self::assertStringContainsString('SUM(event_count) AS event_count', $viewSql);
         self::assertStringContainsString(
-            'WHERE event_counts.event_count >= 5',
+            'WHERE event_counts_rows.event_count >= 5',
             $viewSql,
         );
         self::assertStringNotContainsString('visitor_id', $viewSql);

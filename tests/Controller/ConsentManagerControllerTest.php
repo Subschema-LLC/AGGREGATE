@@ -72,7 +72,8 @@ final class ConsentManagerControllerTest extends TestCase
 
         self::assertSame(200, $response->getStatusCode());
         self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
-        self::assertSame($this->siteId, $page->filter('#consent-manager-site option[selected]')->attr('value'));
+        self::assertSame($this->siteId, $page->filter('form[hidden] #consent-manager-site')->attr('value'));
+        self::assertSame('First shop', $page->filter('[data-scope-bar="website"] strong')->text());
         self::assertSame('First shop', $page->filter('#consent-manager-scope')->text());
         self::assertSame('1', $page->filter('#consent-enabled option[selected]')->attr('value'));
         self::assertSame('First shop', $page->filter('#consent-name')->attr('value'));
@@ -91,6 +92,24 @@ final class ConsentManagerControllerTest extends TestCase
         self::assertNotNull($page->filter('.consent-preview')->attr('inert'));
         self::assertCount(1, $page->filter('link[href="/assets/consent.css"]'));
         self::assertStringNotContainsString('private-admin-token', (string) $response->getContent());
+    }
+
+    public function testSettingsAreSplitIntoBannerPrivacyRequestAndTrackerListTabsOfOneForm(): void
+    {
+        $page = new Crawler((string) $this->index([])->getContent());
+        $form = $page->filter('form#consent-manager-form');
+
+        self::assertSame(['banner', 'privacy-requests', 'tracker-list'], $form->filter('[role="tablist"] [role="tab"]')
+            ->each(static fn (Crawler $tab): string => (string) $tab->attr('data-tab-name')));
+        self::assertSame('true', $form->filter('#tab-banner')->attr('aria-selected'));
+        self::assertNull($form->filter('#pane-banner')->attr('hidden'));
+        self::assertNotNull($form->filter('#pane-privacy-requests')->attr('hidden'));
+        self::assertNotNull($form->filter('#pane-tracker-list')->attr('hidden'));
+        self::assertCount(1, $form->filter('#pane-banner #consent-enabled'));
+        self::assertCount(1, $form->filter('#pane-banner #consent-default-region'));
+        self::assertCount(1, $form->filter('#pane-privacy-requests #consent-requests-enabled'));
+        self::assertCount(1, $form->filter('#pane-tracker-list #consent-tracker-list-enabled'));
+        self::assertCount(1, $form->filter('button[type="submit"]'), 'one save button for every tab');
     }
 
     public function testSavingStoresOnlyChangesAndKeepsTagsAndUnrelatedSettings(): void
@@ -162,7 +181,7 @@ final class ConsentManagerControllerTest extends TestCase
         self::assertStringContainsString('consent_manager.theme: text #EEEEEE on background #FFFFFF has a contrast ratio', $errors[0]);
         self::assertSame($before, file_get_contents($this->sitePath($this->siteId)));
 
-        self::assertCount(0, $this->view($request, $this->otherSiteId)->filter('.notification.is-warning'), 'another website never receives the draft');
+        self::assertCount(0, $this->view($request, $this->otherSiteId)->filter('.notification.is-warning:not(.scope-bar)'), 'another website never receives the draft');
         $request->getSession()->set(ConsentManagerController::SUBMITTED_FORM_KEY, ['site' => $this->siteId, 'form' => array_diff_key($form, ['_csrf_token' => true])]);
         $page = $this->view($request, $this->siteId);
         self::assertStringContainsString('Values preserved', $page->text());

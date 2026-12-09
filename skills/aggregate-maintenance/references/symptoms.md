@@ -22,9 +22,12 @@ section ends with what is routine (propose a fix) and what goes to the partner.
    whose `(other)` rows pool what detailed rows withhold.
 3. **Is the comparison fair?** Same view, same websites, same weekdays,
    holidays and campaigns accounted for.
-4. **Did consent change?** The approved views count anonymous-mode events only.
-   More visitors accepting enhanced analytics, through a new banner, a changed
-   default or a new region rule, moves their events out of those views.
+4. **Did consent change?** The approved views count anonymous and consented
+   events, with `consent_mode` saying which. A new banner, a changed default or
+   a new region rule moves counts between `anonymous`, `consented` and
+   `combined` rows, so compare totals summed across `consent_mode`. With
+   `split_out_consented_traffic` on, a smaller anonymous share also means more
+   small anonymous cells withheld.
 5. **Did collection settings change?** New excluded paths, a disabled goal, or
    the kill switch (`anonymous_tracking_enabled: false`) reduces or stops what
    is counted. Ask what changed and when, or look at the

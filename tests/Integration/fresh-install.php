@@ -325,16 +325,17 @@ $batches = E2E::step('collect anonymous, goal and consented events', static func
             $collect(['eventName' => 'lead', 'goalEvent' => 'lead', 'pagePath' => '/contact']);
         }
     });
+    // Consented views count in the BI views too, coarsened like anonymous ones.
     $record('consented', static function () use ($collect): void {
-        for ($i = 0; $i < 2; ++$i) {
+        for ($i = 0; $i < 6; ++$i) {
             $collect(['eventName' => 'view', 'pagePath' => '/account', 'consentState' => 'granted', 'visitorId' => 'e2e-visitor', 'sessionId' => 'e2e-session', 'screenWidth' => 1440]);
         }
     });
     foreach ($batches as $name => [$from, $to]) {
-        E2E::check($to - $from === ($name === 'old events' ? 12 : ($name === 'consented' ? 2 : 6)), sprintf('The %s were not all stored (%d rows).', $name, $to - $from));
+        E2E::check($to - $from === ($name === 'old events' ? 12 : 6), sprintf('The %s were not all stored (%d rows).', $name, $to - $from));
     }
     $modes = connection(dirname(__DIR__, 2))->fetchAllKeyValue('SELECT privacy_mode, COUNT(*) FROM events GROUP BY privacy_mode');
-    E2E::check((int) ($modes['anonymous'] ?? 0) === 24 && (int) ($modes['enhanced'] ?? 0) === 2, 'Unexpected privacy modes: '.json_encode($modes));
+    E2E::check((int) ($modes['anonymous'] ?? 0) === 24 && (int) ($modes['enhanced'] ?? 0) === 6, 'Unexpected privacy modes: '.json_encode($modes));
 
     return $batches;
 });
@@ -385,10 +386,17 @@ E2E::step('every dashboard page renders', static function () use ($browser, $bas
 E2E::step('save the BI thresholds from the dashboard', static function () use ($browser, $base, $root): void {
     $crawler = $browser->request('GET', $base.'/dashboard/privacy');
     $form = $crawler->filter('form[action$="/dashboard/settings/analytics-privacy"]')->form();
-    $form['anonymous_min_cell_count'] = '6';
+    $form['split_out_consented_traffic']->tick();
     $browser->submit($form);
     $config = Yaml::parseFile($root.'/config/aggregate.yaml');
-    E2E::check((int) ($config['anonymous_min_cell_count'] ?? 0) === 6, 'The thresholds were not saved to configuration. '.pageProblem($browser));
+    E2E::check(($config['split_out_consented_traffic'] ?? null) === true, '"Split out consented traffic" was not saved. '.pageProblem($browser));
+    // Leaving the box clear pools small consented counts again, the default.
+    $form = $browser->request('GET', $base.'/dashboard/privacy')->filter('form[action$="/dashboard/settings/analytics-privacy"]')->form();
+    $form['anonymous_min_cell_count'] = '6';
+    $form['split_out_consented_traffic']->untick();
+    $browser->submit($form);
+    $config = Yaml::parseFile($root.'/config/aggregate.yaml');
+    E2E::check((int) ($config['anonymous_min_cell_count'] ?? 0) === 6 && ($config['split_out_consented_traffic'] ?? null) === false, 'The thresholds were not saved to configuration. '.pageProblem($browser));
 });
 
 E2E::step('glossary sync, reporting view regeneration and archiving', static function () use ($root): void {
@@ -398,7 +406,7 @@ E2E::step('glossary sync, reporting view regeneration and archiving', static fun
     console($root, ['app:analytics:glossary:sync']);
     console($root, ['app:analytics:views:regenerate']);
     // The headless path replaces the BI views again with the saved thresholds.
-    E2E::check(str_contains(console($root, ['app:analytics:bi-views:regenerate', '--dry-run']), 'event_counts.event_count >= 6'), 'app:analytics:bi-views:regenerate did not use the saved threshold.');
+    E2E::check(str_contains(console($root, ['app:analytics:bi-views:regenerate', '--dry-run']), 'event_counts_rows.event_count >= 6'), 'app:analytics:bi-views:regenerate did not use the saved threshold.');
     console($root, ['app:analytics:bi-views:regenerate']);
     console($root, ['app:analytics:maintain']);
     $db = connection($root);
@@ -423,8 +431,9 @@ E2E::step('reporting views return the expected cells', static function () use ($
         E2E::check(in_array($required, $names, true), $required.' is missing; views: '.implode(', ', $names));
     }
     $pages = $db->fetchAllKeyValue("SELECT page_path, SUM(event_count) FROM bi_anonymous_events_v1 WHERE event_name = 'view' GROUP BY page_path");
-    E2E::check((int) ($pages['/pricing'] ?? 0) === 6 && (int) ($pages['/old-page'] ?? 0) === 6, 'bi_anonymous_events_v1 views: '.json_encode($pages));
-    E2E::check(!isset($pages['/account']), 'Consented events leaked into the anonymous view.');
+    E2E::check((int) ($pages['/pricing'] ?? 0) === 6 && (int) ($pages['/old-page'] ?? 0) === 6 && (int) ($pages['/account'] ?? 0) === 6, 'bi_anonymous_events_v1 views: '.json_encode($pages));
+    $modes = $db->fetchAllKeyValue("SELECT page_path, MIN(consent_mode) FROM bi_anonymous_events_v1 WHERE page_path IN ('/pricing', '/account') GROUP BY page_path");
+    E2E::check(($modes['/pricing'] ?? null) === 'anonymous' && ($modes['/account'] ?? null) === 'consented', 'consent_mode in bi_anonymous_events_v1: '.json_encode($modes));
     $goals = $db->fetchAllKeyValue('SELECT goal_event, SUM(event_count) FROM bi_anonymous_goals_v1 GROUP BY goal_event');
     E2E::check((int) ($goals['purchase'] ?? 0) === 6 && (int) ($goals['lead'] ?? 0) === 6, 'bi_anonymous_goals_v1: '.json_encode($goals));
     E2E::check((int) $db->fetchOne("SELECT COUNT(*) FROM bi_glossary_values_v1 WHERE dimension = 'goal_event' AND code = 'purchase'") === 1, 'The glossary lacks the purchase goal.');

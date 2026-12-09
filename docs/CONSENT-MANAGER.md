@@ -36,8 +36,12 @@ only one banner per page.
 
 ## Configure it in the dashboard
 
-Open **Collection → Consent manager lite** and choose a website. The page has
-nine parts, and a preview that updates as you edit:
+Open **Collection → Consent manager lite** and choose a website in the website
+selector at the top right. The settings
+sit in three tabs of one form, beside a preview that updates as you edit. One
+**Save** button saves all three tabs, and the page reopens on the tab you saved.
+
+The **Banner** tab has seven parts:
 
 - **Banner**: whether the built-in banner is enabled, the name shown in its
   title, and an optional link to your privacy notice.
@@ -57,7 +61,10 @@ nine parts, and a preview that updates as you edit:
   see [Consent behavior](#consent-behavior).
 - **Regional consent rules**: optional regions, each with its own consent
   behavior and wording; see [Regions and the close button](#regions-and-the-close-button).
-- **Privacy requests**: an optional form that sends data privacy requests to
+
+The other two tabs each hold one optional view the banner can link to:
+
+- **Privacy requests (DSAR)**: an optional form that sends data privacy requests to
   your GRANT by Subschema install or to a Formspree form. Choose the provider
   under **Send requests to**, then fill in only its settings (GRANT's address
   and site key, or the Formspree form ID, which shows once Formspree is
@@ -399,25 +406,57 @@ focus on the banner’s title. Opening a view is not a consent choice: it
 changes no category, stores nothing, and fires no analytics, tag manager or
 `dataLayer` event.
 
-A website can also open either view from its own link, for example in the
-footer:
+### Links from your own pages
+
+A website can also open either view from its own links, for example on its
+privacy policy page or in the footer, on any page where the banner script
+loads. The banner does not need to be showing: a link works after the visitor
+has made a choice or closed the banner. Use whichever of these fits:
+
+| Way | Privacy request form | Tracker list |
+| --- | --- | --- |
+| A link to the fragment, no script needed | `href="#aggregate-privacy-request"` | `href="#aggregate-tracker-list"` |
+| An attribute on any link or button, no script needed | `data-aggregate-privacy-request` | `data-aggregate-tracker-list` |
+| A page address ending in the fragment, such as from another page or an email | `/privacy#aggregate-privacy-request` | `/privacy#aggregate-tracker-list` |
+| Your own script | `AggregateConsent.openPrivacyRequest()` | `AggregateConsent.openTrackerList()` |
+
+For a privacy policy page, copy this where the policy explains how to make a
+request:
+
+```html
+<a href="#aggregate-privacy-request">Make a privacy request</a>
+```
+
+The **Privacy requests** and **Tracker list** tabs on the Consent manager page
+show their link with a copy button.
+
+The banner script listens for clicks anywhere on the page, so the link needs no
+id, no script and no nonce, and it also works when it is added after the page
+loads. A page address ending in `#aggregate-privacy-request` opens the form when
+the page loads and whenever the address changes to it, so a link from another
+page, such as `https://example.com/privacy#aggregate-privacy-request`, lands on
+the policy with the form open. Give the attribute to an `<a href>` or a
+`<button>` so visitors can reach it with the keyboard; the banner moves focus to
+the form's heading when it opens.
+
+While a view is turned off, its links do what they would do without the banner:
+a fragment link jumps to the fragment, and a link with the attribute follows
+its own `href`. So you can give a fallback, for example
+`<a href="mailto:privacy@example.com" data-aggregate-privacy-request>Make a privacy request</a>`
+emails you if the form is off. The two functions do nothing while their view is
+off.
+
+With your own script instead:
 
 ```html
 <a href="#privacy-request" id="privacy-request-link">Make a privacy request</a>
-<a href="#trackers" id="tracker-list-link">Trackers on this website</a>
 <script nonce="YOUR_NONCE">
   document.getElementById('privacy-request-link').addEventListener('click', function (event) {
     event.preventDefault();
     if (window.AggregateConsent) window.AggregateConsent.openPrivacyRequest();
   });
-  document.getElementById('tracker-list-link').addEventListener('click', function (event) {
-    event.preventDefault();
-    if (window.AggregateConsent) window.AggregateConsent.openTrackerList();
-  });
 </script>
 ```
-
-Each function does nothing while its view is off.
 
 ### Privacy requests
 

@@ -116,6 +116,7 @@ function createMockDom({ savedScope = null, cards = [], groupCards = [], inPageS
       if (sel === '#tag-manager-site') return inPageSelect?.id === 'tag-manager-site' ? inPageSelect : null;
       if (sel === '#consent-manager-site') return inPageSelect?.id === 'consent-manager-site' ? inPageSelect : null;
       if (sel === '#website-scope') return inPageSelect?.id === 'website-scope' ? inPageSelect : null;
+      if (sel === '#setup-website') return inPageSelect?.id === 'setup-website' ? inPageSelect : null;
       return null;
     },
   };
@@ -289,32 +290,128 @@ test('website selector triggers form submission when user changes selection on T
   assert.equal(submitted, true, 'tag manager form must be submitted on user selection change');
 });
 
-test('in-page switcher change updates saved scope and syncs global select', () => {
-  let listener = null;
-  const inPageSelect = {
-    id: 'tag-manager-site',
-    value: 'site-1',
+test('global selector reloads Collection controls through its hidden scope form', () => {
+  let submitted = false;
+  const scopeInput = {
+    id: 'website-scope',
+    value: 'website:site-1',
     dataset: {},
-    addEventListener(evt, fn) {
-      if (evt === 'change') listener = fn;
-    },
+    form: { submit: () => { submitted = true; } },
   };
 
+  const { select, mockLocalStorage, storage } = createMockDom({ inPageSelect: scopeInput });
+
+  const WebsiteSelector = loadController({ localStorage: mockLocalStorage });
+  const instance = Object.assign(new WebsiteSelector(), { element: select });
+  instance.connect();
+
+  assert.equal(select.value, 'website:site-1', 'global select shows the page scope');
+  assert.equal(submitted, false, 'loading the page does not reload it');
+
+  select.value = 'group:retail';
+  instance.change({ target: select });
+
+  assert.equal(storage.get('aggregate_selected_scope'), 'group:retail');
+  assert.ok(select.ownerDocument.cookie.includes('aggregate_scope=group%3Aretail'));
+  assert.equal(scopeInput.value, 'group:retail');
+  assert.equal(submitted, true, 'page reloads for the chosen scope');
+});
+
+test('global selector shows All websites when the page shows the deployment scope', () => {
+  const scopeInput = { id: 'website-scope', value: 'deployment', dataset: {}, form: { submit() {} } };
+
   const { select, mockLocalStorage, storage } = createMockDom({
-    inPageSelect,
+    savedScope: 'website:site-2',
+    inPageSelect: scopeInput,
   });
 
   const WebsiteSelector = loadController({ localStorage: mockLocalStorage });
   const instance = Object.assign(new WebsiteSelector(), { element: select });
   instance.connect();
 
-  assert.ok(listener, 'change listener must be attached to in-page select');
-
-  // Simulate user picking site-2 directly in Tag Manager dropdown
-  inPageSelect.value = 'site-2';
-  listener();
-
-  assert.equal(storage.get('aggregate_selected_scope'), 'website:site-2');
-  assert.equal(select.value, 'website:site-2', 'global select must reflect in-page choice');
+  assert.equal(select.value, 'all');
+  assert.equal(storage.get('aggregate_selected_scope'), 'all');
+  assert.ok(select.ownerDocument.cookie.includes('aggregate_scope=deployment'));
 });
 
+test('All websites opens the shared tag manager configuration where it is allowed', () => {
+  let submitted = false;
+  const siteInput = {
+    id: 'tag-manager-site',
+    value: 'site-1',
+    dataset: { sharedScope: 'allowed' },
+    form: { submit: () => { submitted = true; } },
+  };
+
+  const { select, mockLocalStorage } = createMockDom({ inPageSelect: siteInput });
+
+  const WebsiteSelector = loadController({ localStorage: mockLocalStorage });
+  const instance = Object.assign(new WebsiteSelector(), { element: select });
+  instance.connect();
+
+  select.value = 'all';
+  instance.change({ target: select });
+
+  assert.equal(siteInput.value, '');
+  assert.equal(submitted, true);
+});
+
+test('All websites and groups leave a website-only tag manager page alone', () => {
+  let submitted = false;
+  const siteInput = {
+    id: 'tag-manager-site',
+    value: 'site-1',
+    dataset: { sharedScope: 'none' },
+    form: { submit: () => { submitted = true; } },
+  };
+
+  const { select, mockLocalStorage } = createMockDom({ inPageSelect: siteInput });
+
+  const WebsiteSelector = loadController({ localStorage: mockLocalStorage });
+  const instance = Object.assign(new WebsiteSelector(), { element: select });
+  instance.connect();
+
+  for (const choice of ['all', 'group:retail']) {
+    select.value = choice;
+    instance.change({ target: select });
+  }
+
+  assert.equal(siteInput.value, 'site-1');
+  assert.equal(submitted, false);
+});
+
+test('the shared tag manager configuration shows as All websites', () => {
+  const siteInput = { id: 'tag-manager-site', value: '', dataset: { sharedScope: 'allowed' } };
+
+  const { select, mockLocalStorage } = createMockDom({ savedScope: 'website:site-2', inPageSelect: siteInput });
+
+  const WebsiteSelector = loadController({ localStorage: mockLocalStorage });
+  const instance = Object.assign(new WebsiteSelector(), { element: select });
+  instance.connect();
+
+  assert.equal(select.value, 'all');
+});
+
+test('Setup follows the selector by website token', () => {
+  let submitted = false;
+  const websiteInput = {
+    id: 'setup-website',
+    value: 'tok-2',
+    dataset: {},
+    form: { submit: () => { submitted = true; } },
+  };
+
+  const { select, mockLocalStorage } = createMockDom({ inPageSelect: websiteInput });
+
+  const WebsiteSelector = loadController({ localStorage: mockLocalStorage });
+  const instance = Object.assign(new WebsiteSelector(), { element: select });
+  instance.connect();
+
+  assert.equal(select.value, 'website:site-2', 'the selector shows the website Setup installs');
+
+  select.value = 'website:site-1';
+  instance.change({ target: select });
+
+  assert.equal(websiteInput.value, 'tok-1');
+  assert.equal(submitted, true);
+});

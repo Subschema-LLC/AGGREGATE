@@ -253,6 +253,7 @@ environments:
     anonymous_excluded_paths: []
     anonymous_min_cell_count: 5
     anonymous_geo_min_cell_count: 25
+    split_out_consented_traffic: false
     anonymous_geo_enabled: false
     anonymous_geo_level: "macro_region"
     anonymous_geo_database_path: ""
@@ -296,6 +297,7 @@ environments:
     anonymous_excluded_paths: []
     anonymous_min_cell_count: 5
     anonymous_geo_min_cell_count: 25
+    split_out_consented_traffic: false
     anonymous_geo_enabled: false
     anonymous_geo_level: "macro_region"
     anonymous_geo_database_path: ""
@@ -338,6 +340,7 @@ environments:
     anonymous_excluded_paths: []
     anonymous_min_cell_count: 5
     anonymous_geo_min_cell_count: 25
+    split_out_consented_traffic: false
     anonymous_geo_enabled: false
     anonymous_geo_level: "macro_region"
     anonymous_geo_database_path: ""
@@ -571,6 +574,17 @@ environments:
 #   Disclosure threshold for published and pooled cells in
 #   bi_anonymous_geo_events_v1. Saving this value in the dashboard regenerates
 #   the geography BI view with the effective threshold.
+#
+# split_out_consented_traffic (optional, default: false; env: SPLIT_OUT_CONSENTED_TRAFFIC)
+#   The bi_anonymous_* views count anonymous and consented events, and their
+#   consent_mode column says which. Off: a cell is checked against the minimum
+#   on its total and split into anonymous and consented rows only when each part
+#   reaches it; otherwise it is one combined row. On: consented rows are shown
+#   at any count, even 1, and anonymous rows must reach the minimum on their own.
+#   Leave it off if any site uses implied consent (implicit_us), because that is
+#   stored as consent too, and these views reach BigQuery, the Reporting API and
+#   AI assistants. Saving it in the dashboard regenerates the BI views; after
+#   editing it here, run app:analytics:bi-views:regenerate.
 #
 # bi_page_groups (optional, default: [])
 #   Page groups for bi_anonymous_daily_v1 and its roll-up: rules that map sanitized paths to a

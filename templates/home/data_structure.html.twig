@@ -32,6 +32,13 @@
                 <code>bi_glossary_*</code> metadata views needed for labels. Do not grant routine reporting
                 users access to <code>events</code>, <code>analytics_glossary</code>, or other application tables.
             </p>
+            <p class="mt-2">
+                These views count anonymous events and consented events reduced to the same coarse dimensions.
+                Every view but the coverage view ends with <code>consent_mode</code>: <code>anonymous</code>,
+                <code>consented</code> or <code>combined</code>. By default a cell is split by consent mode only
+                when each part reaches the minimum on its own; otherwise it is one combined row.
+                <code>split_out_consented_traffic</code> releases consented rows at any count instead.
+            </p>
             {{ component('Ui:DocsLink', {topic: 'reporting.connect', label: 'Full guide: connecting BI tools and AI assistants', class: 'mt-3'}) }}
         </div>
 
@@ -77,7 +84,7 @@
                     <h2 id="anonymous-events-view-heading" class="title is-4 mb-0"><code>bi_<wbr>anonymous_<wbr>events_<wbr>v1</code></h2>
                 </div>
                 <div class="tags mb-0">
-                    <span class="tag is-primary is-light">Anonymous only</span>
+                    <span class="tag is-primary is-light">Anonymous and consented</span>
                     <span class="tag is-light">Hourly grain</span>
                 </div>
             </summary>
@@ -97,7 +104,7 @@
             </div>
 
             <div class="notification is-light mb-0">
-                The row grain is the combination of the first seven columns. Sum
+                The row grain is the combination of every column except <code>event_count</code>. Sum
                 <code>event_count</code> with <code>SUM(...)</code> when removing dimensions from a report.
                 This totals already-released cells; it does not re-run suppression at the broader grain or
                 recover hidden cells.
@@ -112,7 +119,7 @@
                     <h2 id="anonymous-goals-view-heading" class="title is-4 mb-0"><code>bi_<wbr>anonymous_<wbr>goals_<wbr>v1</code></h2>
                 </div>
                 <div class="tags mb-0">
-                    <span class="tag is-primary is-light">Anonymous only</span>
+                    <span class="tag is-primary is-light">Anonymous and consented</span>
                     <span class="tag is-light">Daily grain</span>
                 </div>
             </summary>
@@ -120,7 +127,7 @@
 
             <div class="content">
                 <p>
-                    Each row is one released daily goal cell. The view includes only anonymous events with
+                    Each row is one released daily goal cell. The view includes anonymous and consented events with
                     an allowlisted goal retained in <code>goal_event</code>. The current UTC day and cells below
                     <code>anonymous_min_cell_count</code> are absent. The default threshold is 5 goal occurrences
                     and the allowed range is 2–1000.
@@ -147,7 +154,7 @@
                     <h2 id="anonymous-daily-view-heading" class="title is-4 mb-0"><code>bi_<wbr>anonymous_<wbr>daily_<wbr>v1</code></h2>
                 </div>
                 <div class="tags mb-0">
-                    <span class="tag is-primary is-light">Anonymous only</span>
+                    <span class="tag is-primary is-light">Anonymous and consented</span>
                     <span class="tag is-light">Daily grain</span>
                 </div>
             </summary>
@@ -178,7 +185,7 @@
                     <h2 id="anonymous-rollup-view-heading" class="title is-4 mb-0"><code>bi_<wbr>anonymous_<wbr>daily_<wbr>rollup_<wbr>v1</code></h2>
                 </div>
                 <div class="tags mb-0">
-                    <span class="tag is-primary is-light">Anonymous only</span>
+                    <span class="tag is-primary is-light">Anonymous and consented</span>
                     <span class="tag is-light">Daily grain</span>
                 </div>
             </summary>
@@ -208,7 +215,7 @@
                     <h2 id="anonymous-coverage-view-heading" class="title is-4 mb-0"><code>bi_<wbr>anonymous_<wbr>coverage_<wbr>v1</code></h2>
                 </div>
                 <div class="tags mb-0">
-                    <span class="tag is-primary is-light">Anonymous only</span>
+                    <span class="tag is-primary is-light">Anonymous and consented</span>
                     <span class="tag is-light">Daily grain</span>
                 </div>
             </summary>
@@ -216,7 +223,7 @@
 
             <div class="content">
                 <p>
-                    How much of each completed day's anonymous traffic each event view releases, per website,
+                    How much of each completed day's traffic, anonymous and consented, each event view releases, per website,
                     as a band rather than a number, so a report can say how complete it is without revealing the
                     day's total. Days with fewer events than <code>anonymous_min_cell_count</code> have no rows.
                 </p>
@@ -235,7 +242,7 @@
                     <h2 id="anonymous-geography-view-heading" class="title is-4 mb-0"><code>bi_<wbr>anonymous_<wbr>geo_<wbr>events_<wbr>v1</code></h2>
                 </div>
                 <div class="tags mb-0">
-                    <span class="tag is-primary is-light">Anonymous only</span>
+                    <span class="tag is-primary is-light">Anonymous and consented</span>
                     <span class="tag is-light">Daily grain</span>
                 </div>
             </summary>

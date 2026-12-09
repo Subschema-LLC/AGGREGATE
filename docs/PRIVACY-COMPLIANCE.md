@@ -375,7 +375,7 @@ This design minimizes retained data; it does not make the lookup legally invisib
 
 Do not grant routine BI users access to raw `events`. Hour bucketing and missing IDs reduce risk, but anonymous-mode rows can still be personal data in context.
 
-Older rows can be rolled into the private, unsuppressed `analytics_archive_events`, `analytics_archive_goals`, and `analytics_archive_geo_events` tables. The operational `analytics_archived_events_v1`, `analytics_archived_pageviews_v1`, and `analytics_archived_goals_v1` views are likewise private and unsuppressed; aggregation alone does not make their cells anonymous. The thresholded `bi_anonymous_*` views transparently combine eligible live and archived anonymous counts and remain the supported routine-BI surface.
+Older rows can be rolled into the private, unsuppressed `analytics_archive_events`, `analytics_archive_goals`, and `analytics_archive_geo_events` tables. The operational `analytics_archived_events_v1`, `analytics_archived_pageviews_v1`, and `analytics_archived_goals_v1` views are likewise private and unsuppressed; aggregation alone does not make their cells anonymous. The thresholded `bi_anonymous_*` views transparently combine eligible live and archived anonymous and consented counts (archives keep `privacy_mode`) and remain the supported routine-BI surface.
 
 Custom-property reporting uses separate `analytics_custom_events_v1`, `analytics_custom_pageviews_v1`, and `analytics_custom_goals_v1` views generated from the data model. They expose individual retained raw rows in both privacy modes, with modeled scalar JSON properties as text columns. They apply no suppression, omit archive aggregate cells, and lose coverage when raw rows are deleted. Restrict grants to explicitly approved raw-data reporting workflows. Generating these views does not add custom dimensions to `bi_anonymous_*` or preserve them in archives.
 
@@ -398,7 +398,13 @@ The view dimensions and suppression rules are described below. [Connect BI tools
 
 ## BI exposure and suppression
 
-Routine Tableau and Power BI users should query approved views, not the raw `events` table. Enforce that boundary with view-only grants on PostgreSQL, MySQL, MariaDB, or SQL Server. SQLite has no table/view privilege system, so giving a user or desktop BI tool its database file also exposes raw `events`; use a controlled export of approved view results or a server database instead. `bi_anonymous_events_v1` exposes:
+Routine Tableau and Power BI users should query approved views, not the raw `events` table. Enforce that boundary with view-only grants on PostgreSQL, MySQL, MariaDB, or SQL Server. SQLite has no table/view privilege system, so giving a user or desktop BI tool its database file also exposes raw `events`; use a controlled export of approved view results or a server database instead.
+
+The approved event, daily, roll-up, goal and geography views count anonymous events and consented events (stored as `enhanced`), each reduced to the same coarse dimensions: UTC hour or day, sanitized path, referrer channel, device class, viewport bucket, geography area and goal. No identifier, exact timestamp or custom property reaches them. Each event is stored once in one privacy mode, so nothing is counted twice. Consented rows whose stored path or referrer is not already coarse, such as older or imported rows with full URLs, are left out of the page views; they still count in the goal and geography views. A `consent_mode` column, last in each of these views, says whether a row counts `anonymous`, `consented` or `combined` events.
+
+`split_out_consented_traffic` (default `false`) decides how the two are released. Off, a cell is checked against the minimum on its total and split into an `anonymous` and a `consented` row only when each part reaches the minimum on its own (in the daily views, each part's hourly-withheld remainder must also be zero or at least the minimum); otherwise it is one `combined` row. Every suppression rule below still applies, and pooled roll-up rows are `combined`. On, consented rows are released at any count, even 1, and always separately, while anonymous rows must meet the minimum and every suppression rule on their own; pooled roll-up rows are then `anonymous`, and geography pools only anonymous rows. Turn it on only where every consented visitor gave consent that covers this reporting: implied consent (`implicit_us`) is stored as consent too, and these views reach BigQuery, the Reporting API and AI assistants.
+
+`bi_anonymous_events_v1` exposes:
 
 - `website_token`
 - `event_hour`
@@ -408,8 +414,9 @@ Routine Tableau and Power BI users should query approved views, not the raw `eve
 - `device_class`
 - `viewport_bucket`
 - `event_count`
+- `consent_mode`
 
-The view groups anonymous-mode rows into hourly cells and exposes a cell only when `event_count` reaches `anonymous_min_cell_count`. It withholds the current UTC hour, so current-hour events do not appear immediately. `event_hour` is that stored UTC hour labelled in the installation [reporting timezone](BI-CONNECTION.md#reporting-timezone), which is UTC unless an administrator changes it. The label is not the visitor's local time. Completed cells can still change through delayed processing or retention; suppression is not a guarantee against inference across successive reports. The default threshold is `5`; the allowed range is `2`–`1000`.
+The view groups anonymous and coarse consented rows into hourly cells and exposes a cell only when `event_count` reaches `anonymous_min_cell_count`, as described above. It withholds the current UTC hour, so current-hour events do not appear immediately. `event_hour` is that stored UTC hour labelled in the installation [reporting timezone](BI-CONNECTION.md#reporting-timezone), which is UTC unless an administrator changes it. The label is not the visitor's local time. Completed cells can still change through delayed processing or retention; suppression is not a guarantee against inference across successive reports. The default threshold is `5`; the allowed range is `2`–`1000`.
 
 Cell suppression reduces the exposure of rare combinations but does not prove anonymity. Restrict the raw table, review the available dimensions, and consider a higher threshold for low-traffic or sensitive sites.
 
@@ -422,23 +429,25 @@ For low-traffic sites, `bi_anonymous_daily_v1` reports the same events at a coar
 - `referrer_channel`
 - `device_class`
 - `event_count`
+- `consent_mode`
 
-It groups anonymous-mode rows into completed days in the [reporting timezone](BI-CONNECTION.md#reporting-timezone) (UTC unless that setting is changed), drops the hour and viewport, and replaces paths matched by operator-defined [page groups](BI-CONNECTION.md#page-groups) with their label. A cell is released only when it reaches `anonymous_min_cell_count` and the part of it that `bi_anonymous_events_v1` withholds is zero or at least the same minimum. This complementary suppression means subtracting released hourly rows from a released daily row never yields a count below the threshold; the two views are always regenerated together with one threshold so the rule holds. Page group labels are published to routine BI users and should be non-identifying. Grouping rare paths under a shared label also makes rows less unique.
+It groups anonymous and coarse consented rows into completed days in the [reporting timezone](BI-CONNECTION.md#reporting-timezone) (UTC unless that setting is changed), drops the hour and viewport, and replaces paths matched by operator-defined [page groups](BI-CONNECTION.md#page-groups) with their label. A cell is released only when it reaches `anonymous_min_cell_count` and the part of it that `bi_anonymous_events_v1` withholds is zero or at least the same minimum. This complementary suppression means subtracting released hourly rows from a released daily row never yields a count below the threshold; the two views are always regenerated together with one threshold so the rule holds. Page group labels are published to routine BI users and should be non-identifying. Grouping rare paths under a shared label also makes rows less unique.
 
 `bi_anonymous_daily_rollup_v1` keeps the daily view's rows and pools the cells it withholds into coarser rows, where a pooled page, channel or device is `(other)`. It exposes the daily view's columns plus `detail_level`. Every row, pooled or not, reaches `anonymous_min_cell_count` and contains an hourly-withheld part that is zero or at least the same minimum. Each daily cell lands in at most one row, so rows never overlap and any set of rows minus the released hourly cells inside it leaves zero or at least the threshold. Its most detailed rows are exactly the daily view's rows, so comparing the two views adds nothing. A remainder still below the threshold after pooling is left out.
 
-`bi_anonymous_coverage_v1` reports, per website and completed day with at least `anonymous_min_cell_count` anonymous events, which band of the day's events each event view releases: `90-100`, `50-90`, `10-50` or `0-10` percent. A band rather than a share keeps the day's total from being worked out, but it still bounds the withheld remainder to a range. For example, a day in the top band with 20 released events had at most 2 withheld, without saying in which cells. Leave this view out of routine grants if that range is too precise for your audience.
+`bi_anonymous_coverage_v1` reports, per website and completed day with at least `anonymous_min_cell_count` events, which band of the day's events, anonymous and consented, each event view releases: `90-100`, `50-90`, `10-50` or `0-10` percent. A band rather than a share keeps the day's total from being worked out, but it still bounds the withheld remainder to a range. For example, a day in the top band with 20 released events had at most 2 withheld, without saying in which cells. Leave this view out of routine grants if that range is too precise for your audience.
 
 The rule covers the hourly view and the daily, roll-up and coverage views together. It does not cover every combination with the goal and geography views or outside data, which can already be compared with the hourly view; the limits in the next paragraphs apply to all of them.
 
-Use `bi_anonymous_goals_v1` for routine anonymous conversion reporting. It exposes only:
+Use `bi_anonymous_goals_v1` for routine conversion reporting. It exposes only:
 
 - `website_token`
 - `event_day`
 - `goal_event`
 - `event_count`
+- `consent_mode`
 
-The view includes only anonymous rows with a retained goal, groups them by UTC day, withholds the current UTC day, and applies `anonymous_min_cell_count` (default `5`, range `2`–`1000`). It counts goal occurrences, not unique people or unique converters. Goal labels are presentation metadata in `config/goals.yaml`; the stable goal code is the reporting value. Do not join this completed-day view to the hourly event view or private event rows to recover more detail.
+The view includes anonymous and consented rows with a retained goal, groups them by UTC day, withholds the current UTC day, and applies `anonymous_min_cell_count` (default `5`, range `2`–`1000`). It counts goal occurrences, not unique people or unique converters. Goal labels are presentation metadata in `config/goals.yaml`; the stable goal code is the reporting value. Do not join this completed-day view to the hourly event view or private event rows to recover more detail.
 
 When coarse geography is enabled, use the separate `bi_anonymous_geo_events_v1` view. It exposes only:
 
@@ -447,14 +456,15 @@ When coarse geography is enabled, use the separate `bi_anonymous_geo_events_v1` 
 - `event_name`
 - `geo_area`
 - `event_count`
+- `consent_mode`
 
-It groups anonymous-mode rows into UTC-day cells, withholds the current UTC day, and applies `anonymous_geo_min_cell_count` (default `25`, range `10`–`1000`). Page path, referrer, device, viewport, and identifiers are deliberately absent. Do not join row-level geography into the detailed hourly view.
+It groups anonymous and consented rows into UTC-day cells, withholds the current UTC day, and applies `anonymous_geo_min_cell_count` (default `25`, range `10`–`1000`). Page path, referrer, device, viewport, and identifiers are deliberately absent. Do not join row-level geography into the detailed hourly view.
 
 Areas below the threshold are pooled as `country:other` or `continent:other`, and the pool is released only when its combined event count also reaches the threshold. If exactly one area is suppressed, the view pools the smallest otherwise-visible area too. This secondary suppression makes direct subtraction from a partition total more difficult while preserving a useful coarse remainder.
 
-Both thresholds count occurrences, not distinct people, because anonymous-mode events intentionally have no stable person identifier. A single person can generate enough events or goals to meet a threshold. Secondary suppression cannot prevent inference across every extract, time period, or outside data source. Suppression therefore does not establish k-anonymity. Use the minimum necessary BI access, consider a threshold above the default, review extracts for small populations, and do not present any view as guaranteed anonymous data.
+Both thresholds count occurrences, not distinct people, because anonymous-mode events intentionally have no stable person identifier and the views do not use the identifiers of consented events. A single person can generate enough events or goals to meet a threshold. Secondary suppression cannot prevent inference across every extract, time period, or outside data source. Suppression therefore does not establish k-anonymity. Use the minimum necessary BI access, consider a threshold above the default, review extracts for small populations, and do not present any view as guaranteed anonymous data.
 
-Archiving does not weaken this routine-BI contract: the thresholded `bi_anonymous_*` views transparently combine eligible live and archived anonymous counts. The underlying `analytics_archive_events`, `analytics_archive_goals`, and `analytics_archive_geo_events` tables are private and unsuppressed. The operational `analytics_archived_events_v1`, `analytics_archived_pageviews_v1`, and `analytics_archived_goals_v1` views are also private and unsuppressed. Aggregation can reduce exposure, but a rare cell may still identify or single out a person in context; never grant these tables or operational views to routine BI roles by default.
+Archiving does not weaken this routine-BI contract: the thresholded `bi_anonymous_*` views transparently combine eligible live and archived anonymous and consented counts. The underlying `analytics_archive_events`, `analytics_archive_goals`, and `analytics_archive_geo_events` tables are private and unsuppressed. The operational `analytics_archived_events_v1`, `analytics_archived_pageviews_v1`, and `analytics_archived_goals_v1` views are also private and unsuppressed. Aggregation can reduce exposure, but a rare cell may still identify or single out a person in context; never grant these tables or operational views to routine BI roles by default.
 
 ### Declared BI glossary
 
@@ -573,12 +583,13 @@ parameters:
 
 Codes must match `[A-Za-z][A-Za-z0-9_.:-]{0,99}` and remain fixed and non-identifying. Set `anonymous: false` for an enhanced-only goal and `enabled: false` to stop future collection without erasing the definition's historical meaning. Restrict who can edit the Goals page and write these files. A change applies from the next request; run `php bin/console app:analytics:glossary:sync --env=prod` to update published goal labels. Disable goals instead of deleting definitions when historical labels should remain available.
 
-The BI disclosure thresholds are deployment configuration values (`config/aggregate*.yaml`) and have their own CSRF-protected admin form:
+The BI disclosure settings are deployment configuration values (`config/aggregate*.yaml`) and have their own CSRF-protected admin form:
 
 - `anonymous_min_cell_count` controls grouped hourly cells in `bi_anonymous_events_v1`, completed daily cells in `bi_anonymous_daily_v1`, and completed daily cells in `bi_anonymous_goals_v1` (default `5`, range `2`–`1000`).
 - `anonymous_geo_min_cell_count` controls completed daily cells in `bi_anonymous_geo_events_v1` (default `25`, range `10`–`1000`).
+- `split_out_consented_traffic` (default `false`) releases consented rows at any count and holds anonymous rows to the thresholds alone, as described in [BI exposure and suppression](#bi-exposure-and-suppression). Leave it off if any site uses implied consent.
 
-Dashboard saves write YAML and regenerate all three BI views so SQL definitions track the effective thresholds; after editing YAML directly, run `php bin/console app:analytics:bi-views:regenerate`. Until then the views keep their previous thresholds. Environment overrides (`ANONYMOUS_MIN_CELL_COUNT` and `ANONYMOUS_GEO_MIN_CELL_COUNT`) still take precedence. When upgrading from a release that stored thresholds in the database, copy any customized values into YAML first (see [BI disclosure thresholds](CONFIGURATION.md#bi-disclosure-thresholds)).
+Dashboard saves write YAML and regenerate the BI views so SQL definitions track the effective settings; after editing YAML directly, run `php bin/console app:analytics:bi-views:regenerate`. Until then the views keep their previous settings. Environment overrides (`ANONYMOUS_MIN_CELL_COUNT`, `ANONYMOUS_GEO_MIN_CELL_COUNT` and `SPLIT_OUT_CONSENTED_TRAFFIC`) still take precedence. When upgrading from a release that stored thresholds in the database, copy any customized values into YAML first (see [BI disclosure thresholds](CONFIGURATION.md#bi-disclosure-thresholds)).
 
 Archiving and deletion policy is separate and can be managed by administrators at `/dashboard/data-lifecycle`, in `config/aggregate.yaml`, or with uppercase environment-variable overrides. Environment-controlled values are read-only in the UI. Both actions are disabled by default, settings are strictly range-checked, and unsafe archive/retention ordering is rejected. Schedule `php bin/console app:analytics:maintain` externally; a saved policy does not run maintenance from a web request.
 

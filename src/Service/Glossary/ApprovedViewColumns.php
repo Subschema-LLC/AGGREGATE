@@ -29,13 +29,14 @@ final class ApprovedViewColumns
         'geo_area' => 'Category',
         'event_count' => 'Integer',
         'detail_level' => 'Category',
+        'consent_mode' => 'Category',
         'view_name' => 'String',
         'coverage_band' => 'Category',
     ];
     /** Goal and geography views stay on UTC days; the others follow reporting_timezone. */
     private const UTC_DAY_VIEWS = ['bi_anonymous_goals_v1', 'bi_anonymous_geo_events_v1'];
     /** Dimensions with few enough codes to list beside the definition. */
-    private const LISTED_CODES = ['referrer_channel', 'device_class', 'viewport_bucket'];
+    private const LISTED_CODES = ['referrer_channel', 'device_class', 'viewport_bucket', 'consent_mode'];
     private const LOCALE = 'en';
 
     public function __construct(private readonly BuiltinGlossaryCatalog $glossary)

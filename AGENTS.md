@@ -222,12 +222,15 @@ too far.
   minimum and the CI matrix. See
   [PHP and Symfony](docs/DESIGN-DECISIONS.md#php-and-symfony).
 
-BI disclosure thresholds (`anonymous_min_cell_count`,
-`anonymous_geo_min_cell_count`) and `reporting_timezone` are YAML settings
-compiled into the `bi_anonymous_*` view SQL. The BI disclosure and page groups
+BI disclosure settings (`anonymous_min_cell_count`,
+`anonymous_geo_min_cell_count`, `split_out_consented_traffic`) and
+`reporting_timezone` are YAML settings compiled into the `bi_anonymous_*` view
+SQL. The views count anonymous and coarse consented (`enhanced`) events, with a
+last `consent_mode` column (not on coverage). The BI disclosure and page groups
 pages, the reporting timezone section of General settings, plus
 `app:analytics:bi-views:regenerate`, share
-`AnalyticsPrivacySettings`, `ReportingTimezone` and `AnonymousBiViewManager`;
+`AnalyticsPrivacySettings`, `ConsentedTrafficSplits`, `ReportingTimezone` and
+`AnonymousBiViewManager`;
 reuse those services rather than regenerating views elsewhere. The reporting
 timezone relabels event-view hours and days only. Do not store local times on
 events or add a timezone lookup table. Goal and geography views stay on UTC

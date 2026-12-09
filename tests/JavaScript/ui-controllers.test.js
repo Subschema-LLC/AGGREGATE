@@ -470,3 +470,30 @@ test('toggle tabs controller switches nested in-page panes, supports keyboard na
   assert.equal(panes.get('pane-variables').hidden, false);
   assert.equal(panes.get('pane-triggers').hidden, true);
 });
+
+test('toggle tabs controller keeps the open tab in the form action so saving returns to it', () => {
+  const link = {dataset: {tabName: 'tracker-list'}, getAttribute: k => (k === 'aria-controls' ? 'pane-tracker-list' : null), setAttribute() {}};
+  const tabs = ['banner', 'tracker-list'].map(id => ({
+    dataset: {toggleTab: id},
+    classList: {toggle() {}},
+    querySelector: () => (id === 'tracker-list' ? link : {dataset: {tabName: id}, getAttribute: () => null, setAttribute() {}})
+  }));
+  const attrs = {action: '/dashboard/consent-manager/save#banner'};
+  const form = {
+    tagName: 'FORM',
+    getAttribute: k => attrs[k] ?? null,
+    setAttribute: (k, v) => { attrs[k] = v; },
+    querySelector: () => null,
+    addEventListener() {},
+    removeEventListener() {}
+  };
+  const doc = {getElementById: () => null, defaultView: {location: {hash: ''}, history: {replaceState() {}}}};
+  const instance = Object.assign(new ToggleTabs(), {element: {ownerDocument: doc, querySelectorAll: () => tabs, closest: () => form}});
+
+  instance.switchTab({preventDefault() {}, currentTarget: link});
+  assert.equal(attrs.action, '/dashboard/consent-manager/save#tracker-list');
+
+  attrs.action = '';
+  instance.activateTab('banner');
+  assert.equal(attrs.action, '', 'a form without an action is left alone');
+});

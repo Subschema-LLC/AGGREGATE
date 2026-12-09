@@ -18,7 +18,8 @@ The manager is disabled by default. Each registered website has its own YAML,
 consent banner settings, and remotely hosted scripts. Nothing is stored in a tag database
 table, and script serving works with `dashboard_enabled: false`.
 
-Open **Collection → Tag manager lite**, choose a website, and edit its variables,
+Open **Collection → Tag manager lite**, choose a website in the website selector at
+the top right, and edit its variables,
 actions, triggers, and consent categories. The built-in consent banner has its own
 page, **Collection → Consent manager lite**; see the
 [consent manager guide](CONSENT-MANAGER.md). **Add another tag** and **Add another
@@ -147,7 +148,8 @@ read `amp;token` instead of `token`. Encoded ampersands (`&amp;`, `&#38;`,
 `&#x26;`) are therefore converted to `&` wherever URLs are validated: when the
 UI saves, and when YAML is loaded and served. Write plain `&` in YAML.
 
-The optional **Shared configuration** selection uses `tag_manager` in the active
+The optional **Shared configuration**, opened by choosing **All websites** in the
+website selector, uses `tag_manager` in the active
 `config/aggregate.yaml` instead, served at `/lib.js` with `/consent-manager.js`.
 It is a separate instance; website instances never inherit its tags. Generated
 website snippets always use the website-specific paths above. Tracker collection

@@ -415,6 +415,29 @@ Progress:
   and `ConsentManagerForm` from 414 lines below the 200-line threshold.
 - [ ] Consent script delivery and controllers in `Delivery/ConsentManager`.
 
+### Website scope port
+
+Website and group settings (the `config/website-scopes/` files that Collection
+controls and Data model edit) move to the zones before they change to
+per-setting inheritance.
+
+Progress:
+
+- [x] `Entities/WebsiteScope` holds `ScopeId` (a group or website, as the
+  selector writes it), `ScopeSettingKeys` (which settings can vary by scope,
+  by section) and the storage contract `ScopeOverrides`.
+- [x] `Integrations/WebsiteScope` provides `CatalogScopeOverrides` over
+  `WebsiteScopeCatalog`, wired in `config/wiring.yaml`.
+- [x] `WebsiteScopeEditor` and `ScopeKeys` delegate to them without behavior
+  changes. Setting validation stays in `ScopeKeys` until the older setting
+  classes it calls are ported.
+- [x] Features in `Features/WebsiteScope/` save (`SaveScopeSettings`), reset
+  (`ResetScopeSettings`) and describe (`DescribeScopeSettings`) Collection
+  controls one setting at a time. They read values through the
+  `CollectionValues` and `ScopeTree` contracts, which `CollectionScopeValues`
+  and `CatalogScopeTree` provide.
+- [x] The data model, one setting at a time, the same way.
+
 ### Phase 3: the hard parts last
 
 - **Event ingestion.** The performance-sensitive path, which FIDES itself rates

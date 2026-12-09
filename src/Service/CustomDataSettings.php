@@ -83,7 +83,7 @@ class CustomDataSettings
         'device_class', 'viewport_bucket', 'geo_area', 'goal_event', 'created_at', 'archived_at',
         'url', 'referrer', 'screen_width', 'visitor_id', 'session_id', 'consent_state',
         'custom_data', 'generalized_user_agent', 'event_hour', 'event_day', 'event_count',
-        'page_group', 'detail_level', 'view_name', 'coverage_band', 'geo_level',
+        'page_group', 'detail_level', 'view_name', 'coverage_band', 'geo_level', 'consent_mode',
     ];
 
     public function __construct(private readonly AggregateConfigLoader $config)
