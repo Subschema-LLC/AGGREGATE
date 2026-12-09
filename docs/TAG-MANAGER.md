@@ -19,7 +19,8 @@ consent banner settings, and remotely hosted scripts. Nothing is stored in a tag
 table, and script serving works with `dashboard_enabled: false`.
 
 Open **Collection → Tag manager lite**, choose a website in the website selector at
-the top right, and edit its variables,
+the top right, and edit its variables (with a group chosen, the page says tags
+are set per website and shows no form until you choose one),
 actions, triggers, and consent categories. The built-in consent banner has its own
 page, **Collection → Consent manager lite**; see the
 [consent manager guide](CONSENT-MANAGER.md). **Add another tag** and **Add another

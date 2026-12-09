@@ -2,6 +2,8 @@
 .consent-settings .select, .consent-settings select { max-width: 100%; }
 .consent-settings-fieldset { border: 0; margin: 0; min-inline-size: 0; padding: 0; }
 .consent-settings-fieldset > legend { margin-block-end: 1rem; max-width: 100%; padding: 0; }
+/* The save button under the open tab keeps the gap cards have between them. */
+.consent-settings .consent-save-button { margin-block-start: var(--bulma-block-spacing); }
 .consent-color { align-items: center; display: flex; gap: .75rem; }
 .consent-color input[type="color"] {
     background: none;

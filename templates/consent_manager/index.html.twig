@@ -31,10 +31,14 @@
         kind_label: 'Website',
         name: site.name,
         detail: 'Banners are set per website, not per group.',
+        unsupported: 'Banners are set per website.',
     } %}
         {% block content %}
-            <form method="get" action="{{ path('app_consent_manager') }}" hidden>
-                <input type="hidden" id="consent-manager-site" name="site" value="{{ selected_site }}">
+            <form method="get" action="{{ path('app_consent_manager') }}" hidden data-scope-form
+                  data-scope-param="site" data-scope-format="site"
+                  data-scope-shows="website:{{ selected_site }}"
+                  data-scope-accepts="{{ sites|map(s => 'website:' ~ s.id)|join(' ') }}">
+                <input type="hidden" id="consent-manager-site" name="site" value="{{ selected_site }}" data-scope-input>
             </form>
         {% endblock %}
     {% endcomponent %}
@@ -560,7 +564,7 @@
             </fieldset></div>
             </div>
 
-            <button class="button is-primary" type="submit">Save consent manager settings</button>
+            <button class="button is-primary consent-save-button" type="submit">Save consent manager settings</button>
             <p class="help mt-2">Saves all three tabs.</p>
         {% endblock %}
         {% endcomponent %}

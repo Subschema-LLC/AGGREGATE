@@ -26,8 +26,10 @@
     outline-offset: 2px;
 }
 
-/* The add button under the last tag or variable keeps the gap cards have between them. */
-.tag-settings .tag-rows-actions { margin-block-start: var(--bulma-block-spacing); }
+/* The add button under the last tag or variable, and the save button under the
+   open tab, keep the gap cards have between them. */
+.tag-settings .tag-rows-actions,
+.tag-settings .tag-save-button { margin-block-start: var(--bulma-block-spacing); }
 
 /* Custom JavaScript editor. */
 .tag-settings .custom-code {

@@ -3,3 +3,7 @@
 .settings-page pre { overflow-wrap: normal; }
 .settings-page .table-container { max-width: 100%; overflow-x: auto; position: relative; }
 .settings-page .table { overflow-wrap: normal; }
+/* A setting's source label and its Reset to inherited link, on one line with room around them. */
+.scope-source { align-items: center; display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; margin: 0.75rem 0 1rem; }
+.scope-source .help { margin: 0; }
+.scope-source .scope-source-reset { font-size: 0.8125rem; height: auto; min-height: 0; padding: 0.125rem 0.25rem; }
