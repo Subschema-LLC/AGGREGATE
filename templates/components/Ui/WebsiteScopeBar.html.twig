@@ -12,10 +12,10 @@
         ? choice.label|slice(prefix|length) : null %}
     {% set singular = scope.singular|lower %}
     {% if scope.kind == 'website' %}
-        {% set detail = 'Settings saved here override '
-            ~ (group_name ? 'its ' ~ singular ~ ', ' ~ group_name ~ ', and ' : '') ~ 'All websites.' %}
+        {% set detail = 'A setting you change here overrides '
+            ~ (group_name ? 'its ' ~ singular ~ ', ' ~ group_name ~ ', and ' : '') ~ 'All websites. The others follow the broader setting.' %}
     {% elseif scope.kind == 'group' %}
-        {% set detail = 'Settings saved here override All websites. Its websites can still override them.' %}
+        {% set detail = 'A setting you change here overrides All websites, and the others follow it. Its websites can still set their own.' %}
     {% else %}
         {% set detail = 'The default for every website. A ' ~ singular ~ ' or website can override it.' %}
     {% endif %}

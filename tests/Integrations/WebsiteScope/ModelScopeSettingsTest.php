@@ -6,6 +6,7 @@ namespace App\Tests\Integrations\WebsiteScope;
 
 use App\Entities\WebsiteScope\ScopeId;
 use App\Features\WebsiteScope\DescribeScopeSettings\DescribeScopeSettings;
+use App\Features\WebsiteScope\PruneScopeSettings\PruneScopeSettings;
 use App\Features\WebsiteScope\ResetScopeSettings\ResetScopeSettings;
 use App\Features\WebsiteScope\SaveScopeModel\SaveScopeModel;
 use App\Integrations\WebsiteScope\CatalogScopeOverrides;
@@ -168,6 +169,30 @@ final class ModelScopeSettingsTest extends TestCase
         self::assertSame([], $this->overrides()->own($this->website));
     }
 
+    public function testPruneListsAndRemovesSettingsEqualToTheBroaderValue(): void
+    {
+        $this->overrides()->change($this->website, [
+            'custom_data_properties' => ['plan' => self::PLAN],
+            'query_parameter_persistence' => 'off',
+            'page_sequence_enabled' => true,
+        ], []);
+        $prune = new PruneScopeSettings($this->overrides(), $this->tree(), $this->collection(), $this->model());
+
+        $found = $prune->prune(true);
+
+        self::assertCount(1, $found, 'The group\'s own settings differ from All websites.');
+        self::assertSame(['website:'.$this->website->id(), 'Store'], [$found[0]['scope'], $found[0]['name']]);
+        self::assertEqualsCanonicalizing(
+            ['custom_data_properties', 'query_parameter_persistence'],
+            $found[0]['keys'],
+        );
+        self::assertCount(3, $this->overrides()->own($this->website), '--check removes nothing.');
+
+        $prune->prune(false);
+        self::assertSame(['page_sequence_enabled' => true], $this->overrides()->own($this->website));
+        self::assertSame([], $prune->prune(true));
+    }
+
     /** @return array<string, mixed> the model the page showed, as its form posts it */
     private function shownModel(): array
     {
@@ -191,10 +216,14 @@ final class ModelScopeSettingsTest extends TestCase
 
     private function describe(): DescribeScopeSettings
     {
-        $loader = new AggregateConfigLoader($this->projectDir, 'test');
-        $collection = new CollectionScopeValues($loader, $this->editor($loader), $this->tree());
+        return new DescribeScopeSettings($this->overrides(), $this->tree(), $this->collection(), $this->model());
+    }
 
-        return new DescribeScopeSettings($this->overrides(), $this->tree(), $collection, $this->model());
+    private function collection(): CollectionScopeValues
+    {
+        $loader = new AggregateConfigLoader($this->projectDir, 'test');
+
+        return new CollectionScopeValues($loader, $this->editor($loader), $this->tree());
     }
 
     private function model(): ModelScopeValues

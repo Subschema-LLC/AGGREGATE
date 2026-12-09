@@ -64,4 +64,18 @@ final class CatalogScopeTree implements ScopeTree
 
         return $members;
     }
+
+    public function withSettings(): array
+    {
+        $scopes = [];
+        foreach ($this->catalog->overlayDocuments() as $document) {
+            if ($document['kind'] === 'group') {
+                $scopes[] = ScopeId::group($document['id']);
+            } elseif ($this->websites->findOneById($document['id']) !== null) {
+                $scopes[] = ScopeId::website($document['id']);
+            }
+        }
+
+        return $scopes;
+    }
 }

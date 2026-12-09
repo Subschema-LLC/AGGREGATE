@@ -83,7 +83,11 @@ php bin/console app:config secret email.postmark_server_token --stdin < token.tx
   destination or confirming that the forensic database is restricted.
 - `--scope=website:<script id>` or `--scope=group:<id>` saves collection
   controls or the data model for one website or group, as the page's scope
-  menu does; `unset` gives the scope the broader setting back. `--site=<script
+  menu does: only the settings named become the scope's own. `unset` removes
+  the scope's own value for the setting named, or for every setting of the
+  section when you name only the section (`unset data-model --scope=…`), so
+  it follows the broader setting again. `get` with `--scope` also says where
+  each value comes from. `--site=<script
   id>` names the website for the tag manager, the consent manager and the
   standalone banner (`app:tag-manager:sites` lists the ids).
 - Secrets, such as an email service's API key or BigQuery's service account
@@ -244,7 +248,9 @@ Shared settings are separate YAML files, not database tables:
 - `config/website-scopes/groups/<id>.yaml` for a group
 - `config/website-scopes/websites/<site-id>.yaml` for one website
 
-On **Collection controls** and **Data model**, the website selector at the top right of the page chooses the scope: **All websites** for the deployment, a group, or a website. A bar under the page title names the scope you are editing. The page shows the settings in effect. Check a section to save it for that scope; leave it unchecked to keep the broader setting. Only collection controls and the data model can vary. Branding, retention, reporting views, users and the dashboard stay on the deployment.
+On **Collection controls** and **Data model**, the website selector at the top right of the page chooses the scope: **All websites** for the deployment, a group, or a website. A bar under the page title names the scope you are editing. The page shows the settings in effect, and each setting says where its value comes from: set for this website or group, from its group, from **All websites**, or from an environment variable. A group's setting also says how many of its websites set their own value. Saving keeps only the settings you change; the others keep following the broader setting, including later changes to it. **Reset to inherited** removes the scope's own value for one setting, and **Reset all to inherited**, under the list of the scope's own settings, removes every one. A data model setting is checked with the settings the scope keeps following, so a reset that would leave a query mapping without its property is refused. Only collection controls and the data model can vary. Branding, retention, reporting views, users and the dashboard stay on the deployment.
+
+A setting the scope sets to the same value as the broader one says "same as …". It is still the scope's own, so it does not follow a later change to the group or **All websites**. Earlier releases saved a whole section or the whole model for a scope, so older files often hold such settings. `php bin/console app:website-scopes prune --check` lists them, and `prune` without `--check` removes them, which changes no value in effect today.
 
 The approved `bi_anonymous_*` views and the private custom reporting views are still built from the deployment data model. A website or group model changes what that website collects. To add a new reporting column from those models, open the deployment data model and choose **Publish website and group columns**, or run `php bin/console app:website-scopes publish-model`, then regenerate views if they are not already current. **Reporting views** lists the website and group columns that are not published yet. Publishing does not change a column the deployment model already has, and it refuses two scopes that introduce the same new property with different columns.
 

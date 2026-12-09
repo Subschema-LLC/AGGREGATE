@@ -25,4 +25,11 @@ interface ScopeTree
      * @return list<ScopeId>
      */
     public function websitesIn(ScopeId $group): array;
+
+    /**
+     * Every group, then every website that has a settings file of its own.
+     *
+     * @return list<ScopeId>
+     */
+    public function withSettings(): array;
 }
