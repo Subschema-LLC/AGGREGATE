@@ -349,9 +349,9 @@ and grants. The message after saving says what changed. **Reporting → Reportin
 views** shows whether the views match the saved model, previews their SQL, and
 has **Regenerate views from saved model** for a retry.
 
-The views are always built from the deployment model, shown as **Every
-website**. The Data model page says at the top which model you are editing. A
-[website or group model](CONFIGURATION.md#website-groups) changes only what
+The views are always built from the deployment model, shown as **All
+websites**. The bar at the top of the Data model page names the scope you are
+editing. A [website or group model](CONFIGURATION.md#website-groups) changes only what
 that website collects: its reporting columns reach the views once they are
 published into the deployment model. The Reporting views page lists the website
 and group columns the views do not include yet, with where to publish them.
