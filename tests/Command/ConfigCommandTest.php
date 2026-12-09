@@ -127,6 +127,22 @@ final class ConfigCommandTest extends TestCase
         self::assertSame(0, $tester->execute(['action' => 'unset', 'name' => 'example.limit', '--scope' => 'group:shop']));
         self::assertSame(['limit'], $section->unset);
         self::assertSame(1, $tester->execute(['action' => 'unset', 'name' => 'example.limit']));
+        self::assertSame(0, $tester->execute(['action' => 'unset', 'name' => 'example', '--scope' => 'group:shop']));
+        self::assertSame(['color', 'limit'], $section->unset, 'With no setting named, unset resets them all.');
+    }
+
+    public function testGetWithAScopeShowsWhereEachValueComesFrom(): void
+    {
+        $tester = $this->tester();
+
+        self::assertSame(0, $tester->execute(['action' => 'get', 'name' => 'example', '--scope' => 'group:shop', '--json' => true]));
+        $json = json_decode($tester->getDisplay(), true);
+        self::assertSame('Set for this group', $json['sources']['color']);
+        self::assertSame(0, $tester->execute(['action' => 'get', 'name' => 'example.color', '--scope' => 'group:shop']));
+        self::assertStringContainsString('color: Set for this group', $tester->getDisplay());
+        self::assertStringNotContainsString('limit: Set by', $tester->getDisplay(), 'Only the setting asked for.');
+        self::assertSame(0, $tester->execute(['action' => 'get', 'name' => 'example', '--json' => true]));
+        self::assertArrayNotHasKey('sources', json_decode($tester->getDisplay(), true));
     }
 
     public function testCollectionAndWorkerServersShowButNeverChangeSettings(): void
@@ -226,5 +242,10 @@ final class ExampleSection implements SettingsSection, SettingsWithSecrets, Sett
         $this->unset = $keys;
 
         return 'Removed.';
+    }
+
+    public function sources(string $target): array
+    {
+        return ['color' => 'Set for this group', 'limit' => 'Set by the LIMIT environment variable'];
     }
 }
