@@ -11,12 +11,21 @@ namespace App\Service\Settings;
 interface SettingsWithScopeOverrides
 {
     /**
-     * Removes the website's or group's own values for these keys, with the
-     * rest of the section the page saves them in.
+     * Removes the website's or group's own values for these keys, so they
+     * follow the broader setting again.
      *
      * @param list<string> $keys
      *
      * @return string what happened
      */
     public function unset(array $keys, string $target, bool $check = false): string;
+
+    /**
+     * Where each setting's value comes from for a website or group, as the
+     * page shows it beside the field: empty for the deployment, or for a
+     * section that does not say yet.
+     *
+     * @return array<string, string> by setting key
+     */
+    public function sources(string $target): array;
 }

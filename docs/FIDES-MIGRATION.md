@@ -431,8 +431,12 @@ Progress:
 - [x] `WebsiteScopeEditor` and `ScopeKeys` delegate to them without behavior
   changes. Setting validation stays in `ScopeKeys` until the older setting
   classes it calls are ported.
-- [ ] Features in `Features/WebsiteScope/` for saving and resetting one
-  setting at a time.
+- [x] Features in `Features/WebsiteScope/` save (`SaveScopeSettings`), reset
+  (`ResetScopeSettings`) and describe (`DescribeScopeSettings`) Collection
+  controls one setting at a time. They read values through the
+  `CollectionValues` and `ScopeTree` contracts, which `CollectionScopeValues`
+  and `CatalogScopeTree` provide.
+- [ ] The data model, one setting at a time, the same way.
 
 ### Phase 3: the hard parts last
 

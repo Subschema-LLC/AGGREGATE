@@ -99,6 +99,11 @@ final class DataModelSection extends AbstractSection implements SettingsWithScop
         return self::done($check, $selection['label'].' now follows the broader data model. A website or group overrides the whole model, never single keys.');
     }
 
+    public function sources(string $target): array
+    {
+        return [];
+    }
+
     /** @return array{kind: string, id: ?string, value: string, label: string, overrides: list<string>, invalid: bool, error: ?string} */
     private function selection(?string $target): array
     {
