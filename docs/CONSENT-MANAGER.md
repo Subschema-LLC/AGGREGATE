@@ -405,6 +405,8 @@ focus on the banner’s title. Opening a view is not a consent choice: it
 changes no category, stores nothing, and fires no analytics, tag manager or
 `dataLayer` event.
 
+### Links from your own pages
+
 A website can also open either view from its own links, for example on its
 privacy policy page or in the footer, on any page where the banner script
 loads. The banner does not need to be showing: a link works after the visitor
@@ -423,6 +425,9 @@ request:
 ```html
 <a href="#aggregate-privacy-request">Make a privacy request</a>
 ```
+
+The **Privacy requests** and **Tracker list** tabs on the Consent manager page
+show their link with a copy button.
 
 The banner script listens for clicks anywhere on the page, so the link needs no
 id, no script and no nonce, and it also works when it is added after the page
