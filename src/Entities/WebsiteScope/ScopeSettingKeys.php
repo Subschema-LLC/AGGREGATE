@@ -26,6 +26,23 @@ final class ScopeSettingKeys
         'bots' => ['bot_traffic', 'bot_user_agents'],
     ];
 
+    private const LABELS = [
+        'collection_profile' => 'Collection profile',
+        'anonymous_tracking_enabled' => 'Analytics collection',
+        'anonymous_excluded_paths' => 'Excluded paths',
+        'anonymous_geo_enabled' => 'Coarse geography',
+        'anonymous_geo_level' => 'Stored geography level',
+        'anonymous_geo_database_path' => 'Local GeoIP database path',
+        'google_consent_mode' => 'Google Consent Mode signals',
+        'bot_traffic' => 'Bot traffic',
+        'bot_user_agents' => 'Additional bot User-Agent phrases',
+        'custom_data_properties' => 'Custom properties',
+        'query_parameter_mappings' => 'Query parameter mappings',
+        'page_sequence_enabled' => 'Page depth',
+        'page_sequence_method' => 'Page depth method',
+        'query_parameter_persistence' => 'Query value persistence',
+    ];
+
     /** The data model's settings. */
     public const MODEL = [
         'custom_data_properties',
@@ -59,6 +76,25 @@ final class ScopeSettingKeys
     public static function isScopeSetting(string $key): bool
     {
         return in_array($key, self::all(), true);
+    }
+
+    /** The setting's name as the page shows it, or the key for an unknown one. */
+    public static function label(string $key): string
+    {
+        return self::LABELS[$key] ?? $key;
+    }
+
+    /**
+     * "Excluded paths and Bot traffic".
+     *
+     * @param list<string> $keys
+     */
+    public static function labels(array $keys): string
+    {
+        $names = array_map(self::label(...), $keys);
+        $last = (string) array_pop($names);
+
+        return $names === [] ? $last : implode(', ', $names).' and '.$last;
     }
 
     /** The collection section that holds this key, or null for a model or unknown key. */

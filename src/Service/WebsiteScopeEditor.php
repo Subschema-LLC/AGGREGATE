@@ -10,8 +10,8 @@ use App\Entities\WebsiteScope\ScopeOverrides;
 /**
  * Dashboard and command-line editing of one website or group scope.
  *
- * The page shows the effective settings. A section is written only when the
- * operator chooses to override it; otherwise the broader setting remains.
+ * The page shows the effective settings. A setting is written for a website or
+ * group only when it is changed there; the rest follow the broader setting.
  */
 final class WebsiteScopeEditor
 {
@@ -103,27 +103,13 @@ final class WebsiteScopeEditor
     }
 
     /**
-     * @param array<string, mixed> $values
-     * @param list<string> $checked
+     * The website or group a save or reset names, refusing All websites, a
+     * scope that does not exist, websites sharing a token and an unreadable
+     * group list, as every scoped save does.
      */
-    public function saveCollection(string $raw, array $values, array $checked): void
+    public function writableScope(string $raw): ScopeId
     {
-        $selection = $this->requireWritable($raw);
-        $set = [];
-        $remove = [];
-        foreach (ScopeKeys::collectionGroups() as $group => $keys) {
-            if (in_array($group, $checked, true)) {
-                foreach ($keys as $key) {
-                    if (!array_key_exists($key, $values)) {
-                        throw new \InvalidArgumentException('A selected section was incomplete. Nothing was saved.');
-                    }
-                    $set[$key] = $values[$key];
-                }
-                continue;
-            }
-            array_push($remove, ...$keys);
-        }
-        $this->overrides->change(ScopeId::fromValue($selection['value']), $set, $remove);
+        return ScopeId::fromValue($this->requireWritable($raw)['value']);
     }
 
     /**
@@ -131,7 +117,7 @@ final class WebsiteScopeEditor
      */
     public function saveModel(string $raw, array $model, bool $override): void
     {
-        $scope = ScopeId::fromValue($this->requireWritable($raw)['value']);
+        $scope = $this->writableScope($raw);
         if (!$override) {
             $this->overrides->change($scope, [], ScopeKeys::modelKeys());
 

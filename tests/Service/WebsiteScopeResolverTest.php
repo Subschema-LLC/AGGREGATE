@@ -184,10 +184,10 @@ final class WebsiteScopeResolverTest extends TestCase
         $catalog = new WebsiteScopeCatalog($directory, 'test');
         $group = $catalog->createGroup('Amazon');
 
-        $editor->saveCollection('group:'.$group, [
+        (new CatalogScopeOverrides($catalog))->change($editor->writableScope('group:'.$group), [
             'anonymous_tracking_enabled' => false,
             'anonymous_excluded_paths' => ['/checkout'],
-        ], ['tracking']);
+        ], []);
 
         $saved = $catalog->readOverlay('groups', $group)['values'];
         self::assertSame([
