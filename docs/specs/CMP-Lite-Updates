@@ -165,8 +165,10 @@ T11 is the case that cost the most on Fortis. It passes by construction here: no
 
 ## Out of scope for Lite
 
-- IAB TCF v2 strings and vendor-list purposes. Lite uses four categories. TCF is a later tier.
+Out of scope means not built into Lite. It does not mean a paid add-on. CMP Lite, like AGGREGATE, is open source and has no paid tier and no required subscription. A fee applies only where someone provides hosting or a hosted version.
+
+- IAB TCF v2 strings and vendor-list purposes. Lite uses four categories. TCF, if built, would be a separate component.
 - Blocking inline scripts the theme injects. Lite detects and reports; it does not rewrite the page.
 - Server-side consent enforcement (a proxy that drops requests to denied vendors). The right answer for a Segment-style setup, and the DRYMedic direction, but it's a separate component.
-- Consent logs as legal evidence (signed, retained, exportable). Lite stores the saved choice client-side and reports counts; the evidentiary log is a paid tier.
+- Consent logs as legal evidence (signed, retained, exportable). Lite stores the saved choice client-side and reports counts; the evidentiary log is a separate component, not part of Lite.
 - Multi-language banner copy management. Config takes strings per locale; there is no editor.
