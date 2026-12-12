@@ -5,8 +5,8 @@
     or (item.route is defined and (item.route == current or dashboard_allowed(item.route)))
 ) %}
 {% if visible_items|length > 0 %}
-<nav {{ attributes.defaults({class: 'section-tabs-nav mb-5', 'aria-label': label}) }}>
-    <div class="tabs section-underline-tabs">
+<nav {{ attributes.defaults({class: 'section-tabs-nav mb-5', 'aria-label': label, 'data-controller': 'components--layout--section-tabs'}) }}>
+    <div class="tabs section-underline-tabs" data-components--layout--section-tabs-target="bar">
         <ul>
             {% for item in visible_items %}
                 {% set is_active = item.active is defined ? item.active : (item.route is defined ? (current == item.route) : (current != '' and current == (item.url ?? ''))) %}
@@ -25,5 +25,10 @@
             {% endfor %}
         </ul>
     </div>
+    {# Shown by the controller only when tabs are clipped on that side. #}
+    <button type="button" class="section-tabs-scroll is-previous" hidden tabindex="-1" aria-hidden="true"
+            data-components--layout--section-tabs-target="previous" data-action="components--layout--section-tabs#previous">&lsaquo;</button>
+    <button type="button" class="section-tabs-scroll is-next" hidden tabindex="-1" aria-hidden="true"
+            data-components--layout--section-tabs-target="next" data-action="components--layout--section-tabs#next">&rsaquo;</button>
 </nav>
 {% endif %}
