@@ -52,7 +52,7 @@ function runtime(options = {}) {
   }
   document.createElement = node;
   document.head = node('head'); document.body = node('body');
-  const scriptAttributes = options.mode === undefined ? {} : {'data-micro-consent-mode': options.mode};
+  const scriptAttributes = options.mode === undefined ? {} : {[options.modeAttribute || 'data-subschema-check-mode']: options.mode};
   document.currentScript = {src: 'https://site.example/assets/js/consent-ui.js', nonce: 'test-nonce', dataset: {namespace: options.namespace || 'Aggregate'}, getAttribute: name => Object.prototype.hasOwnProperty.call(scriptAttributes, name) ? scriptAttributes[name] : null};
   document.getElementsByTagName = tag => all.filter(entry => entry.tagName === tag.toUpperCase());
   Object.defineProperty(document, 'cookie', {
@@ -86,7 +86,7 @@ function runtime(options = {}) {
   };
   if (Object.prototype.hasOwnProperty.call(options, 'config')) window.MicroConsentConfig = options.config;
   if (options.existingCmp) window.AggregateConsent = options.existingCmp;
-  if (options.queue) window.microConsentQueue = options.queue;
+  if (options.queue) window.subschemaCheckQueue = options.queue;
   const logs = [];
   window.console = {warn: message => logs.push(['warn', message]), error: message => logs.push(['error', message]), log: () => {}};
   if (options.trackerConfig) window[options.namespace || 'Aggregate'] = {endpoint: 'https://analytics.example/api/receive', websiteToken: 'public-token'};
@@ -751,7 +751,10 @@ test('without the mode attribute the banner starts at once; an unknown mode warn
   assert.equal(roots(plain).length, 1); assert.equal(plain.timers.size, 0); assert.deepEqual(plain.logs, []);
   const odd = runtime({mode: 'GTM', config: {name: 'Page Site'}});
   assert.equal(roots(odd).length, 1);
-  assert.match(odd.logs[0][1], /Unknown data-micro-consent-mode "GTM"; running standalone/);
+  assert.match(odd.logs[0][1], /^CHECK by Subschema: Unknown data-subschema-check-mode "GTM"; running standalone/);
+  const older = runtime({mode: 'gtm', modeAttribute: 'data-micro-consent-mode', config: {}});
+  assert.equal(roots(older).length, 0, 'the older attribute spelling still waits for GTM');
+  assert.equal(older.window.SubschemaCheck, older.window.MicroConsent, 'MicroConsent stays as the older API name');
 });
 
 test('GTM mode paints and grants nothing until the template config arrives, then starts with it', () => {
@@ -763,7 +766,7 @@ test('GTM mode paints and grants nothing until the template config arrives, then
   assert.deepEqual([...app.timers.values()].map(timer => timer.delay), [5000]);
   app.fire(5000);
   assert.match(app.logs.at(-1)[1], /Still waiting for the GTM template config/);
-  app.window.microConsentQueue.push(gtmConfig());
+  app.window.subschemaCheckQueue.push(gtmConfig());
   assert.equal(roots(app).length, 1); assert.equal(titleOf(app), 'GTM Site: privacy choices');
   assert.equal(app.window.dataLayer.length, 1, 'connected tools hear once, when the banner starts');
   app.window.MicroConsent.setConsent({analytics: true}); assert.equal(app.state().analytics, true);
@@ -775,13 +778,13 @@ test('GTM mode falls back to the page config after gtmWaitMs, and GTM still wins
   assert.deepEqual([...app.timers.values()].map(timer => timer.delay), [750]);
   app.fire(750);
   assert.equal(roots(app).length, 1); assert.equal(titleOf(app), 'Page Site: privacy choices');
-  app.window.microConsentQueue.push(gtmConfig());
+  app.window.subschemaCheckQueue.push(gtmConfig());
   assert.equal(roots(app).length, 1, 'never a second banner');
   assert.equal(titleOf(app), 'GTM Site: privacy choices');
   assert.equal(app.all.filter(node => node.className === 'mc-root').length, 1, 'the same root is reused');
   const quick = runtime({mode: 'gtm', config: {}});
   assert.deepEqual([...quick.timers.values()].map(timer => timer.delay), [2000]);
-  quick.window.microConsentQueue.push(gtmConfig());
+  quick.window.subschemaCheckQueue.push(gtmConfig());
   assert.equal(quick.timers.size, 0, 'the fallback is cancelled once GTM answers');
   assert.equal(titleOf(quick), 'GTM Site: privacy choices');
 });
@@ -799,13 +802,13 @@ test('switching to the GTM config keeps a matching saved choice and withdraws wh
   const app = runtime({config: {name: 'Page Site'}}); const seen = [];
   app.window.MicroConsent.setConsent({analytics: true, functional: true, marketing: true});
   app.window.MicroConsent.subscribe(state => seen.push(clean(state)));
-  app.window.microConsentQueue.push(gtmConfig({categories: ['analytics', 'marketing']}));
+  app.window.subschemaCheckQueue.push(gtmConfig({categories: ['analytics', 'marketing']}));
   assert.deepEqual(app.state(), {analytics: true, marketing: true, doNotSell: false, gpc: false});
   assert.deepEqual(seen, [{analytics: true, marketing: true, doNotSell: false, gpc: false}], 'one update, without the category GTM left out');
   assert.equal(app.live(node => node.className === 'mc-banner')[0].hidden, true, 'a saved choice keeps the banner closed');
   const revised = runtime({config: {}});
   revised.window.MicroConsent.setConsent({analytics: true});
-  revised.window.microConsentQueue.push(gtmConfig({revision: '2'}));
+  revised.window.subschemaCheckQueue.push(gtmConfig({revision: '2'}));
   assert.equal(revised.state().analytics, false, 'a new revision asks again');
   assert.equal(revised.live(node => node.className === 'mc-banner')[0].hidden, false);
 });
@@ -813,7 +816,7 @@ test('switching to the GTM config keeps a matching saved choice and withdraws wh
 test('a GTM config that arrives while the preferences are open waits until they close', () => {
   const app = runtime({config: {name: 'Page Site'}});
   app.window.MicroConsent.open(); const dialog = app.live(node => node.id === 'mc-dialog')[0];
-  app.window.microConsentQueue.push(gtmConfig());
+  app.window.subschemaCheckQueue.push(gtmConfig());
   assert.equal(titleOf(app), 'Page Site: privacy choices'); assert.equal(app.live(node => node.id === 'mc-dialog')[0], dialog);
   dialog.dispatchEvent({type: 'keydown', key: 'Escape'});
   assert.equal(titleOf(app), 'GTM Site: privacy choices'); assert.equal(roots(app).length, 1);
@@ -821,18 +824,18 @@ test('a GTM config that arrives while the preferences are open waits until they 
 
 test('second, invalid and unmarked config commands are ignored with a console message', () => {
   const app = runtime({config: {name: 'Page Site'}});
-  app.window.microConsentQueue.push(['config', {name: 'Unmarked'}]);
+  app.window.subschemaCheckQueue.push(['config', {name: 'Unmarked'}]);
   assert.equal(titleOf(app), 'Page Site: privacy choices'); assert.match(app.logs.at(-1)[1], /without \{source: "gtm"\}/);
-  app.window.microConsentQueue.push(gtmConfig({respectGpc: 'yes'}));
+  app.window.subschemaCheckQueue.push(gtmConfig({respectGpc: 'yes'}));
   assert.equal(titleOf(app), 'Page Site: privacy choices'); assert.equal(app.logs.at(-1)[0], 'error');
-  app.window.microConsentQueue.push(gtmConfig(), gtmConfig({name: 'Later'}));
+  app.window.subschemaCheckQueue.push(gtmConfig(), gtmConfig({name: 'Later'}));
   assert.equal(titleOf(app), 'GTM Site: privacy choices'); assert.match(app.logs.at(-1)[1], /Ignored a second GTM config/);
   const waiting = runtime({mode: 'gtm', config: {name: 'Page Site'}});
-  waiting.window.microConsentQueue.push(gtmConfig({consentLifetimeDays: 0}));
+  waiting.window.subschemaCheckQueue.push(gtmConfig({consentLifetimeDays: 0}));
   assert.equal(titleOf(waiting), 'Page Site: privacy choices', 'an invalid GTM config starts the page config now');
   assert.equal(waiting.timers.size, 0);
   const bare = runtime({mode: 'gtm'});
-  bare.window.microConsentQueue.push(gtmConfig({consentLifetimeDays: 0}));
+  bare.window.subschemaCheckQueue.push(gtmConfig({consentLifetimeDays: 0}));
   assert.ok(bare.live(node => node.className === 'mc-error').length, 'without a page config the denied error banner shows');
   bare.window.MicroConsent.setConsent({analytics: true}); assert.equal(bare.state().analytics, false);
 });
@@ -840,7 +843,7 @@ test('second, invalid and unmarked config commands are ignored with a console me
 test('the queue keeps its array, replays in order, then runs pushes at once', () => {
   const order = [], queue = [['onChange', state => order.push(['first', state.analytics])], ['alias', 'SiteConsent'], ['onChange', () => order.push(['second'])], 'junk'];
   const app = runtime({queue});
-  assert.equal(app.window.microConsentQueue, queue); assert.equal(queue.length, 0);
+  assert.equal(app.window.subschemaCheckQueue, queue); assert.equal(queue.length, 0);
   assert.deepEqual(order, [['first', false], ['second']], 'subscribers queued before the start hear its first update once');
   const late = []; queue.push(['onChange', state => late.push(state.analytics)]);
   assert.deepEqual(late, [false], 'after the start, onChange is called at once');
@@ -855,7 +858,7 @@ test('the queue keeps its array, replays in order, then runs pushes at once', ()
 
 test('alias never overwrites a global and accepts only plain identifiers', () => {
   const app = runtime({load: false}); app.window.Taken = 'page value'; app.load();
-  const push = name => { const before = app.logs.length; app.window.microConsentQueue.push(['alias', name]); return app.logs.slice(before); };
+  const push = name => { const before = app.logs.length; app.window.subschemaCheckQueue.push(['alias', name]); return app.logs.slice(before); };
   assert.match(push('Taken')[0][1], /already exists/); assert.equal(app.window.Taken, 'page value');
   for (const name of ['1bad', 'class', 'a.b', 'x'.repeat(65), 7]) assert.match(push(name)[0][1], /not a usable global name/, String(name));
   assert.deepEqual(push('MicroConsent'), []);
@@ -886,7 +889,7 @@ test('the cookie declaration lists storage under each category and fills declara
   assert.deepEqual(table.children[2].children.map(row => row.children[0].textContent), ['micro_consent_v2', '_ga', '<b>chat</b>'], 'necessary first, then category order');
   assert.equal(table.children[2].children[0].children[2].textContent, 'Necessary');
   assert.equal(empty.children.length, 0);
-  app.window.microConsentQueue.push(gtmConfig({declaration: declaration.slice(0, 1), text: {declarationCaption: 'Storage we use'}}));
+  app.window.subschemaCheckQueue.push(gtmConfig({declaration: declaration.slice(0, 1), text: {declarationCaption: 'Storage we use'}}));
   assert.equal(holder.children.length, 1); assert.equal(holder.children[0].children[0].children[0].textContent, 'Storage we use');
   assert.equal(holder.children[0].children[0].children[2].children.length, 1);
   app.window.MicroConsent.subscribe(() => {});
