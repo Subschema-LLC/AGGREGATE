@@ -13,7 +13,7 @@
  * and shows a configuration error in the banner, so check the page after
  * editing. Keep your edited copy when you update the other drop-in files.
  */
-window.MicroConsentConfig = {
+window.SubschemaCheckConfig = {
   // Shown in the title wherever it contains {name}. Up to 120 bytes.
   name: 'Example website',
   // An absolute HTTPS link to your privacy notice, or '' for no link.

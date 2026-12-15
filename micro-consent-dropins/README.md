@@ -16,7 +16,7 @@ reviewed exceptions, and limits. This option is separate from the built-in
 
 | File | Purpose |
 | --- | --- |
-| `consent-config.js` | Your settings: the one `MicroConsentConfig` object, with every option listed |
+| `consent-config.js` | Your settings: the one `SubschemaCheckConfig` object, with every option listed |
 | `js/consent-ui.js` | Independent banner, preferences, remembered choices, optional request form |
 | `css/consent-ui.css` | Standalone presentation; loaded relative to the core script |
 | `js/aggregate-consent.js` | Optional tracker and tag-manager bridge |
@@ -25,7 +25,7 @@ reviewed exceptions, and limits. This option is separate from the built-in
 Host the folder with its relative directories intact. Matching `.min.js` files
 are optional; the readable sources work without a build.
 
-Every setting lives in one object, `window.MicroConsentConfig`, in
+Every setting lives in one object, `window.SubschemaCheckConfig`, in
 `consent-config.js`. Edit that file, then load it **before** the core:
 
 ```html
@@ -85,7 +85,7 @@ or targeted-advertising obligation.
 ## Google Tag Manager mode
 
 The banner works on its own with the script tag above: it starts with
-`window.MicroConsentConfig`, or with the built-in opt-in defaults when the page
+`window.SubschemaCheckConfig`, or with the built-in opt-in defaults when the page
 sets none. Sites that configure it from the CHECK by Subschema GTM tag template add one
 attribute to the same tag:
 
@@ -103,7 +103,7 @@ is still read.
   `['config', settings, {source: 'gtm'}]`. They replace the page config whole,
   once per page; a second one, or a `config` command without `{source: 'gtm'}`,
   is ignored with a console warning.
-- **Fallback.** If the page also sets `MicroConsentConfig`, that config takes over
+- **Fallback.** If the page also sets `SubschemaCheckConfig`, that config takes over
   after `gtmWaitMs` (default 2000 ms), for example when an ad blocker stopped GTM.
   With no page config the banner keeps waiting, denied, and logs one warning
   after 5 seconds.
@@ -163,7 +163,7 @@ first, replacing what the element held:
 The table's wording uses the text keys `declarationCaption`, `declarationName`,
 `declarationProvider`, `declarationCategory`, `declarationPurpose`,
 `declarationDuration`, `declarationNecessary` and `categoryCookies` (which must
-keep `{cookies}`). These keys are set in `MicroConsentConfig` or the template;
+keep `{cookies}`). These keys are set in `SubschemaCheckConfig` or the template;
 the server's wording settings do not include them yet.
 
 ## Wording, colors and buttons
@@ -437,8 +437,15 @@ window.SubschemaCheck.openRequests(); // Request UI is available only with a val
 unsubscribe();
 ```
 
-`window.MicroConsent` is the same object under its older name, kept so existing
-pages and the bridges keep working.
+**Older names.** Pages written for MicroConsent keep working: `window.MicroConsent`
+is the same object as `window.SubschemaCheck`, `window.MicroConsentConfig` is read
+when `window.SubschemaCheckConfig` is absent (with both set, the new one wins and
+a console warning says so), `window.microConsentQueue` takes the same commands,
+and `data-micro-consent-mode` is read like `data-subschema-check-mode`. The
+storage key `micro_consent_v2`, the `micro_consent_update` dataLayer event, the
+`micro-consent-ready` event and the file names are unchanged, so saved choices
+and GTM triggers carry over. The server's install scripts still set
+`window.MicroConsentConfig`.
 
 Commands sent through `window.subschemaCheckQueue` are described under
 [Google Tag Manager mode](#google-tag-manager-mode). Before the banner starts (GTM

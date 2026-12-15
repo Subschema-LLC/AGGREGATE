@@ -37,7 +37,7 @@
   function grantUrl(value) {
     return value === '' || (policyUrl(value) && !/[?#]/.test(value));
   }
-  // One schema for both sources: window.MicroConsentConfig on the page, and the
+  // One schema for both sources: window.SubschemaCheckConfig on the page, and the
   // GTM template's ['config', cfg, {source: 'gtm'}] through the queue.
   var keys = ['name', 'privacyPolicyUrl', 'formspreeEndpoint', 'grantUrl', 'grantSiteKey', 'categories', 'respectGpc', 'consentLifetimeDays', 'revision', 'storageKey', 'aggregateNamespace', 'text', 'theme', 'buttons', 'layout', 'externalTags', 'regions', 'defaultRegion', 'consentType', 'closeButton', 'defaultGranted', 'gtmWaitMs', 'declaration'];
   // Default wording. Keep in step with ConsentAppearance::DEFAULT_TEXT (a test compares them).
@@ -1136,7 +1136,10 @@
     log('warn', 'Unknown data-subschema-check-mode "' + String(value).slice(0, 40) + '"; running standalone.');
     return 'standalone';
   })();
-  var pageSource = own(window, 'MicroConsentConfig');
+  // window.MicroConsentConfig is the older name, still read when the new one is absent.
+  var pageSource = own(window, 'SubschemaCheckConfig');
+  if (pageSource === absent) pageSource = own(window, 'MicroConsentConfig');
+  else if (own(window, 'MicroConsentConfig') !== absent) log('warn', 'Using window.SubschemaCheckConfig; window.MicroConsentConfig is ignored.');
   var gtmConfigured = false;
   var waitTimer = null, warnTimer = null;
   function clearWaiting() {
@@ -1148,7 +1151,7 @@
   // replaces the page config whole, once per page.
   function receiveConfig(source, meta) {
     if (!record(meta) || own(meta, 'source') !== 'gtm') {
-      log('warn', 'Ignored a config command without {source: "gtm"}; set window.MicroConsentConfig for page settings.');
+      log('warn', 'Ignored a config command without {source: "gtm"}; set window.SubschemaCheckConfig for page settings.');
       return;
     }
     if (gtmConfigured) { log('warn', 'Ignored a second GTM config.'); return; }
@@ -1177,19 +1180,28 @@
     else if (entry[0] === 'alias') alias(entry[1]);
     else log('warn', 'Ignored an unknown command.');
   }
-  var queue = own(window, 'subschemaCheckQueue');
-  if (!Array.isArray(queue)) {
-    queue = [];
-    try { window.subschemaCheckQueue = queue; } catch (error) {}
-  }
+  // window.microConsentQueue is the older name for the same queue. Commands
+  // queued under either name run, the new name's first; a name nothing set yet
+  // gets the new queue, so later pushes under either name arrive.
+  var queues = [];
+  ['subschemaCheckQueue', 'microConsentQueue'].forEach(function (name) {
+    var found = own(window, name);
+    if (Array.isArray(found) && queues.indexOf(found) === -1) queues.push(found);
+  });
+  if (!queues.length) queues.push([]);
+  ['subschemaCheckQueue', 'microConsentQueue'].forEach(function (name) {
+    if (!Array.isArray(own(window, name))) try { window[name] = queues[0]; } catch (error) {}
+  });
   adopt(parse(absent));
-  try {
-    queue.push = function () {
-      for (var i = 0; i < arguments.length; i++) command(arguments[i]);
-      return queue.length;
-    };
-  } catch (error) {}
-  queue.splice(0, queue.length).forEach(command);
+  queues.forEach(function (queue) {
+    try {
+      queue.push = function () {
+        for (var i = 0; i < arguments.length; i++) command(arguments[i]);
+        return queue.length;
+      };
+    } catch (error) {}
+  });
+  queues.forEach(function (queue) { queue.splice(0, queue.length).forEach(command); });
   if (!started && mode === 'gtm') {
     // Nothing paints or grants until GTM's config arrives. A page config takes
     // over after gtmWaitMs, for example when a blocker stopped GTM; without one

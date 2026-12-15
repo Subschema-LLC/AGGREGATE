@@ -84,9 +84,10 @@ function runtime(options = {}) {
     requests.push({url, ...request, payload: typeof request.body === 'string' ? JSON.parse(request.body) : Object.fromEntries(request.body.entries())});
     return options.fetch ? options.fetch(url, request) : Promise.resolve({ok: true});
   };
-  if (Object.prototype.hasOwnProperty.call(options, 'config')) window.MicroConsentConfig = options.config;
+  if (Object.prototype.hasOwnProperty.call(options, 'config')) window[options.configName || 'SubschemaCheckConfig'] = options.config;
   if (options.existingCmp) window.AggregateConsent = options.existingCmp;
   if (options.queue) window.subschemaCheckQueue = options.queue;
+  if (options.oldQueue) window.microConsentQueue = options.oldQueue;
   const logs = [];
   window.console = {warn: message => logs.push(['warn', message]), error: message => logs.push(['error', message]), log: () => {}};
   if (options.trackerConfig) window[options.namespace || 'Aggregate'] = {endpoint: 'https://analytics.example/api/receive', websiteToken: 'public-token'};
@@ -413,7 +414,7 @@ const configFile = fs.readFileSync(path.join(base, 'micro-consent-dropins/consen
 function configFrom(source) {
   const sandbox = {window: {}};
   vm.runInNewContext(source, sandbox);
-  return clean(sandbox.window.MicroConsentConfig);
+  return clean(sandbox.window.SubschemaCheckConfig);
 }
 const shown = app => app.all.filter(node => node.textContent && node.tagName !== 'STYLE').map(node => node.tagName + ':' + node.textContent);
 const buttonsIn = (app, parent) => parent.children.filter(node => node.tagName === 'DIV' && node.className === 'mc-actions')[0].children.map(node => node.textContent);
@@ -933,4 +934,26 @@ test('a config shaped like the GTM template sends, declaration included, starts 
   assert.deepEqual(calls, [{analytics: true, functional: false, marketing: false, doNotSell: false, gpc: false}]);
   assert.ok(app.text('Cookies and storage: _ga (Google, 2 years)'));
   assert.equal(app.window.SiteConsent, app.window.MicroConsent);
+});
+
+test('the older MicroConsent names still work beside the CHECK by Subschema names', () => {
+  const older = runtime({configName: 'MicroConsentConfig', config: {name: 'Old Site'}});
+  assert.equal(titleOf(older), 'Old Site: privacy choices'); assert.deepEqual(older.logs, []);
+  assert.equal(older.window.microConsentQueue, older.window.subschemaCheckQueue, 'one queue under both names');
+  older.window.microConsentQueue.push(gtmConfig());
+  assert.equal(titleOf(older), 'GTM Site: privacy choices');
+  const both = runtime({load: false, config: {name: 'New Site'}}); both.window.MicroConsentConfig = {name: 'Old Site'}; both.load();
+  assert.equal(titleOf(both), 'New Site: privacy choices');
+  assert.match(both.logs[0][1], /window.MicroConsentConfig is ignored/);
+  const order = [];
+  const queued = runtime({mode: 'gtm', queue: [['onChange', () => order.push('new')]], oldQueue: [['onChange', () => order.push('old')], gtmConfig()]});
+  assert.equal(titleOf(queued), 'GTM Site: privacy choices'); assert.deepEqual(order, ['new', 'old']);
+  assert.notEqual(queued.window.microConsentQueue, queued.window.subschemaCheckQueue);
+  queued.window.subschemaCheckQueue.push(['onChange', () => order.push('later')]);
+  queued.window.microConsentQueue.push(['open']);
+  assert.deepEqual(order, ['new', 'old', 'later']); assert.equal(queued.live(node => node.id === 'mc-dialog')[0].open, true);
+  // The bridge reads aggregateNamespace from the new name first: a reserved one stops it.
+  const bridged = runtime({config: {aggregateNamespace: 'constructor'}}); bridged.bridge();
+  assert.equal(bridged.window.AggregateConsent, undefined);
+  const plain = runtime({config: {}}); plain.bridge(); assert.ok(plain.window.AggregateConsent);
 });

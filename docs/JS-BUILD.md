@@ -123,8 +123,9 @@ same CSS source. Dashboard styles also live under `assets/styles/`. Run
 `php bin/console asset-map:compile` when preparing production assets after CSS
 changes; prepared release ZIPs already include compiled assets.
 
-The maintained independent option in `micro-consent-dropins/` has its own UI,
-stylesheet and optional adapters. Configure it with `window.MicroConsentConfig`;
+The maintained independent option in `micro-consent-dropins/` (CHECK by
+Subschema) has its own UI, stylesheet and optional adapters. Configure it with
+`window.SubschemaCheckConfig` (the older `window.MicroConsentConfig` still works);
 there is no source-code Formspree placeholder to replace. Its static
 `consent-ui.js` / `.min.js` loads `../css/consent-ui.css`; preserve that relative
 layout when hosting it elsewhere. The optional `aggregate-consent.js` connects
