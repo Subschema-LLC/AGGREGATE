@@ -1110,8 +1110,8 @@
       log('warn', 'Ignored an alias that is not a usable global name.'); return;
     }
     if (aliases.indexOf(name) !== -1 || own(window, name) === api) return;
-    var taken = true;
-    try { taken = name in window; } catch (error) {}
+    var taken;
+    try { taken = name in window; } catch (error) { taken = true; }
     if (taken) { log('warn', 'Did not alias ' + name + ': that global already exists.'); return; }
     try { window[name] = api; aliases.push(name); } catch (error) { log('warn', 'Could not alias ' + name + '.'); }
   }
