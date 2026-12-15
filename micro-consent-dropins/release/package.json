@@ -1,0 +1,38 @@
+{
+  "name": "@subschema/micro-consent",
+  "version": "0.1.0",
+  "description": "MicroConsent: a dependency-free cookie consent banner that runs standalone or configured from a Google Tag Manager template.",
+  "license": "AGPL-3.0-only",
+  "homepage": "https://github.com/Subschema-LLC/aggregate/tree/development/micro-consent-dropins",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Subschema-LLC/aggregate.git",
+    "directory": "micro-consent-dropins"
+  },
+  "bugs": {
+    "url": "https://github.com/Subschema-LLC/aggregate/issues"
+  },
+  "keywords": [
+    "consent",
+    "cookie-banner",
+    "gdpr",
+    "ccpa",
+    "global-privacy-control",
+    "google-tag-manager",
+    "consent-mode"
+  ],
+  "main": "dist/micro-consent.min.js",
+  "jsdelivr": "dist/micro-consent.min.js",
+  "unpkg": "dist/micro-consent.min.js",
+  "files": [
+    "dist/",
+    "src/",
+    "tools/",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": true,
+  "publishConfig": {
+    "access": "public"
+  }
+}
