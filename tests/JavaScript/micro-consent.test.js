@@ -34,8 +34,11 @@ function runtime(options = {}) {
   const document = target({readyState: options.readyState || 'complete', referrer: ''});
   function node(tag) {
     const properties = {};
-    const value = target({tagName: tag.toUpperCase(), children: [], attributes: {}, style: {properties, setProperty: (name, entry) => { properties[name] = entry; }}, hidden: false, disabled: false, checked: false, value: '', tabIndex: 0, textContent: ''});
+    const value = target({tagName: tag.toUpperCase(), children: [], attributes: {}, style: {properties, setProperty: (name, entry) => { properties[name] = entry; }, removeProperty: name => { delete properties[name]; }}, hidden: false, disabled: false, checked: false, value: '', tabIndex: 0, textContent: ''});
     value.appendChild = child => { value.children.push(child); child.parentElement = value; return child; };
+    value.removeChild = child => { const at = value.children.indexOf(child); assert.notEqual(at, -1); value.children.splice(at, 1); child.parentElement = null; return child; };
+    Object.defineProperty(value, 'lastChild', {get: () => value.children.at(-1) || null});
+    value.contains = other => { for (let current = other; current; current = current.parentElement) if (current === value) return true; return false; };
     value.setAttribute = (name, entry) => { value.attributes[name] = String(entry); if (name === 'open') value.open = true; };
     value.getAttribute = name => Object.prototype.hasOwnProperty.call(value.attributes, name) ? value.attributes[name] : null;
     value.removeAttribute = name => { delete value.attributes[name]; if (name === 'open') value.open = false; };
@@ -49,7 +52,8 @@ function runtime(options = {}) {
   }
   document.createElement = node;
   document.head = node('head'); document.body = node('body');
-  document.currentScript = {src: 'https://site.example/assets/js/consent-ui.js', nonce: 'test-nonce', dataset: {namespace: options.namespace || 'Aggregate'}};
+  const scriptAttributes = options.mode === undefined ? {} : {'data-micro-consent-mode': options.mode};
+  document.currentScript = {src: 'https://site.example/assets/js/consent-ui.js', nonce: 'test-nonce', dataset: {namespace: options.namespace || 'Aggregate'}, getAttribute: name => Object.prototype.hasOwnProperty.call(scriptAttributes, name) ? scriptAttributes[name] : null};
   document.getElementsByTagName = tag => all.filter(entry => entry.tagName === tag.toUpperCase());
   Object.defineProperty(document, 'cookie', {
     get: () => [...cookies].map(([key, value]) => key + '=' + value).join('; '),
@@ -82,6 +86,9 @@ function runtime(options = {}) {
   };
   if (Object.prototype.hasOwnProperty.call(options, 'config')) window.MicroConsentConfig = options.config;
   if (options.existingCmp) window.AggregateConsent = options.existingCmp;
+  if (options.queue) window.microConsentQueue = options.queue;
+  const logs = [];
+  window.console = {warn: message => logs.push(['warn', message]), error: message => logs.push(['error', message]), log: () => {}};
   if (options.trackerConfig) window[options.namespace || 'Aggregate'] = {endpoint: 'https://analytics.example/api/receive', websiteToken: 'public-token'};
   const context = vm.createContext({
     window, document, URL, navigator: window.navigator, location: window.location,
@@ -95,7 +102,11 @@ function runtime(options = {}) {
   });
   const run = source => vm.runInContext(source, context);
   const app = {
-    window, document, all, requests, operations, timers, clock, shared, session, cookies, run,
+    window, document, all, requests, operations, timers, clock, shared, session, cookies, run, logs,
+    // Nodes still on the page (rebuilt banners leave their old nodes in all).
+    live: predicate => { const found = []; (function visit(current) { for (const child of current.children) { if (predicate(child)) found.push(child); visit(child); } })(document.body); return found; },
+    shown: text => app.live(node => node.textContent === text)[0],
+    fire(delay) { for (const [id, timer] of [...timers]) if (delay === undefined || timer.delay === delay) { timers.delete(id); timer.fn(); } },
     byId: id => all.find(entry => entry.id === id), text: text => all.find(entry => entry.textContent === text),
     load: () => run(core), bridge: () => run(aggregate), google: () => run(google), loadTracker: () => run(tracker),
     loadTags: tags => run(tagManager.replace('var tagManagerConfig = {enabled: false, tags: []};', 'var tagManagerConfig = ' + JSON.stringify({enabled: true, tags}) + ';')),
@@ -729,4 +740,194 @@ test('standalone pushes deduplicated changes to an existing dataLayer and create
   app.window.MicroConsent.setConsent({analytics: true});
   assert.equal(clean(app.window.dataLayer.at(-1)).micro_consent.analytics, true);
   assert.equal(runtime().window.dataLayer, undefined);
+});
+
+const gtmConfig = (extra = {}) => ['config', {name: 'GTM Site', ...extra}, {source: 'gtm'}];
+const roots = app => app.live(node => node.className === 'mc-root');
+const titleOf = app => app.live(node => node.id === 'mc-banner-title')[0]?.textContent;
+
+test('without the mode attribute the banner starts at once; an unknown mode warns and does the same', () => {
+  const plain = runtime({config: {name: 'Page Site'}});
+  assert.equal(roots(plain).length, 1); assert.equal(plain.timers.size, 0); assert.deepEqual(plain.logs, []);
+  const odd = runtime({mode: 'GTM', config: {name: 'Page Site'}});
+  assert.equal(roots(odd).length, 1);
+  assert.match(odd.logs[0][1], /Unknown data-micro-consent-mode "GTM"; running standalone/);
+});
+
+test('GTM mode paints and grants nothing until the template config arrives, then starts with it', () => {
+  const app = runtime({mode: 'gtm', load: false}); app.window.dataLayer = []; app.load();
+  assert.equal(roots(app).length, 0); assert.equal(app.window.dataLayer.length, 0);
+  assert.deepEqual(app.state(), {analytics: false, functional: false, marketing: false, doNotSell: false, gpc: false});
+  app.window.MicroConsent.setConsent({analytics: true});
+  assert.equal(app.state().analytics, false); assert.equal(app.operations.length, 0);
+  assert.deepEqual([...app.timers.values()].map(timer => timer.delay), [5000]);
+  app.fire(5000);
+  assert.match(app.logs.at(-1)[1], /Still waiting for the GTM template config/);
+  app.window.microConsentQueue.push(gtmConfig());
+  assert.equal(roots(app).length, 1); assert.equal(titleOf(app), 'GTM Site: privacy choices');
+  assert.equal(app.window.dataLayer.length, 1, 'connected tools hear once, when the banner starts');
+  app.window.MicroConsent.setConsent({analytics: true}); assert.equal(app.state().analytics, true);
+});
+
+test('GTM mode falls back to the page config after gtmWaitMs, and GTM still wins in place afterwards', () => {
+  const app = runtime({mode: 'gtm', config: {name: 'Page Site', gtmWaitMs: 750}});
+  assert.equal(roots(app).length, 0);
+  assert.deepEqual([...app.timers.values()].map(timer => timer.delay), [750]);
+  app.fire(750);
+  assert.equal(roots(app).length, 1); assert.equal(titleOf(app), 'Page Site: privacy choices');
+  app.window.microConsentQueue.push(gtmConfig());
+  assert.equal(roots(app).length, 1, 'never a second banner');
+  assert.equal(titleOf(app), 'GTM Site: privacy choices');
+  assert.equal(app.all.filter(node => node.className === 'mc-root').length, 1, 'the same root is reused');
+  const quick = runtime({mode: 'gtm', config: {}});
+  assert.deepEqual([...quick.timers.values()].map(timer => timer.delay), [2000]);
+  quick.window.microConsentQueue.push(gtmConfig());
+  assert.equal(quick.timers.size, 0, 'the fallback is cancelled once GTM answers');
+  assert.equal(titleOf(quick), 'GTM Site: privacy choices');
+});
+
+test('a GTM config queued before load wins over the page config, which is never painted', () => {
+  const app = runtime({queue: [gtmConfig()], config: {name: 'Page Site'}});
+  assert.equal(titleOf(app), 'GTM Site: privacy choices');
+  assert.equal(app.all.some(node => /Page Site/.test(node.textContent)), false);
+  assert.match(app.logs[0][1], /add it so the banner waits for GTM/);
+  const gtm = runtime({mode: 'gtm', queue: [gtmConfig()], config: {name: 'Page Site'}});
+  assert.equal(titleOf(gtm), 'GTM Site: privacy choices'); assert.equal(gtm.timers.size, 0); assert.deepEqual(gtm.logs, []);
+});
+
+test('switching to the GTM config keeps a matching saved choice and withdraws what it no longer allows', () => {
+  const app = runtime({config: {name: 'Page Site'}}); const seen = [];
+  app.window.MicroConsent.setConsent({analytics: true, functional: true, marketing: true});
+  app.window.MicroConsent.subscribe(state => seen.push(clean(state)));
+  app.window.microConsentQueue.push(gtmConfig({categories: ['analytics', 'marketing']}));
+  assert.deepEqual(app.state(), {analytics: true, marketing: true, doNotSell: false, gpc: false});
+  assert.deepEqual(seen, [{analytics: true, marketing: true, doNotSell: false, gpc: false}], 'one update, without the category GTM left out');
+  assert.equal(app.live(node => node.className === 'mc-banner')[0].hidden, true, 'a saved choice keeps the banner closed');
+  const revised = runtime({config: {}});
+  revised.window.MicroConsent.setConsent({analytics: true});
+  revised.window.microConsentQueue.push(gtmConfig({revision: '2'}));
+  assert.equal(revised.state().analytics, false, 'a new revision asks again');
+  assert.equal(revised.live(node => node.className === 'mc-banner')[0].hidden, false);
+});
+
+test('a GTM config that arrives while the preferences are open waits until they close', () => {
+  const app = runtime({config: {name: 'Page Site'}});
+  app.window.MicroConsent.open(); const dialog = app.live(node => node.id === 'mc-dialog')[0];
+  app.window.microConsentQueue.push(gtmConfig());
+  assert.equal(titleOf(app), 'Page Site: privacy choices'); assert.equal(app.live(node => node.id === 'mc-dialog')[0], dialog);
+  dialog.dispatchEvent({type: 'keydown', key: 'Escape'});
+  assert.equal(titleOf(app), 'GTM Site: privacy choices'); assert.equal(roots(app).length, 1);
+});
+
+test('second, invalid and unmarked config commands are ignored with a console message', () => {
+  const app = runtime({config: {name: 'Page Site'}});
+  app.window.microConsentQueue.push(['config', {name: 'Unmarked'}]);
+  assert.equal(titleOf(app), 'Page Site: privacy choices'); assert.match(app.logs.at(-1)[1], /without \{source: "gtm"\}/);
+  app.window.microConsentQueue.push(gtmConfig({respectGpc: 'yes'}));
+  assert.equal(titleOf(app), 'Page Site: privacy choices'); assert.equal(app.logs.at(-1)[0], 'error');
+  app.window.microConsentQueue.push(gtmConfig(), gtmConfig({name: 'Later'}));
+  assert.equal(titleOf(app), 'GTM Site: privacy choices'); assert.match(app.logs.at(-1)[1], /Ignored a second GTM config/);
+  const waiting = runtime({mode: 'gtm', config: {name: 'Page Site'}});
+  waiting.window.microConsentQueue.push(gtmConfig({consentLifetimeDays: 0}));
+  assert.equal(titleOf(waiting), 'Page Site: privacy choices', 'an invalid GTM config starts the page config now');
+  assert.equal(waiting.timers.size, 0);
+  const bare = runtime({mode: 'gtm'});
+  bare.window.microConsentQueue.push(gtmConfig({consentLifetimeDays: 0}));
+  assert.ok(bare.live(node => node.className === 'mc-error').length, 'without a page config the denied error banner shows');
+  bare.window.MicroConsent.setConsent({analytics: true}); assert.equal(bare.state().analytics, false);
+});
+
+test('the queue keeps its array, replays in order, then runs pushes at once', () => {
+  const order = [], queue = [['onChange', state => order.push(['first', state.analytics])], ['alias', 'SiteConsent'], ['onChange', () => order.push(['second'])], 'junk'];
+  const app = runtime({queue});
+  assert.equal(app.window.microConsentQueue, queue); assert.equal(queue.length, 0);
+  assert.deepEqual(order, [['first', false], ['second']], 'subscribers queued before the start hear its first update once');
+  const late = []; queue.push(['onChange', state => late.push(state.analytics)]);
+  assert.deepEqual(late, [false], 'after the start, onChange is called at once');
+  assert.equal(app.window.SiteConsent, app.window.MicroConsent);
+  assert.match(app.logs.at(-1)[1], /not a command array/);
+  app.window.MicroConsent.setConsent({analytics: true});
+  assert.deepEqual(order.slice(2), [['first', true], ['second']]); assert.deepEqual(late, [false, true]);
+  queue.push(['open']);
+  assert.equal(app.live(node => node.id === 'mc-dialog')[0].open, true);
+  queue.push(['launch']); assert.match(app.logs.at(-1)[1], /unknown command/);
+});
+
+test('alias never overwrites a global and accepts only plain identifiers', () => {
+  const app = runtime({load: false}); app.window.Taken = 'page value'; app.load();
+  const push = name => { const before = app.logs.length; app.window.microConsentQueue.push(['alias', name]); return app.logs.slice(before); };
+  assert.match(push('Taken')[0][1], /already exists/); assert.equal(app.window.Taken, 'page value');
+  for (const name of ['1bad', 'class', 'a.b', 'x'.repeat(65), 7]) assert.match(push(name)[0][1], /not a usable global name/, String(name));
+  assert.deepEqual(push('MicroConsent'), []);
+  assert.deepEqual(push('Consent_1'), []); assert.equal(app.window.Consent_1, app.window.MicroConsent);
+  assert.deepEqual(push('Consent_1'), [], 'repeating an alias is quiet');
+});
+
+const declaration = [
+  {name: '_ga', provider: 'Google', category: 'analytics', purpose: 'Distinguishes visitors.', duration: '2 years'},
+  {name: 'micro_consent_v2', provider: 'This website', category: 'necessary', purpose: 'Keeps your privacy choices.', duration: '1 year'},
+  {name: '<b>chat</b>', provider: 'Chat Co', category: 'functional', purpose: 'Keeps the chat open.', duration: 'Session'}
+];
+
+test('the cookie declaration lists storage under each category and fills declaration elements as text', () => {
+  const app = runtime({load: false, config: {declaration}});
+  const holder = app.document.createElement('div'); holder.appendChild(app.document.createElement('p'));
+  const empty = app.document.createElement('div');
+  app.document.querySelectorAll = selector => { assert.equal(selector, '[data-consent-declaration]'); return [holder]; };
+  app.load();
+  assert.ok(app.text('Cookies and storage: _ga (Google, 2 years)'));
+  assert.ok(app.text('Cookies and storage: <b>chat</b> (Chat Co, Session)'));
+  assert.equal(app.all.some(node => /micro_consent_v2 \(/.test(node.textContent)), false, 'necessary storage is in the table only');
+  assert.equal(holder.children.length, 1);
+  const wrap = holder.children[0]; assert.equal(wrap.className, 'mc-declaration-wrap'); assert.equal(wrap.attributes.role, 'region');
+  const table = wrap.children[0];
+  assert.equal(table.children[0].textContent, 'Cookies and similar storage');
+  assert.deepEqual(table.children[1].children[0].children.map(cell => [cell.textContent, cell.attributes.scope]), [['Name', 'col'], ['Provider', 'col'], ['Category', 'col'], ['Purpose', 'col'], ['Duration', 'col']]);
+  assert.deepEqual(table.children[2].children.map(row => row.children[0].textContent), ['micro_consent_v2', '_ga', '<b>chat</b>'], 'necessary first, then category order');
+  assert.equal(table.children[2].children[0].children[2].textContent, 'Necessary');
+  assert.equal(empty.children.length, 0);
+  app.window.microConsentQueue.push(gtmConfig({declaration: declaration.slice(0, 1), text: {declarationCaption: 'Storage we use'}}));
+  assert.equal(holder.children.length, 1); assert.equal(holder.children[0].children[0].children[0].textContent, 'Storage we use');
+  assert.equal(holder.children[0].children[0].children[2].children.length, 1);
+  app.window.MicroConsent.subscribe(() => {});
+  const none = runtime({load: false, config: {}}); const untouched = none.document.createElement('div'); untouched.appendChild(none.document.createElement('p'));
+  none.document.querySelectorAll = () => [untouched]; none.load();
+  assert.equal(untouched.children.length, 1, 'no declaration leaves the element alone');
+});
+
+test('a malformed declaration fails closed like any other invalid setting', () => {
+  const row = declaration[0];
+  for (const config of [
+    {declaration: {}},
+    {declaration: [{...row, category: 'social'}]},
+    {declaration: [{...row, category: 'none'}]},
+    {declaration: [{...row, extra: 'x'}]},
+    {declaration: [{name: '_ga', provider: 'Google', category: 'analytics', purpose: 'x'}]},
+    {declaration: [{...row, name: 'x'.repeat(121)}]},
+    {declaration: [{...row, purpose: 'x'.repeat(1001)}]},
+    {declaration: Array(101).fill(row)},
+    {declaration: [row], categories: ['marketing']},
+    {gtmWaitMs: 30001},
+    {gtmWaitMs: 1.5},
+    {declaration: [row], text: {categoryCookies: 'No list'}}
+  ]) {
+    const app = runtime({config});
+    assert.ok(app.all.some(node => node.className === 'mc-error'), JSON.stringify(config).slice(0, 80));
+    assert.equal(app.all.some(node => node.className === 'mc-category-cookies'), false);
+    app.window.MicroConsent.setConsent({analytics: true}); assert.equal(app.state().analytics, false);
+  }
+});
+
+test('a config shaped like the GTM template sends, declaration included, starts without errors', () => {
+  const config = {
+    name: 'Site', respectGpc: true, categories: ['analytics', 'functional', 'marketing'], layout: 'bar',
+    regions: [{id: 'gtm-implicit-us', name: 'Opt-out region', consentType: 'implicit_us', defaultGranted: ['analytics']}], defaultRegion: 'gtm-implicit-us',
+    declaration: [{name: '_ga', provider: 'Google', category: 'analytics', purpose: 'Counts visits', duration: '2 years'}]
+  };
+  const calls = [];
+  const app = runtime({mode: 'gtm', queue: [['onChange', state => calls.push(clean(state))], ['config', config, {source: 'gtm'}], ['alias', 'SiteConsent']]});
+  assert.deepEqual(app.logs, []); assert.equal(app.live(node => node.className === 'mc-error').length, 0);
+  assert.deepEqual(calls, [{analytics: true, functional: false, marketing: false, doNotSell: false, gpc: false}]);
+  assert.ok(app.text('Cookies and storage: _ga (Google, 2 years)'));
+  assert.equal(app.window.SiteConsent, app.window.MicroConsent);
 });

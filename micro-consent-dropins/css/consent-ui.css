@@ -69,3 +69,11 @@
 }
 @media (max-width: 36rem) { .mc-banner, .mc-dialog { padding: 1rem; } .mc-actions { flex-direction: column; } .mc-actions .mc-button { flex-basis: auto; width: 100%; } }
 @media (prefers-reduced-motion: reduce) { .mc-root * { scroll-behavior: auto; } }
+/* The cookie declaration under each category in the preferences. */
+.mc-category-cookies { flex-basis: 100%; font-size: .875rem; opacity: .85; padding-left: 1.85rem; }
+/* The full declaration table on the website's cookie policy page. It sits
+   outside .mc-root and takes the page's own text styles. */
+.mc-declaration-wrap { max-width: 100%; overflow-x: auto; }
+.mc-declaration { border-collapse: collapse; width: 100%; }
+.mc-declaration caption { font-weight: 600; text-align: left; padding: .5rem 0; }
+.mc-declaration th, .mc-declaration td { border: 1px solid currentColor; padding: .5rem .6rem; text-align: left; vertical-align: top; }
