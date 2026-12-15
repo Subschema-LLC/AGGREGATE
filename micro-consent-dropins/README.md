@@ -60,6 +60,8 @@ its nonce. If embedding the JavaScript inline, include the stylesheet explicitly
 | `buttons` | `{show: ['reject', 'accept', 'manage'], reopen: 'bottom-right'}`. |
 | `layout` | `'card'`. Or `'bar'`; see [layout and other tags](#layout-and-other-tags). |
 | `externalTags` | `[]`. Tags your website loads itself; see [layout and other tags](#layout-and-other-tags). |
+| `declaration` | `[]`. Cookies and similar storage, at most 100 rows; see [cookie declaration](#cookie-declaration). |
+| `gtmWaitMs` | `2000`. Only in [GTM mode](#google-tag-manager-mode): how long to wait for the template before this page config takes over; 0–30000. |
 
 An unknown or invalid setting keeps every optional category denied and shows a
 configuration error in the banner, so check the page after editing.
@@ -78,6 +80,89 @@ country from their IP address or browser language. Its GPC support forces
 Neither the signal nor its absence grants analytics consent. Connect relevant
 providers to the choice; a boolean alone does not fulfill every sale, sharing,
 or targeted-advertising obligation.
+
+## Google Tag Manager mode
+
+The banner works on its own with the script tag above: it starts with
+`window.MicroConsentConfig`, or with the built-in opt-in defaults when the page
+sets none. Sites that configure it from the MicroConsent GTM tag template add one
+attribute to the same tag:
+
+```html
+<script src="/micro-consent-dropins/js/consent-ui.js" defer referrerpolicy="no-referrer"
+  data-micro-consent-mode="gtm"></script>
+```
+
+With `data-micro-consent-mode="gtm"` the banner paints nothing and grants nothing
+until the template's settings arrive. Any other value logs a console warning and
+runs as if the attribute were absent.
+
+- **Template settings win.** The template sends its settings with
+  `['config', settings, {source: 'gtm'}]`. They replace the page config whole,
+  once per page; a second one, or a `config` command without `{source: 'gtm'}`,
+  is ignored with a console warning.
+- **Fallback.** If the page also sets `MicroConsentConfig`, that config takes over
+  after `gtmWaitMs` (default 2000 ms), for example when an ad blocker stopped GTM.
+  With no page config the banner keeps waiting, denied, and logs one warning
+  after 5 seconds.
+- **Late settings switch in place.** If the template's settings arrive after the
+  banner started (the fallback ran, or the page has the template but not the
+  attribute, which logs a warning to add it), the banner re-renders inside its one
+  root: never a second banner. A saved choice carries over when the storage key
+  and revision match; categories the new settings leave out are withdrawn in one
+  update. If the preferences dialog is open, the switch waits until it closes.
+- **Invalid template settings** are ignored with a console error. In GTM mode the
+  page config, or without one the denied error banner, starts at once.
+- **Region comes only from configuration.** The banner never detects location.
+  The template passes the region GTM resolved; a standalone page lists its own
+  `regions`. Without them every visitor gets the opt-in banner.
+
+The template talks to the banner through `window.microConsentQueue`, an array
+used like `dataLayer`. Anything may push to it before or after the banner loads;
+queued commands run in order, and later pushes run at once:
+
+```javascript
+(window.microConsentQueue = window.microConsentQueue || []).push(
+  ['onChange', function (state) { /* same state as getState() */ }],
+  ['alias', 'SiteConsent'], // also expose the API as window.SiteConsent
+  ['open']                  // open the preferences
+);
+```
+
+`onChange` subscribes and hears the first state once the banner starts, or at once
+if it already has. `alias` takes a plain identifier and never overwrites a global
+the banner did not create.
+
+## Cookie declaration
+
+`declaration` lists the cookies and similar storage the site uses, kept by hand:
+
+```javascript
+declaration: [
+  {name: '_ga', provider: 'Google', category: 'analytics',
+   purpose: 'Distinguishes visitors for Google Analytics.', duration: '2 years'}
+]
+```
+
+Every row needs exactly those five fields. `category` is a configured category,
+or `necessary` for storage that needs no choice; `name`, `provider` and
+`duration` are up to 120 bytes and `purpose` up to 1000. Any other shape is an
+invalid setting.
+
+The preferences list each row under its category ("Cookies and storage: _ga
+(Google, 2 years)"). On a cookie policy page, any element with the
+`data-consent-declaration` attribute gets the full table, necessary storage
+first, replacing what the element held:
+
+```html
+<div data-consent-declaration></div>
+```
+
+The table's wording uses the text keys `declarationCaption`, `declarationName`,
+`declarationProvider`, `declarationCategory`, `declarationPurpose`,
+`declarationDuration`, `declarationNecessary` and `categoryCookies` (which must
+keep `{cookies}`). These keys are set in `MicroConsentConfig` or the template;
+the server's wording settings do not include them yet.
 
 ## Wording, colors and buttons
 
@@ -350,7 +435,12 @@ window.MicroConsent.openRequests(); // Request UI is available only with a valid
 unsubscribe();
 ```
 
-Startup emits `micro-consent-ready` on `document`; changes emit `privacy_update`
+Commands sent through `window.microConsentQueue` are described under
+[Google Tag Manager mode](#google-tag-manager-mode). Before the banner starts (GTM
+mode, waiting), `getState()` reports every category denied and `setConsent()` is
+ignored with a console warning.
+
+Startup emits `micro-consent-ready` on `document`, when the banner starts; changes emit `privacy_update`
 on `window`. A respected active GPC signal prevents clearing `doNotSell` or
 re-enabling marketing through the API. Legacy `consentWatchers` integrations from
 the old prototype should migrate to the API above.

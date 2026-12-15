@@ -8,6 +8,7 @@
   var scriptNonce = script && script.nonce;
   var absent = {};
   var validConfig = true;
+  var input = {};
   var reserved = ['none', 'gpc', 'doNotSell', 'constructor', 'prototype', '__proto__'];
 
   function record(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
@@ -36,21 +37,9 @@
   function grantUrl(value) {
     return value === '' || (policyUrl(value) && !/[?#]/.test(value));
   }
-  var input = own(window, 'MicroConsentConfig');
-  if (input === absent) input = {};
-  if (!record(input)) { validConfig = false; input = {}; }
-  var keys = ['name', 'privacyPolicyUrl', 'formspreeEndpoint', 'grantUrl', 'grantSiteKey', 'categories', 'respectGpc', 'consentLifetimeDays', 'revision', 'storageKey', 'aggregateNamespace', 'text', 'theme', 'buttons', 'layout', 'externalTags', 'regions', 'defaultRegion', 'consentType', 'closeButton', 'defaultGranted'];
-  try {
-    Object.getOwnPropertyNames(input).forEach(function (key) {
-      if (keys.indexOf(key) === -1 || own(input, key) === absent) validConfig = false;
-    });
-  } catch (error) { validConfig = false; }
-  function option(key, fallback, check) {
-    var value = own(input, key);
-    if (value === absent) return fallback;
-    if (!check(value)) { validConfig = false; return fallback; }
-    return value;
-  }
+  // One schema for both sources: window.MicroConsentConfig on the page, and the
+  // GTM template's ['config', cfg, {source: 'gtm'}] through the queue.
+  var keys = ['name', 'privacyPolicyUrl', 'formspreeEndpoint', 'grantUrl', 'grantSiteKey', 'categories', 'respectGpc', 'consentLifetimeDays', 'revision', 'storageKey', 'aggregateNamespace', 'text', 'theme', 'buttons', 'layout', 'externalTags', 'regions', 'defaultRegion', 'consentType', 'closeButton', 'defaultGranted', 'gtmWaitMs', 'declaration'];
   // Default wording. Keep in step with ConsentAppearance::DEFAULT_TEXT (a test compares them).
   var defaultText = {
     "title": "{name}: privacy choices",
@@ -101,8 +90,20 @@
     "requestGrantSending": "Sending your request to this website’s GRANT install…",
     "requestGrantSent": "Check your email: this website’s GRANT install sent you a link to confirm this request. Nothing is acted on until you open it, and confirming it does not erase stored data."
   };
+  // Wording for the cookie declaration. It is not part of the server's wording
+  // list, so it lives apart from defaultText; text overrides it the same way.
+  var declarationText = {
+    "declarationCaption": "Cookies and similar storage",
+    "declarationName": "Name",
+    "declarationProvider": "Provider",
+    "declarationCategory": "Category",
+    "declarationPurpose": "Purpose",
+    "declarationDuration": "Duration",
+    "declarationNecessary": "Necessary",
+    "categoryCookies": "Cookies and storage: {cookies}"
+  };
   // Labels allow 120 UTF-8 bytes; paragraphs and messages allow 1,000.
-  var labelKeys = ["title", "privacyLink", "reject", "accept", "manage", "save", "reopen", "close", "dismiss", "dismissReject", "settingsLabel", "preferencesTab", "requestsTab", "categoriesLegend", "categories", "categoryTags", "requestEmail", "requestType", "requestAccess", "requestDelete", "requestCorrect", "requestOptOut", "requestMessage", "requestSubmit"];
+  var labelKeys = ["declarationCaption", "declarationName", "declarationProvider", "declarationCategory", "declarationPurpose", "declarationDuration", "declarationNecessary", "categoryCookies", "title", "privacyLink", "reject", "accept", "manage", "save", "reopen", "close", "dismiss", "dismissReject", "settingsLabel", "preferencesTab", "requestsTab", "categoriesLegend", "categories", "categoryTags", "requestEmail", "requestType", "requestAccess", "requestDelete", "requestCorrect", "requestOptOut", "requestMessage", "requestSubmit"];
   var themeDefaults = {background: '#FFFFFF', text: '#17212D', accent: '#174F85', border: '#B7C1CE', buttonBackground: '#FFFFFF', buttonText: '#174F85', buttonBorder: '#174F85'};
   var buttonNames = ['reject', 'accept', 'manage'];
   var reopenPositions = ['bottom-left', 'bottom-right', 'hidden'];
@@ -130,7 +131,7 @@
     var entries = record(value) ? names(value) : null;
     return !!entries && entries.every(function (key) {
       var entry = own(value, key);
-      if (!Object.prototype.hasOwnProperty.call(defaultText, key) || entry === absent) return false;
+      if ((!Object.prototype.hasOwnProperty.call(defaultText, key) && !Object.prototype.hasOwnProperty.call(declarationText, key)) || entry === absent) return false;
       if (key === 'details') {
         return Array.isArray(entry) && entry.length <= 4 && entry.every(function (paragraph) { return boundedText(paragraph, 1000, false); });
       }
@@ -141,6 +142,7 @@
         });
       }
       if (key === 'categoryTags' && (typeof entry !== 'string' || entry.indexOf('{tags}') === -1)) return false;
+      if (key === 'categoryCookies' && (typeof entry !== 'string' || entry.indexOf('{cookies}') === -1)) return false;
       return boundedText(entry, labelKeys.indexOf(key) === -1 ? 1000 : 120, false);
     });
   }
@@ -175,6 +177,20 @@
       seen.push(id);
       return boundedText(own(tag, 'name'), 120, false) && typeof category === 'string'
         && /^[a-z][a-z0-9_-]{0,31}$/.test(category) && reserved.indexOf(category) === -1;
+    });
+  }
+  // Cookie declaration rows: every field is required plain text. The category
+  // is one the banner asks about, or necessary for storage that needs no choice.
+  var declarationFields = ['name', 'provider', 'category', 'purpose', 'duration'];
+  function validDeclaration(value) {
+    if (!Array.isArray(value) || value.length > 100) return false;
+    return value.every(function (row) {
+      var entries = record(row) ? names(row) : null;
+      if (!entries || !entries.every(function (key) { return declarationFields.indexOf(key) !== -1; })) return false;
+      var category = own(row, 'category');
+      return boundedText(own(row, 'name'), 120, false) && boundedText(own(row, 'provider'), 120, false)
+        && boundedText(own(row, 'duration'), 120, false) && boundedText(own(row, 'purpose'), 1000, false)
+        && typeof category === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(category) && reserved.indexOf(category) === -1;
     });
   }
   // The first three are current; explicit and implicit are older names.
@@ -219,53 +235,107 @@
       return true;
     });
   }
-  var config = {
-    name: option('name', 'Privacy choices', function (value) { return boundedText(value, 120, false); }),
-    privacyPolicyUrl: option('privacyPolicyUrl', '', policyUrl),
-    formspreeEndpoint: option('formspreeEndpoint', '', function (value) {
-      return boundedText(value, 2048, true) && (value === '' || /^https:\/\/formspree\.io\/f\/[A-Za-z0-9]+$/.test(value));
-    }),
-    grantUrl: option('grantUrl', '', grantUrl),
-    grantSiteKey: option('grantSiteKey', '', function (value) { return value === '' || (typeof value === 'string' && /^gsk_[0-9a-f]{40}$/.test(value)); }),
-    categories: option('categories', ['analytics', 'functional', 'marketing'], function (value) {
-      return Array.isArray(value) && value.length > 0 && value.length <= 10 && value.indexOf('analytics') !== -1
-        && value.every(function (category, index) {
-          return boundedText(category, 32, false) && /^[a-z][a-z0-9_-]{0,31}$/.test(category)
-            && reserved.indexOf(category) === -1 && value.indexOf(category) === index;
-        });
-    }),
-    respectGpc: option('respectGpc', true, function (value) { return typeof value === 'boolean'; }),
-    consentLifetimeDays: option('consentLifetimeDays', 180, function (value) { return Number.isInteger(value) && value >= 1 && value <= 365; }),
-    revision: option('revision', '1', function (value) { return boundedText(value, 64, false); }),
-    storageKey: option('storageKey', 'micro_consent_v2', function (value) { return boundedText(value, 191, false); }),
-    aggregateNamespace: option('aggregateNamespace', 'Aggregate', function (value) { return boundedText(value, 120, false) && reserved.indexOf(value) === -1; }),
-    text: option('text', {}, validText),
-    theme: option('theme', {}, validTheme),
-    buttons: option('buttons', {}, validButtons),
-    layout: option('layout', 'card', function (value) { return value === 'card' || value === 'bar'; }),
-    externalTags: option('externalTags', [], validExternalTags),
-    regions: option('regions', [], validRegions),
-    defaultRegion: option('defaultRegion', '', function (value) { return typeof value === 'string' && /^[a-z0-9_-]{0,32}$/.test(value); }),
-    consentType: option('consentType', 'explicit_eu', validConsentType),
-    closeButton: option('closeButton', '', validCloseButton),
-    defaultGranted: option('defaultGranted', null, validCategoryList)
-  };
-  // The request form sends to one provider: Formspree, or GRANT with both its
-  // address and site key. Half a GRANT setting, or both providers, fails closed.
-  if (!config.grantUrl !== !config.grantSiteKey || (config.formspreeEndpoint && config.grantUrl)) validConfig = false;
-  config.grantUrl = config.grantUrl.replace(/\/+$/, '');
-  // A tag waiting for a category the banner does not ask about could never run.
-  if (!config.externalTags.every(function (tag) { return config.categories.indexOf(tag.category) !== -1; })) validConfig = false;
-  // Invalid settings deny everything, so no tag is listed or started.
-  if (!validConfig) config.externalTags = [];
-  var requestProvider = !validConfig ? '' : config.formspreeEndpoint ? 'formspree' : config.grantUrl ? 'grant' : '';
-  var rawRegions = Array.isArray(config.regions) ? config.regions : [];
-  var regions = [];
-  rawRegions.forEach(function (r) {
-    if (r && typeof r === 'object' && typeof r.id === 'string' && typeof r.name === 'string') {
-      regions.push(r);
+  // Validates one configuration without applying it. Anything invalid fails
+  // closed: every optional category stays denied and the banner says so.
+  function parse(source) {
+    var priorValid = validConfig, priorInput = input;
+    validConfig = true;
+    input = source === absent || source === undefined ? {} : source;
+    if (!record(input)) { validConfig = false; input = {}; }
+    try {
+      Object.getOwnPropertyNames(input).forEach(function (key) {
+        if (keys.indexOf(key) === -1 || own(input, key) === absent) validConfig = false;
+      });
+    } catch (error) { validConfig = false; }
+    function option(key, fallback, check) {
+      var value = own(input, key);
+      if (value === absent) return fallback;
+      if (!check(value)) { validConfig = false; return fallback; }
+      return value;
     }
-  });
+    var parsed = {
+      name: option('name', 'Privacy choices', function (value) { return boundedText(value, 120, false); }),
+      privacyPolicyUrl: option('privacyPolicyUrl', '', policyUrl),
+      formspreeEndpoint: option('formspreeEndpoint', '', function (value) {
+        return boundedText(value, 2048, true) && (value === '' || /^https:\/\/formspree\.io\/f\/[A-Za-z0-9]+$/.test(value));
+      }),
+      grantUrl: option('grantUrl', '', grantUrl),
+      grantSiteKey: option('grantSiteKey', '', function (value) { return value === '' || (typeof value === 'string' && /^gsk_[0-9a-f]{40}$/.test(value)); }),
+      categories: option('categories', ['analytics', 'functional', 'marketing'], function (value) {
+        return Array.isArray(value) && value.length > 0 && value.length <= 10 && value.indexOf('analytics') !== -1
+          && value.every(function (category, index) {
+            return boundedText(category, 32, false) && /^[a-z][a-z0-9_-]{0,31}$/.test(category)
+              && reserved.indexOf(category) === -1 && value.indexOf(category) === index;
+          });
+      }),
+      respectGpc: option('respectGpc', true, function (value) { return typeof value === 'boolean'; }),
+      consentLifetimeDays: option('consentLifetimeDays', 180, function (value) { return Number.isInteger(value) && value >= 1 && value <= 365; }),
+      revision: option('revision', '1', function (value) { return boundedText(value, 64, false); }),
+      storageKey: option('storageKey', 'micro_consent_v2', function (value) { return boundedText(value, 191, false); }),
+      aggregateNamespace: option('aggregateNamespace', 'Aggregate', function (value) { return boundedText(value, 120, false) && reserved.indexOf(value) === -1; }),
+      text: option('text', {}, validText),
+      theme: option('theme', {}, validTheme),
+      buttons: option('buttons', {}, validButtons),
+      layout: option('layout', 'card', function (value) { return value === 'card' || value === 'bar'; }),
+      externalTags: option('externalTags', [], validExternalTags),
+      regions: option('regions', [], validRegions),
+      defaultRegion: option('defaultRegion', '', function (value) { return typeof value === 'string' && /^[a-z0-9_-]{0,32}$/.test(value); }),
+      consentType: option('consentType', 'explicit_eu', validConsentType),
+      closeButton: option('closeButton', '', validCloseButton),
+      defaultGranted: option('defaultGranted', null, validCategoryList),
+      gtmWaitMs: option('gtmWaitMs', 2000, function (value) { return Number.isInteger(value) && value >= 0 && value <= 30000; }),
+      declaration: option('declaration', [], validDeclaration)
+    };
+    // The request form sends to one provider: Formspree, or GRANT with both its
+    // address and site key. Half a GRANT setting, or both providers, fails closed.
+    if (!parsed.grantUrl !== !parsed.grantSiteKey || (parsed.formspreeEndpoint && parsed.grantUrl)) validConfig = false;
+    parsed.grantUrl = parsed.grantUrl.replace(/\/+$/, '');
+    // A tag waiting for a category the banner does not ask about could never run.
+    if (!parsed.externalTags.every(function (tag) { return parsed.categories.indexOf(tag.category) !== -1; })) validConfig = false;
+    // A declared cookie belongs to a category the banner asks about, or necessary.
+    if (!parsed.declaration.every(function (row) { return row.category === 'necessary' || parsed.categories.indexOf(row.category) !== -1; })) validConfig = false;
+    // Invalid settings deny everything, so no tag is listed or started.
+    if (!validConfig) { parsed.externalTags = []; parsed.declaration = []; }
+    parsed.name = parsed.name.trim();
+    parsed.revision = parsed.revision.trim();
+    parsed.categories = parsed.categories.slice();
+    var result = {valid: validConfig, config: parsed, input: input};
+    validConfig = priorValid; input = priorInput;
+    return result;
+  }
+  // The configuration in use. adopt() replaces it whole, so a GTM config that
+  // arrives after the banner started takes over in place.
+  var config, requestProvider, regions, currentRegion, regionStorageKey, dismissKey, dismissed, reopenPosition;
+  var choices = Object.create(null);
+  function adopt(result) {
+    validConfig = result.valid; input = result.input; config = result.config;
+    requestProvider = !validConfig ? '' : config.formspreeEndpoint ? 'formspree' : config.grantUrl ? 'grant' : '';
+    regions = [];
+    (Array.isArray(config.regions) ? config.regions : []).forEach(function (r) {
+      if (r && typeof r === 'object' && typeof r.id === 'string' && typeof r.name === 'string') regions.push(r);
+    });
+    regionStorageKey = config.storageKey + ':region';
+    var savedRegionId = (function () {
+      try { return window.localStorage.getItem(regionStorageKey); } catch (e) { return null; }
+    })();
+    currentRegion = (function () {
+      if (regions.length === 0) return null;
+      if (savedRegionId && getRegion(savedRegionId)) return getRegion(savedRegionId);
+      var defId = typeof config.defaultRegion === 'string' ? config.defaultRegion : config.default_region;
+      if (defId && getRegion(defId)) return getRegion(defId);
+      for (var j = 0; j < regions.length; j++) {
+        if (regions[j].default === true) return regions[j];
+      }
+      return regions[0];
+    })();
+    dismissKey = config.storageKey + ':dismissed';
+    dismissed = (function () {
+      try { return window.sessionStorage.getItem(dismissKey) === '1'; } catch (error) { return false; }
+    })();
+    reopenPosition = own(config.buttons, 'reopen') === absent ? 'bottom-right' : own(config.buttons, 'reopen');
+    choices = Object.create(null);
+    config.categories.forEach(function (category) { choices[category] = false; });
+  }
 
   function getRegion(id) {
     for (var i = 0; i < regions.length; i++) {
@@ -273,22 +343,6 @@
     }
     return null;
   }
-
-  var regionStorageKey = config.storageKey + ':region';
-  var savedRegionId = (function () {
-    try { return window.localStorage.getItem(regionStorageKey); } catch (e) { return null; }
-  })();
-
-  var currentRegion = (function () {
-    if (regions.length === 0) return null;
-    if (savedRegionId && getRegion(savedRegionId)) return getRegion(savedRegionId);
-    var defId = typeof config.defaultRegion === 'string' ? config.defaultRegion : config.default_region;
-    if (defId && getRegion(defId)) return getRegion(defId);
-    for (var j = 0; j < regions.length; j++) {
-      if (regions[j].default === true) return regions[j];
-    }
-    return regions[0];
-  })();
 
   // implicit_us: a notice; default categories (analytics unless configured)
   // start granted. explicit_us and explicit_eu (the default): every optional
@@ -323,10 +377,6 @@
   }
   // Closing without a choice hides the banner for this tab's session without
   // saving anything, so the default consent stays in effect and nothing identifies the visitor.
-  var dismissKey = config.storageKey + ':dismissed';
-  var dismissed = (function () {
-    try { return window.sessionStorage.getItem(dismissKey) === '1'; } catch (error) { return false; }
-  })();
   function dismissedForSession() {
     return dismissed && closeAction() === 'dismiss';
   }
@@ -337,7 +387,8 @@
     if (value === absent) {
       value = own(config.text, key);
     }
-    var result = typeof value === 'string' ? value.trim() : defaultText[key];
+    var result = typeof value === 'string' ? value.trim()
+      : Object.prototype.hasOwnProperty.call(defaultText, key) ? defaultText[key] : declarationText[key];
     if (key === 'title') result = result.split('{name}').join(config.name.trim());
     if (key === 'storageNotice') result = result.split('{days}').join(String(config.consentLifetimeDays));
     return result;
@@ -369,12 +420,6 @@
     if (show !== absent && Array.isArray(show)) return show.slice();
     return own(config.buttons, 'show') === absent ? buttonNames.slice() : own(config.buttons, 'show').slice();
   }
-  var shownButtons = currentShownButtons();
-  var reopenPosition = own(config.buttons, 'reopen') === absent ? 'bottom-right' : own(config.buttons, 'reopen');
-  config.name = config.name.trim();
-  config.revision = config.revision.trim();
-  config.categories = config.categories.slice();
-  var choices = Object.create(null);
   var visitorOptOut = false;
   var chosen = false;
   var storageAvailable = true;
@@ -386,7 +431,6 @@
   var pendingOpen = null;
   var priorFocus;
   var openPanel = false;
-  config.categories.forEach(function (category) { choices[category] = false; });
 
   function gpc() {
     try { return config.respectGpc && window.navigator.globalPrivacyControl === true; }
@@ -525,7 +569,9 @@
     enforceSignals();
     scheduleExpiry();
   }
-  if (validConfig) {
+  function restoreSaved() {
+    storageAvailable = true;
+    if (!validConfig) return;
     try { restore(window.localStorage.getItem(config.storageKey)); }
     catch (error) { storageAvailable = false; deny(); }
   }
@@ -538,6 +584,8 @@
     opener.setAttribute('aria-expanded', 'false');
     if (priorFocus && typeof priorFocus.focus === 'function') priorFocus.focus();
     else opener.focus();
+    // A GTM config that arrived while the dialog was open takes over now.
+    if (pendingSwitch) { var next = pendingSwitch; pendingSwitch = null; switchTo(next); }
   }
   function renderState() {
     if (!root) return;
@@ -554,6 +602,7 @@
     gpcNotice.hidden = !state.gpc;
   }
   function setConsent(value) {
+    if (!started) { log('warn', 'Ignored a choice made before the settings arrived.'); return; }
     config.categories.forEach(function (category) { choices[category] = validConfig && own(value, category) === true; });
     var optOut = own(value, 'doNotSell');
     if (typeof optOut === 'boolean') visitorOptOut = optOut;
@@ -631,6 +680,7 @@
   }
 
   function setRegion(id) {
+    if (!started) return;
     var reg = getRegion(id);
     if (!reg) return;
     currentRegion = reg;
@@ -643,22 +693,23 @@
     updateUiText();
   }
 
-  window.MicroConsent = {
+  function subscribe(callback) {
+    if (typeof callback !== 'function') return function () {};
+    subscribers.push(callback);
+    return function () { subscribers = subscribers.filter(function (entry) { return entry !== callback; }); };
+  }
+  var api = {
     getState: getState,
     setConsent: setConsent,
     getRegion: function () { return currentRegion ? currentRegion.id : null; },
     setRegion: setRegion,
-    subscribe: function (callback) {
-      if (typeof callback !== 'function') return function () {};
-      subscribers.push(callback);
-      return function () { subscribers = subscribers.filter(function (entry) { return entry !== callback; }); };
-    },
+    subscribe: subscribe,
     open: function () { open(false); },
     openRequests: function () { open(true); }
   };
-  notify();
-  document.dispatchEvent(new CustomEvent('micro-consent-ready'));
+  window.MicroConsent = api;
   window.addEventListener('storage', function (event) {
+    if (!started) return;
     if (event.key === regionStorageKey && event.newValue) {
       setRegion(event.newValue);
       return;
@@ -671,7 +722,7 @@
     notify(); renderState();
     if (status) status.textContent = t('statusOtherTab');
   });
-  window.addEventListener('focus', function () { getState(); enforceSignals(); notify(); renderState(); });
+  window.addEventListener('focus', function () { if (!started) return; getState(); enforceSignals(); notify(); renderState(); });
 
   function element(tag, text, className) {
     var node = document.createElement(tag);
@@ -838,10 +889,22 @@
       style.referrerPolicy = 'no-referrer'; document.head.appendChild(style);
     }
     root = element('div', null, 'mc-root');
+    build();
+    document.body.appendChild(root);
+    if (pendingOpen) { var requested = pendingOpen; pendingOpen = null; open(requested === 'requests'); }
+  }
+  // Builds the banner, reopen button, dialog and status inside the one root. A
+  // GTM config that arrives later rebuilds them here, so there is never a second banner.
+  function build() {
+    while (root.lastChild) root.removeChild(root.lastChild);
+    bannerButtons = {}; checkboxes = Object.create(null);
+    regionSelect = null; requestTab = null; requests = null;
     // Validated #RRGGBB colors reach the stylesheet through CSSOM, which CSP allows.
-    names(config.theme).forEach(function (key) {
-      if (root.style && typeof root.style.setProperty === 'function') {
-        root.style.setProperty('--mc-' + key.replace(/[A-Z]/g, function (letter) { return '-' + letter.toLowerCase(); }), hexColor(config.theme[key]));
+    names(themeDefaults).forEach(function (key) {
+      var property = '--mc-' + key.replace(/[A-Z]/g, function (letter) { return '-' + letter.toLowerCase(); });
+      if (root.style && typeof root.style.removeProperty === 'function') root.style.removeProperty(property);
+      if (own(config.theme, key) !== absent && root.style && typeof root.style.setProperty === 'function') {
+        root.style.setProperty(property, hexColor(config.theme[key]));
       }
     });
     banner = element('section', null, 'mc-banner' + (config.layout === 'bar' ? ' mc-banner--bar' : '')); banner.setAttribute('aria-labelledby', 'mc-banner-title');
@@ -904,6 +967,8 @@
       row.appendChild(element('span', categoryLabel(category)));
       var tagList = tagNames(category);
       if (tagList.length) row.appendChild(element('span', t('categoryTags').split('{tags}').join(tagList.join(', ')), 'mc-category-tags'));
+      var cookies = declaredIn(category).map(function (entry) { return entry.name.trim() + ' (' + entry.provider.trim() + ', ' + entry.duration.trim() + ')'; });
+      if (cookies.length) row.appendChild(element('span', t('categoryCookies').split('{cookies}').join(cookies.join('; ')), 'mc-category-cookies'));
       fields.appendChild(row);
     });
     preferences.appendChild(fields);
@@ -939,10 +1004,197 @@
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     });
     status = element('p', '', 'mc-status'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
-    root.appendChild(banner); root.appendChild(opener); root.appendChild(dialog); root.appendChild(status); document.body.appendChild(root);
+    root.appendChild(banner); root.appendChild(opener); root.appendChild(dialog); root.appendChild(status);
     selectPanel(false); renderState();
-    if (pendingOpen) { var requested = pendingOpen; pendingOpen = null; open(requested === 'requests'); }
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount, {once: true});
-  else mount();
+
+  // The cookie declaration: listed under each category in the preferences, and
+  // as a full table in any element with data-consent-declaration (anything
+  // already inside it is replaced). Every value is set as plain text.
+  var declarationTargets = [];
+  function declaredIn(category) {
+    return config.declaration.filter(function (row) { return row.category === category; });
+  }
+  function declarationLabel(category) {
+    return category === 'necessary' ? t('declarationNecessary') : categoryLabel(category);
+  }
+  function renderDeclarations() {
+    var found;
+    try { found = document.querySelectorAll('[data-consent-declaration]'); } catch (error) { return; }
+    Array.prototype.forEach.call(found || [], function (target) {
+      var rendered = declarationTargets.indexOf(target) !== -1;
+      if (!config.declaration.length && !rendered) return;
+      while (target.lastChild) target.removeChild(target.lastChild);
+      if (!rendered) declarationTargets.push(target);
+      if (!config.declaration.length) return;
+      // The table scrolls sideways on narrow screens; the region lets keyboards scroll it.
+      var wrap = element('div', null, 'mc-declaration-wrap');
+      wrap.setAttribute('role', 'region'); wrap.setAttribute('aria-label', t('declarationCaption')); wrap.tabIndex = 0;
+      var table = element('table', null, 'mc-declaration');
+      table.appendChild(element('caption', t('declarationCaption')));
+      var head = element('thead'), headings = element('tr');
+      ['declarationName', 'declarationProvider', 'declarationCategory', 'declarationPurpose', 'declarationDuration'].forEach(function (key) {
+        var cell = element('th', t(key)); cell.setAttribute('scope', 'col'); headings.appendChild(cell);
+      });
+      head.appendChild(headings); table.appendChild(head);
+      var body = element('tbody');
+      ['necessary'].concat(config.categories).forEach(function (category) {
+        declaredIn(category).forEach(function (entry) {
+          var row = element('tr');
+          [entry.name, entry.provider, declarationLabel(category), entry.purpose, entry.duration].forEach(function (value) {
+            row.appendChild(element('td', value.trim()));
+          });
+          body.appendChild(row);
+        });
+      });
+      table.appendChild(body); wrap.appendChild(table); target.appendChild(wrap);
+    });
+  }
+
+  function log(level, message) {
+    try {
+      var output = window.console;
+      if (output && typeof output[level] === 'function') output[level]('MicroConsent: ' + message);
+    } catch (error) {}
+  }
+  var started = false;
+  var pendingSwitch = null;
+  // Applies the first configuration: restores a saved choice, tells connected
+  // tools once, and shows the banner.
+  function startWith(result) {
+    if (started) return;
+    clearWaiting();
+    adopt(result);
+    started = true;
+    restoreSaved();
+    notify();
+    renderDeclarations();
+    document.dispatchEvent(new CustomEvent('micro-consent-ready'));
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount, {once: true});
+    else mount();
+  }
+  // GTM's config replaces the one in use, in place. A saved choice carries over
+  // when the storage key and revision match; grants only the earlier config
+  // allowed are withdrawn with one update. The open dialog is never rebuilt.
+  function switchTo(result) {
+    if (openPanel) { pendingSwitch = result; return; }
+    deny();
+    adopt(result);
+    restoreSaved();
+    notify();
+    renderDeclarations();
+    if (!root) return;
+    // Keyboard focus inside the old banner moves to the same place in the new one.
+    var focused = false;
+    try { focused = typeof root.contains === 'function' && root.contains(document.activeElement); } catch (error) {}
+    build();
+    if (focused) {
+      var target = !banner.hidden ? bannerButtons.reject : !opener.hidden ? opener : null;
+      if (target && typeof target.focus === 'function') target.focus();
+    }
+  }
+
+  // The command queue, used like dataLayer: (window.microConsentQueue =
+  // window.microConsentQueue || []).push([...]). The library keeps the same array,
+  // because GTM's createQueue holds a reference, runs what was queued in order,
+  // then replaces push so later commands run at once.
+  var reservedWords = ('break case catch class const continue debugger default delete do else enum export extends false '
+    + 'finally for function if implements import in instanceof interface let new null package private protected public '
+    + 'return static super switch this throw true try typeof var void while with yield await arguments eval undefined '
+    + 'NaN Infinity').split(' ');
+  var aliases = [];
+  // ['alias', name] also exposes the API as window[name]; a global the library
+  // did not create is never overwritten.
+  function alias(name) {
+    if (typeof name !== 'string' || !/^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/.test(name) || reservedWords.indexOf(name) !== -1) {
+      log('warn', 'Ignored an alias that is not a usable global name.'); return;
+    }
+    if (aliases.indexOf(name) !== -1 || own(window, name) === api) return;
+    var taken = true;
+    try { taken = name in window; } catch (error) {}
+    if (taken) { log('warn', 'Did not alias ' + name + ': that global already exists.'); return; }
+    try { window[name] = api; aliases.push(name); } catch (error) { log('warn', 'Could not alias ' + name + '.'); }
+  }
+  var mode = (function () {
+    var value = null;
+    try {
+      if (script && typeof script.getAttribute === 'function') value = script.getAttribute('data-micro-consent-mode');
+      else if (!script && typeof document.querySelector === 'function') {
+        var tagged = document.querySelector('script[data-micro-consent-mode]');
+        value = tagged ? tagged.getAttribute('data-micro-consent-mode') : null;
+      }
+    } catch (error) { value = null; }
+    if (value === null || value === undefined) return 'standalone';
+    if (value === 'gtm') return 'gtm';
+    log('warn', 'Unknown data-micro-consent-mode "' + String(value).slice(0, 40) + '"; running standalone.');
+    return 'standalone';
+  })();
+  var pageSource = own(window, 'MicroConsentConfig');
+  var gtmConfigured = false;
+  var waitTimer = null, warnTimer = null;
+  function clearWaiting() {
+    if (waitTimer !== null) window.clearTimeout(waitTimer);
+    if (warnTimer !== null) window.clearTimeout(warnTimer);
+    waitTimer = warnTimer = null;
+  }
+  // Only the GTM template sends {source: 'gtm'}. Its config always wins: it
+  // replaces the page config whole, once per page.
+  function receiveConfig(source, meta) {
+    if (!record(meta) || own(meta, 'source') !== 'gtm') {
+      log('warn', 'Ignored a config command without {source: "gtm"}; set window.MicroConsentConfig for page settings.');
+      return;
+    }
+    if (gtmConfigured) { log('warn', 'Ignored a second GTM config.'); return; }
+    if (mode !== 'gtm') log('warn', 'GTM sent settings, but the script tag has no data-micro-consent-mode="gtm"; add it so the banner waits for GTM.');
+    var result = parse(source === undefined ? absent : source);
+    if (!result.valid) {
+      log('error', 'Ignored a GTM config that failed validation; check the template settings.');
+      // In GTM mode, the page config (or, without one, the denied error banner) starts now.
+      if (!started && mode === 'gtm') startWith(pageSource === absent ? result : parse(pageSource));
+      return;
+    }
+    gtmConfigured = true;
+    if (started) switchTo(result);
+    else startWith(result);
+  }
+  function command(entry) {
+    if (!Array.isArray(entry) || typeof entry[0] !== 'string') { log('warn', 'Ignored a queue entry that is not a command array.'); return; }
+    if (entry[0] === 'config') receiveConfig(entry[1], entry[2]);
+    else if (entry[0] === 'onChange') {
+      if (typeof entry[1] !== 'function') { log('warn', 'onChange needs a function.'); return; }
+      subscribe(entry[1]);
+      // Before the banner starts, its first update reaches the new subscriber.
+      if (started) try { entry[1](getState()); } catch (error) {}
+    }
+    else if (entry[0] === 'open') open(false);
+    else if (entry[0] === 'alias') alias(entry[1]);
+    else log('warn', 'Ignored an unknown command.');
+  }
+  var queue = own(window, 'microConsentQueue');
+  if (!Array.isArray(queue)) {
+    queue = [];
+    try { window.microConsentQueue = queue; } catch (error) {}
+  }
+  adopt(parse(absent));
+  try {
+    queue.push = function () {
+      for (var i = 0; i < arguments.length; i++) command(arguments[i]);
+      return queue.length;
+    };
+  } catch (error) {}
+  queue.splice(0, queue.length).forEach(command);
+  if (!started && mode === 'gtm') {
+    // Nothing paints or grants until GTM's config arrives. A page config takes
+    // over after gtmWaitMs, for example when a blocker stopped GTM; without one
+    // the library keeps waiting, denied.
+    if (pageSource !== absent) {
+      var fallback = parse(pageSource);
+      waitTimer = window.setTimeout(function () { waitTimer = null; startWith(fallback); }, fallback.config.gtmWaitMs);
+    } else {
+      warnTimer = window.setTimeout(function () {
+        warnTimer = null;
+        if (!started) log('warn', 'Still waiting for the GTM template config; nothing is shown or granted until it arrives.');
+      }, 5000);
+    }
+  } else if (!started) startWith(parse(pageSource));
 })();

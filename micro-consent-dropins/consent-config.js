@@ -47,6 +47,19 @@ window.MicroConsentConfig = {
   // and list it here, with a category from categories above:
   //   {id: 'meta-pixel', name: 'Meta Pixel', category: 'marketing'}
   // externalTags: [],
+  // Cookies and similar storage, for your cookie policy. Each row is listed
+  // under its category in the preferences, and the full table appears in any
+  // element with the data-consent-declaration attribute, for example
+  //   <div data-consent-declaration></div>
+  // Every field is required. category is one from categories above, or
+  // 'necessary' for storage that needs no choice. Up to 100 rows, kept by hand:
+  //   {name: '_ga', provider: 'Google', category: 'analytics',
+  //    purpose: 'Distinguishes visitors for Google Analytics.', duration: '2 years'}
+  // declaration: [],
+  // Only with data-micro-consent-mode="gtm" on the banner's script tag: how
+  // many milliseconds (0-30000) to wait for the GTM template's settings before
+  // these page settings take over, for example when a blocker stopped GTM.
+  // gtmWaitMs: 2000,
 
   // Consent behavior. Choose these with your legal team; see the consent
   // manager guide's "Consent behavior" section. The consent type is
@@ -122,6 +135,15 @@ window.MicroConsentConfig = {
     // requestGrantDisclosure: 'Submitting this form sends your email address, request type, and optional message to this website’s GRANT install, the service its operator uses for privacy requests. GRANT emails you a link to confirm the request, and nothing is acted on until you open it. Nothing is sent until you submit. No visitor identifier or page address is added. Do not include sensitive information.',
     // requestGrantSending: 'Sending your request to this website’s GRANT install…',
     // requestGrantSent: 'Check your email: this website’s GRANT install sent you a link to confirm this request. Nothing is acted on until you open it, and confirming it does not erase stored data.',
+    // Cookie declaration wording; categoryCookies must keep {cookies}.
+    // declarationCaption: 'Cookies and similar storage',
+    // declarationName: 'Name',
+    // declarationProvider: 'Provider',
+    // declarationCategory: 'Category',
+    // declarationPurpose: 'Purpose',
+    // declarationDuration: 'Duration',
+    // declarationNecessary: 'Necessary',
+    // categoryCookies: 'Cookies and storage: {cookies}',
   },
 
   // Colors as '#RRGGBB'. Text, links and button labels need 4.5:1 contrast
