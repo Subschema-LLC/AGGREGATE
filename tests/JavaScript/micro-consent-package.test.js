@@ -81,6 +81,10 @@ function runBanner(source) {
   return window;
 }
 
+function escapeRegExp(text) {
+  return text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
+}
+
 test('the release build makes one self-contained file, the npm package, the zip and checksums', async (t) => {
   const out = temporary(t, 'micro-consent-release-');
   const result = await build({outDir: out, minify: false, report: () => {}});
@@ -88,7 +92,7 @@ test('the release build makes one self-contained file, the npm package, the zip 
   assert.equal(result.manifest.version, version);
 
   const bundle = fs.readFileSync(path.join(out, 'dist/micro-consent.js'), 'utf8');
-  assert.match(bundle.split('\n')[0], new RegExp('^/\\*! ' + manifest.name.replace('/', '\\/') + ' ' + version.replace(/\./g, '\\.') + ' .*SPDX-License-Identifier: AGPL-3\\.0-only'));
+  assert.match(bundle.split('\n')[0], new RegExp('^/\\*! ' + escapeRegExp(manifest.name) + ' ' + escapeRegExp(version) + ' .*SPDX-License-Identifier: AGPL-3\\.0-only'));
   const declaration = bundle.match(/^ {2}var microConsentStyles = (".*");$/m);
   assert.ok(declaration, 'the stylesheet is inlined into the declaration the core reads');
   assert.equal(JSON.parse(declaration[1]), fs.readFileSync(path.join(projectDir, 'micro-consent-dropins/css/consent-ui.css'), 'utf8'));
