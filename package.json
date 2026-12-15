@@ -4,6 +4,7 @@
   "scripts": {
     "build:js": "node scripts/build-js.cjs",
     "check:js": "node scripts/build-js.cjs --check",
+    "build:consent-package": "node scripts/build-micro-consent.cjs",
     "test:js": "node --test tests/JavaScript/*.test.js"
   },
   "devDependencies": {

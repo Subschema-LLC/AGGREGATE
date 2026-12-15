@@ -1,0 +1,212 @@
+name: MicroConsent package
+
+# The MicroConsent drop-in (micro-consent-dropins/) ships on its own, separate
+# from Aggregate's releases. Push a consent-vX.Y.Z tag whose version matches
+# micro-consent-dropins/release/package.json to publish it:
+#
+#   1. npm (required): the package, with provenance. jsDelivr and unpkg mirror
+#      every npm version, so the hosted-script addresses work with no extra step.
+#   2. GitHub release (always): the files, the install zip and SHA256SUMS, for
+#      manual downloads. Marked not-latest so Aggregate's v* releases stay latest.
+#   3. Cloudflare R2 (optional): the same files under micro-consent/<version>/,
+#      only when every R2 secret is set; skipped cleanly otherwise.
+#
+# Published versions are never overwritten anywhere. A rerun skips what is
+# already published, after checking it is the same file.
+#
+# Pull requests that touch the drop-in run the same build and an npm publish
+# dry run, so a broken package is found before a tag. See
+# micro-consent-dropins/release/RELEASING.md.
+on:
+  push:
+    tags: ['consent-v*']
+  pull_request:
+    paths:
+      - 'micro-consent-dropins/**'
+      - 'scripts/build-micro-consent.cjs'
+      - 'tests/JavaScript/micro-consent*.test.js'
+      - '.github/workflows/consent-release.yml'
+      - 'package.json'
+      - 'package-lock.json'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: consent-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.pack.outputs.version }}
+      name: ${{ steps.pack.outputs.name }}
+      tarball: ${{ steps.pack.outputs.tarball }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No dependency cache: a published package never restores an Actions cache
+      # that another workflow run could have written.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+      - name: Install locked build dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Test the drop-in and its package
+        run: node --test tests/JavaScript/micro-consent.test.js tests/JavaScript/micro-consent-package.test.js
+      - name: Build the package, zip and checksums
+        env:
+          RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/consent-v') && github.ref_name || '' }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/micro-consent"
+          echo "OUT=$out" >> "$GITHUB_ENV"
+          if [ -n "$RELEASE_TAG" ]; then
+            node scripts/build-micro-consent.cjs --out "$out" --expect-tag "$RELEASE_TAG"
+          else
+            node scripts/build-micro-consent.cjs --out "$out"
+          fi
+      - name: Pack the npm tarball
+        id: pack
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$OUT/package"
+          tarball="$(npm pack --pack-destination "$OUT" --json | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8"))[0].filename)')"
+          cd "$OUT"
+          sha256sum "$tarball" >> SHA256SUMS
+          printf '| `%s` | `%s` |\n' "$tarball" "$(sha256sum "$tarball" | cut -d ' ' -f 1)" >> RELEASE_NOTES.md
+          name="$(node -p 'require(process.argv[1]).name' "$OUT/package/package.json")"
+          version="$(node -p 'require(process.argv[1]).version' "$OUT/package/package.json")"
+          printf 'tarball=%s\nname=%s\nversion=%s\n' "$tarball" "$name" "$version" >> "$GITHUB_OUTPUT"
+          echo "Built $name@$version ($tarball)." >> "$GITHUB_STEP_SUMMARY"
+      - name: Check the package would publish
+        if: ${{ !startsWith(github.ref, 'refs/tags/consent-v') }}
+        run: npm publish "$OUT/${{ steps.pack.outputs.tarball }}" --dry-run --access public
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: micro-consent-package
+          path: |
+            ${{ env.OUT }}/*.tgz
+            ${{ env.OUT }}/*.zip
+            ${{ env.OUT }}/*.zip.sha256
+            ${{ env.OUT }}/SHA256SUMS
+            ${{ env.OUT }}/RELEASE_NOTES.md
+            ${{ env.OUT }}/dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    if: ${{ startsWith(github.ref, 'refs/tags/consent-v') }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write   # the GitHub release
+      id-token: write   # npm provenance
+    env:
+      PACKAGE_NAME: ${{ needs.build.outputs.name }}
+      PACKAGE_VERSION: ${{ needs.build.outputs.version }}
+      TARBALL: ${{ needs.build.outputs.tarball }}
+      RELEASE_TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: micro-consent-package
+          path: release
+
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          local_integrity="sha512-$(openssl dgst -sha512 -binary "release/$TARBALL" | base64 -w 0)"
+          published="$(npm view "$PACKAGE_NAME@$PACKAGE_VERSION" dist.integrity 2> /dev/null || true)"
+          if [ -n "$published" ]; then
+            if [ "$published" != "$local_integrity" ]; then
+              echo "::error title=npm $PACKAGE_VERSION exists::$PACKAGE_NAME@$PACKAGE_VERSION is already on npm with a different file. npm versions can't be replaced; bump the version in micro-consent-dropins/release/package.json and tag again."
+              exit 1
+            fi
+            echo "$PACKAGE_NAME@$PACKAGE_VERSION is already on npm with this same file; skipped." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "::error title=NPM_TOKEN missing::Add an npm automation (or granular publish) token as the repository secret NPM_TOKEN, then rerun this job."
+            exit 1
+          fi
+          npm publish "release/$TARBALL" --access public --provenance
+          echo "Published $PACKAGE_NAME@$PACKAGE_VERSION to npm." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          assets=(release/dist/* release/*.zip release/*.zip.sha256 release/*.tgz release/SHA256SUMS)
+          prerelease=()
+          case "$PACKAGE_VERSION" in *-*) prerelease=(--prerelease) ;; esac
+          if ! gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            # --latest=false keeps Aggregate's own v* release marked as latest.
+            gh release create "$RELEASE_TAG" --verify-tag --latest=false "${prerelease[@]}" \
+              --title "MicroConsent $PACKAGE_VERSION" --notes-file release/RELEASE_NOTES.md "${assets[@]}"
+          else
+            # A rerun adds only missing files; attached files are never replaced.
+            existing="$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')"
+            for asset in "${assets[@]}"; do
+              if ! grep -qxF "$(basename "$asset")" <<< "$existing"; then gh release upload "$RELEASE_TAG" "$asset"; fi
+            done
+          fi
+          echo "GitHub release $RELEASE_TAG is ready." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload to Cloudflare R2 (optional)
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$R2_BUCKET" ] || [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "R2 upload skipped: the R2_ACCOUNT_ID, R2_BUCKET, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY secrets are not all set." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          endpoint="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+          prefix="micro-consent/$PACKAGE_VERSION"
+          for file in release/dist/* release/*.zip release/*.zip.sha256 release/*.tgz release/SHA256SUMS; do
+            key="$prefix/$(basename "$file")"
+            if aws s3api head-object --endpoint-url "$endpoint" --bucket "$R2_BUCKET" --key "$key" > /dev/null 2>&1; then
+              # Never overwrite a published file; a rerun only checks it is the same.
+              aws s3 cp --endpoint-url "$endpoint" --only-show-errors "s3://$R2_BUCKET/$key" "$RUNNER_TEMP/r2-check"
+              if ! cmp -s "$file" "$RUNNER_TEMP/r2-check"; then
+                echo "::error title=R2 $key differs::$key is already in R2 with different content. Published files are never replaced."
+                exit 1
+              fi
+              continue
+            fi
+            case "$file" in
+              *.js) type='text/javascript; charset=utf-8' ;;
+              *.zip) type='application/zip' ;;
+              *.tgz) type='application/gzip' ;;
+              *) type='text/plain; charset=utf-8' ;;
+            esac
+            aws s3 cp --endpoint-url "$endpoint" --only-show-errors --content-type "$type" \
+              --cache-control 'public, max-age=31536000, immutable' "$file" "s3://$R2_BUCKET/$key"
+          done
+          where="s3://$R2_BUCKET/$prefix/"
+          if [ -n "$R2_PUBLIC_BASE_URL" ]; then where="${R2_PUBLIC_BASE_URL%/}/$prefix/"; fi
+          echo "Uploaded to R2: $where" >> "$GITHUB_STEP_SUMMARY"
