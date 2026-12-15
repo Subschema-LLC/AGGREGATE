@@ -1,6 +1,6 @@
-name: MicroConsent package
+name: CHECK by Subschema package
 
-# The MicroConsent drop-in (micro-consent-dropins/) ships on its own, separate
+# CHECK by Subschema (the drop-in in micro-consent-dropins/) ships on its own, separate
 # from Aggregate's releases. Push a consent-vX.Y.Z tag whose version matches
 # micro-consent-dropins/release/package.json to publish it:
 #
@@ -8,7 +8,7 @@ name: MicroConsent package
 #      every npm version, so the hosted-script addresses work with no extra step.
 #   2. GitHub release (always): the files, the install zip and SHA256SUMS, for
 #      manual downloads. Marked not-latest so Aggregate's v* releases stay latest.
-#   3. Cloudflare R2 (optional): the same files under micro-consent/<version>/,
+#   3. Cloudflare R2 (optional): the same files under subschema-check/<version>/,
 #      only when every R2 secret is set; skipped cleanly otherwise.
 #
 # Published versions are never overwritten anywhere. A rerun skips what is
@@ -23,8 +23,9 @@ on:
   pull_request:
     paths:
       - 'micro-consent-dropins/**'
-      - 'scripts/build-micro-consent.cjs'
-      - 'tests/JavaScript/micro-consent*.test.js'
+      - 'scripts/build-check.cjs'
+      - 'tests/JavaScript/micro-consent.test.js'
+      - 'tests/JavaScript/check-package.test.js'
       - '.github/workflows/consent-release.yml'
       - 'package.json'
       - 'package-lock.json'
@@ -58,18 +59,18 @@ jobs:
       - name: Install locked build dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Test the drop-in and its package
-        run: node --test tests/JavaScript/micro-consent.test.js tests/JavaScript/micro-consent-package.test.js
+        run: node --test tests/JavaScript/micro-consent.test.js tests/JavaScript/check-package.test.js
       - name: Build the package, zip and checksums
         env:
           RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/consent-v') && github.ref_name || '' }}
         run: |
           set -euo pipefail
-          out="$RUNNER_TEMP/micro-consent"
+          out="$RUNNER_TEMP/subschema-check"
           echo "OUT=$out" >> "$GITHUB_ENV"
           if [ -n "$RELEASE_TAG" ]; then
-            node scripts/build-micro-consent.cjs --out "$out" --expect-tag "$RELEASE_TAG"
+            node scripts/build-check.cjs --out "$out" --expect-tag "$RELEASE_TAG"
           else
-            node scripts/build-micro-consent.cjs --out "$out"
+            node scripts/build-check.cjs --out "$out"
           fi
       - name: Pack the npm tarball
         id: pack
@@ -90,7 +91,7 @@ jobs:
         run: npm publish "$OUT/${{ steps.pack.outputs.tarball }}" --dry-run --access public
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: micro-consent-package
+          name: subschema-check-package
           path: |
             ${{ env.OUT }}/*.tgz
             ${{ env.OUT }}/*.zip
@@ -121,7 +122,7 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: micro-consent-package
+          name: subschema-check-package
           path: release
 
       - name: Publish to npm
@@ -160,7 +161,7 @@ jobs:
           if ! gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
             # --latest=false keeps Aggregate's own v* release marked as latest.
             gh release create "$RELEASE_TAG" --verify-tag --latest=false "${prerelease[@]}" \
-              --title "MicroConsent $PACKAGE_VERSION" --notes-file release/RELEASE_NOTES.md "${assets[@]}"
+              --title "CHECK by Subschema $PACKAGE_VERSION" --notes-file release/RELEASE_NOTES.md "${assets[@]}"
           else
             # A rerun adds only missing files; attached files are never replaced.
             existing="$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')"
@@ -186,7 +187,7 @@ jobs:
             exit 0
           fi
           endpoint="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
-          prefix="micro-consent/$PACKAGE_VERSION"
+          prefix="subschema-check/$PACKAGE_VERSION"
           for file in release/dist/* release/*.zip release/*.zip.sha256 release/*.tgz release/SHA256SUMS; do
             key="$prefix/$(basename "$file")"
             if aws s3api head-object --endpoint-url "$endpoint" --bucket "$R2_BUCKET" --key "$key" > /dev/null 2>&1; then

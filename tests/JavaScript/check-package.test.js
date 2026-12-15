@@ -1,6 +1,6 @@
 'use strict';
 
-// The MicroConsent release package: scripts/build-micro-consent.cjs and the
+// The CHECK by Subschema release package: scripts/build-check.cjs and the
 // client-side fetch script in micro-consent-dropins/release/.
 
 const assert = require('node:assert/strict');
@@ -14,11 +14,11 @@ const test = require('node:test');
 const {promisify} = require('node:util');
 const vm = require('node:vm');
 const zlib = require('node:zlib');
-const {build, crc32, TAG_PREFIX, STYLE_DECLARATION} = require('../../scripts/build-micro-consent.cjs');
+const {build, crc32, TAG_PREFIX, STYLE_DECLARATION} = require('../../scripts/build-check.cjs');
 
 const projectDir = path.resolve(__dirname, '../..');
 const manifest = require('../../micro-consent-dropins/release/package.json');
-const fetchScript = path.join(projectDir, 'micro-consent-dropins/release/fetch-micro-consent.sh');
+const fetchScript = path.join(projectDir, 'micro-consent-dropins/release/fetch-subschema-check.sh');
 const execFile = promisify(childProcess.execFile);
 const sha256 = content => crypto.createHash('sha256').update(content).digest('hex');
 
@@ -65,13 +65,18 @@ function readZip(buffer) {
 
 // Runs a built banner with a document that has no body yet, which is enough
 // to start it and read its state without rendering.
+// The banner's global: SubschemaCheck once the drop-in is renamed, MicroConsent before.
+function api(window) {
+  return window.SubschemaCheck || window.MicroConsent;
+}
+
 function runBanner(source) {
   const listeners = [];
   const window = {navigator: {}, addEventListener: () => {}, dispatchEvent: () => true, setTimeout: () => 0, clearTimeout: () => {}};
   window.localStorage = {getItem: () => null, setItem: () => {}, removeItem: () => {}};
   window.sessionStorage = window.localStorage;
   window.location = {origin: 'https://site.example', pathname: '/', search: '', protocol: 'https:'};
-  window.document = {readyState: 'loading', body: null, head: null, currentScript: {src: 'https://site.example/assets/micro-consent.min.js', dataset: {}},
+  window.document = {readyState: 'loading', body: null, head: null, currentScript: {src: 'https://site.example/assets/subschema-check.min.js', dataset: {}},
     addEventListener: (type, fn) => listeners.push([type, fn]), dispatchEvent: () => true, getElementsByTagName: () => [], querySelectorAll: () => [], createElement: () => ({})};
   window.window = window;
   window.CustomEvent = function (type, init) { this.type = type; this.detail = init && init.detail; };
@@ -86,12 +91,12 @@ function escapeRegExp(text) {
 }
 
 test('the release build makes one self-contained file, the npm package, the zip and checksums', async (t) => {
-  const out = temporary(t, 'micro-consent-release-');
+  const out = temporary(t, 'check-release-');
   const result = await build({outDir: out, minify: false, report: () => {}});
   const version = manifest.version;
   assert.equal(result.manifest.version, version);
 
-  const bundle = fs.readFileSync(path.join(out, 'dist/micro-consent.js'), 'utf8');
+  const bundle = fs.readFileSync(path.join(out, 'dist/subschema-check.js'), 'utf8');
   assert.match(bundle.split('\n')[0], new RegExp('^/\\*! ' + escapeRegExp(manifest.name) + ' ' + escapeRegExp(version) + ' .*SPDX-License-Identifier: AGPL-3\\.0-only'));
   const declaration = bundle.match(/^ {2}var microConsentStyles = (".*");$/m);
   assert.ok(declaration, 'the stylesheet is inlined into the declaration the core reads');
@@ -99,11 +104,11 @@ test('the release build makes one self-contained file, the npm package, the zip 
   assert.ok(!bundle.includes(STYLE_DECLARATION), 'no empty style declaration is left');
 
   const banner = runBanner(bundle);
-  assert.equal(typeof banner.MicroConsent, 'object');
-  const state = banner.MicroConsent.getState();
+  assert.equal(typeof api(banner), 'object');
+  const state = api(banner).getState();
   assert.equal(state.analytics, false); assert.equal(state.marketing, false);
 
-  for (const name of ['micro-consent.js', 'gtm-consent-mode.js']) {
+  for (const name of ['subschema-check.js', 'gtm-consent-mode.js']) {
     const content = fs.readFileSync(path.join(out, 'dist', name));
     assert.equal(fs.readFileSync(path.join(out, 'dist', name + '.sha256'), 'utf8'), sha256(content) + '  ' + name + '\n');
     assert.deepEqual(fs.readFileSync(path.join(out, 'package/dist', name)), content);
@@ -112,45 +117,45 @@ test('the release build makes one self-contained file, the npm package, the zip 
   const packageJson = JSON.parse(fs.readFileSync(path.join(out, 'package/package.json'), 'utf8'));
   assert.equal(packageJson.name, manifest.name); assert.equal(packageJson.version, version);
   assert.equal(packageJson.license, 'AGPL-3.0-only');
-  for (const file of ['README.md', 'LICENSE', 'src/js/consent-ui.js', 'src/css/consent-ui.css', 'src/consent-config.js', 'tools/fetch-micro-consent.sh']) {
+  for (const file of ['README.md', 'LICENSE', 'src/js/consent-ui.js', 'src/css/consent-ui.css', 'src/consent-config.js', 'tools/fetch-subschema-check.sh']) {
     assert.ok(fs.existsSync(path.join(out, 'package', file)), 'package has ' + file);
   }
   const readme = fs.readFileSync(path.join(out, 'package/README.md'), 'utf8');
   assert.doesNotMatch(readme, /\{\{/);
   assert.ok(readme.includes(manifest.name + '@' + version));
   assert.ok(readme.includes('sha256-' + crypto.createHash('sha256').update(bundle).digest('base64')));
-  assert.ok(readme.includes('data-micro-consent-mode="gtm"'), 'README has the GTM snippet');
+  assert.ok(readme.includes('data-subschema-check-mode="gtm"'), 'README has the GTM snippet');
 
-  const zipName = 'micro-consent-' + version + '.zip';
+  const zipName = 'subschema-check-' + version + '.zip';
   const archive = fs.readFileSync(path.join(out, zipName));
   assert.equal(fs.readFileSync(path.join(out, zipName + '.sha256'), 'utf8'), sha256(archive) + '  ' + zipName + '\n');
   const entries = readZip(archive);
-  const folder = 'micro-consent-' + version + '/';
-  for (const file of ['micro-consent.js', 'micro-consent.js.sha256', 'LICENSE', 'README.md', 'consent-config.js', 'consent.lock', 'fetch-micro-consent.sh']) {
+  const folder = 'subschema-check-' + version + '/';
+  for (const file of ['subschema-check.js', 'subschema-check.js.sha256', 'LICENSE', 'README.md', 'consent-config.js', 'consent.lock', 'fetch-subschema-check.sh']) {
     assert.ok(entries.has(folder + file), 'zip has ' + file);
   }
-  assert.equal(entries.get(folder + 'micro-consent.js').toString('utf8'), bundle);
+  assert.equal(entries.get(folder + 'subschema-check.js').toString('utf8'), bundle);
   assert.equal(entries.get(folder + 'consent.lock').toString('utf8'),
-    'name=' + manifest.name + '\nversion=' + version + '\nfile=micro-consent.js\nsha256=' + sha256(bundle) + '\n');
+    'name=' + manifest.name + '\nversion=' + version + '\nfile=subschema-check.js\nsha256=' + sha256(bundle) + '\n');
 
   const sums = fs.readFileSync(path.join(out, 'SHA256SUMS'), 'utf8');
-  assert.ok(sums.includes(sha256(bundle) + '  dist/micro-consent.js\n'));
+  assert.ok(sums.includes(sha256(bundle) + '  dist/subschema-check.js\n'));
   assert.ok(sums.includes(sha256(archive) + '  ' + zipName + '\n'));
 
   // The same input gives byte-identical output.
-  const again = temporary(t, 'micro-consent-release-again-');
+  const again = temporary(t, 'check-release-again-');
   await build({outDir: again, minify: false, report: () => {}});
   assert.deepEqual(fs.readFileSync(path.join(again, zipName)), archive);
 });
 
 test('a release tag must match the package version', async (t) => {
-  const out = temporary(t, 'micro-consent-tag-');
+  const out = temporary(t, 'check-tag-');
   await assert.rejects(build({outDir: out, minify: false, expectTag: TAG_PREFIX + '999.0.0', report: () => {}}), /does not match/);
   await build({outDir: out, minify: false, expectTag: TAG_PREFIX + manifest.version, report: () => {}});
 });
 
 test('the build stops when the core no longer declares the inlined stylesheet once', async (t) => {
-  const fixture = temporary(t, 'micro-consent-fixture-');
+  const fixture = temporary(t, 'check-fixture-');
   for (const relative of ['LICENSE', 'package.json', 'micro-consent-dropins']) {
     fs.cpSync(path.join(projectDir, relative), path.join(fixture, relative), {recursive: true});
   }
@@ -160,27 +165,27 @@ test('the build stops when the core no longer declares the inlined stylesheet on
 });
 
 test('the minified release file keeps its license header and still starts', {skip: !terserInstalled() && 'the pinned Terser is not installed (npm ci --ignore-scripts)'}, async (t) => {
-  const out = temporary(t, 'micro-consent-min-');
+  const out = temporary(t, 'check-min-');
   await build({outDir: out, report: () => {}});
-  const minified = fs.readFileSync(path.join(out, 'dist/micro-consent.min.js'), 'utf8');
+  const minified = fs.readFileSync(path.join(out, 'dist/subschema-check.min.js'), 'utf8');
   assert.match(minified, /^\/\*! @/);
   assert.match(minified, /SPDX-License-Identifier: AGPL-3\.0-only/);
-  assert.ok(minified.length < fs.statSync(path.join(out, 'dist/micro-consent.js')).size);
-  assert.equal(runBanner(minified).MicroConsent.getState().analytics, false);
-  const lock = readZip(fs.readFileSync(path.join(out, 'micro-consent-' + manifest.version + '.zip')))
-    .get('micro-consent-' + manifest.version + '/consent.lock').toString('utf8');
-  assert.match(lock, /^file=micro-consent\.min\.js$/m);
+  assert.ok(minified.length < fs.statSync(path.join(out, 'dist/subschema-check.js')).size);
+  assert.equal(api(runBanner(minified)).getState().analytics, false);
+  const lock = readZip(fs.readFileSync(path.join(out, 'subschema-check-' + manifest.version + '.zip')))
+    .get('subschema-check-' + manifest.version + '/consent.lock').toString('utf8');
+  assert.match(lock, /^file=subschema-check\.min\.js$/m);
   assert.match(lock, new RegExp('^sha256=' + sha256(minified) + '$', 'm'));
 });
 
 test('the fetch script installs only a file that matches the lock and keeps the old copy when downloads fail',
   {skip: !['sh', 'curl', 'tar'].every(hasTool) && 'needs sh, curl and tar'}, async (t) => {
-    const work = temporary(t, 'micro-consent-fetch-');
-    const name = '@subschema/micro-consent', version = '1.2.3', basename = 'micro-consent';
-    const good = '/*! good */ window.MicroConsent = {};\n';
-    const bad = '/*! changed */ window.MicroConsent = {};\n';
+    const work = temporary(t, 'check-fetch-');
+    const name = '@subschema/check', version = '1.2.3', basename = 'check';
+    const good = '/*! good */ window.SubschemaCheck = {};\n';
+    const bad = '/*! changed */ window.SubschemaCheck = {};\n';
     fs.mkdirSync(path.join(work, 'tarball/package/dist'), {recursive: true});
-    fs.writeFileSync(path.join(work, 'tarball/package/dist/micro-consent.min.js'), good);
+    fs.writeFileSync(path.join(work, 'tarball/package/dist/subschema-check.min.js'), good);
     childProcess.execFileSync('tar', ['-czf', path.join(work, 'package.tgz'), '-C', path.join(work, 'tarball'), 'package']);
     const tarball = fs.readFileSync(path.join(work, 'package.tgz'));
 
@@ -196,13 +201,13 @@ test('the fetch script installs only a file that matches the lock and keeps the 
     t.after(() => server.close());
     const base = 'http://127.0.0.1:' + server.address().port;
     const registryPath = '/registry/' + name + '/-/' + basename + '-' + version + '.tgz';
-    const cdnPath = '/cdn/' + name + '@' + version + '/dist/micro-consent.min.js';
+    const cdnPath = '/cdn/' + name + '@' + version + '/dist/subschema-check.min.js';
 
     const lock = path.join(work, 'consent.lock');
-    fs.writeFileSync(lock, 'name=' + name + '\nversion=' + version + '\nfile=micro-consent.min.js\nsha256=' + sha256(good) + '\n');
-    const dest = path.join(work, 'site/assets/micro-consent.min.js');
-    const env = {PATH: process.env.PATH, HOME: work, NO_PROXY: '*', no_proxy: '*', MICRO_CONSENT_CURL_PROTO: '=http',
-      MICRO_CONSENT_REGISTRY: base + '/registry', MICRO_CONSENT_CDN: base + '/cdn'};
+    fs.writeFileSync(lock, 'name=' + name + '\nversion=' + version + '\nfile=subschema-check.min.js\nsha256=' + sha256(good) + '\n');
+    const dest = path.join(work, 'site/assets/subschema-check.min.js');
+    const env = {PATH: process.env.PATH, HOME: work, NO_PROXY: '*', no_proxy: '*', SUBSCHEMA_CHECK_CURL_PROTO: '=http',
+      SUBSCHEMA_CHECK_REGISTRY: base + '/registry', SUBSCHEMA_CHECK_CDN: base + '/cdn'};
     const run = async (extra = [], extraEnv = {}) => {
       try {
         const result = await execFile('sh', [fetchScript, '--lock', lock, '--dest', dest, ...extra], {env: {...env, ...extraEnv}});
@@ -234,17 +239,17 @@ test('the fetch script installs only a file that matches the lock and keeps the 
     // Every source gives a changed file: it is never written, the committed copy stays.
     fs.writeFileSync(dest, '/*! committed older copy */\n');
     routes.set(cdnPath, bad);
-    routes.set('/mirror/' + version + '/micro-consent.min.js', bad);
-    result = await run([], {MICRO_CONSENT_MIRROR: base + '/mirror'});
+    routes.set('/mirror/' + version + '/subschema-check.min.js', bad);
+    result = await run([], {SUBSCHEMA_CHECK_MIRROR: base + '/mirror'});
     assert.equal(result.code, 0);
     assert.match(result.stderr, /keeping the existing/);
     assert.equal(fs.readFileSync(dest, 'utf8'), '/*! committed older copy */\n');
-    assert.ok(hits.includes('/mirror/' + version + '/micro-consent.min.js'));
+    assert.ok(hits.includes('/mirror/' + version + '/subschema-check.min.js'));
     assert.equal((await run(['--strict'])).code, 1);
 
     // The optional mirror is the last source tried.
-    routes.set('/mirror/' + version + '/micro-consent.min.js', good);
-    result = await run([], {MICRO_CONSENT_MIRROR: base + '/mirror/'});
+    routes.set('/mirror/' + version + '/subschema-check.min.js', good);
+    result = await run([], {SUBSCHEMA_CHECK_MIRROR: base + '/mirror/'});
     assert.equal(result.code, 0, result.stderr);
     assert.match(result.stderr, /from the mirror/);
 

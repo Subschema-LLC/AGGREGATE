@@ -1,6 +1,6 @@
-# Releasing MicroConsent
+# Releasing CHECK by Subschema
 
-MicroConsent (`micro-consent-dropins/`) is released on its own, separate from
+CHECK by Subschema (`micro-consent-dropins/`) is released on its own, separate from
 Aggregate. Its releases are tagged `consent-vX.Y.Z`; Aggregate's release
 workflow and update checker only look at `v*` tags, so the two never mix.
 
@@ -8,8 +8,8 @@ workflow and update checker only look at `v*` tags, so the two never mix.
 | --- | --- |
 | `release/package.json` | npm name and version of the package. The version here is the release version. |
 | `release/README.md` | README in the npm package and the zip. `{{version}}`, `{{name}}`, `{{basename}}`, `{{sha256}}` and `{{sri}}` are filled in by the build. |
-| `release/fetch-micro-consent.sh` | Build step for client sites: download a pinned version and check it against `consent.lock`. Shipped in the package and the zip. |
-| `../scripts/build-micro-consent.cjs` | Builds `dist/`, the npm package folder, the zip, checksums and release notes. |
+| `release/fetch-subschema-check.sh` | Build step for client sites: download a pinned version and check it against `consent.lock`. Shipped in the package and the zip. |
+| `../scripts/build-check.cjs` | Builds `dist/`, the npm package folder, the zip, checksums and release notes. |
 | `../.github/workflows/consent-release.yml` | Tests, builds and publishes on a `consent-v*` tag; a dry run on pull requests. |
 
 ## Where a release goes
@@ -18,14 +18,14 @@ workflow and update checker only look at `v*` tags, so the two never mix.
    `npm install`, or download the registry tarball with `curl` and `tar` and no
    Node. Neither touches GitHub, so GitHub's rate limits don't apply.
 2. **jsDelivr and unpkg** (automatic). Both mirror every npm version, so
-   `https://cdn.jsdelivr.net/npm/<name>@<version>/dist/micro-consent.min.js`
+   `https://cdn.jsdelivr.net/npm/<name>@<version>/dist/subschema-check.min.js`
    works as soon as npm has the version. Nothing to set up.
 3. **GitHub release** (always). Files, the install zip and `SHA256SUMS`, for
    people downloading by hand. Created as not-latest so Aggregate's own release
    stays the latest one.
 4. **Cloudflare R2** (optional). The same files under
-   `micro-consent/<version>/` in your bucket, only when the R2 secrets are set.
-   Client builds can use it as a last fallback with `MICRO_CONSENT_MIRROR`.
+   `subschema-check/<version>/` in your bucket, only when the R2 secrets are set.
+   Client builds can use it as a last fallback with `SUBSCHEMA_CHECK_MIRROR`.
 
 No step ever replaces a published file. To fix a release, publish a new
 version (and `npm deprecate` the bad one).
@@ -33,10 +33,12 @@ version (and `npm deprecate` the bad one).
 ## One-time setup
 
 1. **npm account and scope.** Sign in to npm with two-factor authentication on.
-   The package name is `@subschema/micro-consent` for now, which needs an npm
-   organization named `subschema` (free for public packages). If that scope is
-   taken, change `name` in `release/package.json`. On Dec 15, 2026 neither
-   `@subschema/micro-consent` nor `micro-consent` was published yet.
+   The package name is `@subschema/check`, which needs you to control the npm
+   organization `subschema`. On Dec 15, 2026 an npm organization with that name
+   already existed and held older `subschema` and `subschema-*` packages that
+   are not ours. If you don't control it, pick a scope you can own (for example
+   `@subschema-llc/check`) and change `name` in `release/package.json`.
+   `@subschema/check` itself was not published yet.
 2. **`NPM_TOKEN` secret.** Create a granular access token with read and write
    access to the `subschema` organization's packages, and save it as the
    repository secret `NPM_TOKEN` (Settings > Secrets and variables > Actions).
@@ -68,5 +70,5 @@ version (and `npm deprecate` the bad one).
    rerun skips anything already published after checking it is the same file.
 
 Build locally with `npm ci --ignore-scripts` and then
-`node scripts/build-micro-consent.cjs` (output in `var/micro-consent-release/`).
+`node scripts/build-check.cjs` (output in `var/check-release/`).
 `--no-minify` skips the minified file when Terser isn't installed.

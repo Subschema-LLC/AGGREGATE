@@ -1,51 +1,51 @@
 #!/bin/sh
 # SPDX-License-Identifier: AGPL-3.0-only
 #
-# Example for a client site's build: fetch the pinned MicroConsent file, check it
+# Example for a client site's build: fetch the pinned CHECK by Subschema file, check it
 # against consent.lock, and write it into the site's own assets so it is served
 # first-party. Needs only sh, curl, tar and a SHA-256 tool; no Node.
 #
-#   sh fetch-micro-consent.sh [--lock consent.lock] [--dest public/assets/micro-consent.min.js] [--strict]
+#   sh fetch-subschema-check.sh [--lock consent.lock] [--dest public/assets/subschema-check.min.js] [--strict]
 #
 # consent.lock (commit it next to the file):
-#   name=@subschema/micro-consent
+#   name=@subschema/check
 #   version=0.1.0
-#   file=micro-consent.min.js
+#   file=subschema-check.min.js
 #   sha256=<64 hex characters, from the release's .sha256 file>
 #
 # Sources, tried in order until one matches the lock's sha256:
-#   1. the npm registry tarball (MICRO_CONSENT_REGISTRY, default https://registry.npmjs.org)
-#   2. jsDelivr's npm mirror     (MICRO_CONSENT_CDN, default https://cdn.jsdelivr.net/npm)
-#   3. an optional mirror such as Cloudflare R2 (MICRO_CONSENT_MIRROR, unset by default;
-#      the file is read from $MICRO_CONSENT_MIRROR/<version>/<file>)
+#   1. the npm registry tarball (SUBSCHEMA_CHECK_REGISTRY, default https://registry.npmjs.org)
+#   2. jsDelivr's npm mirror     (SUBSCHEMA_CHECK_CDN, default https://cdn.jsdelivr.net/npm)
+#   3. an optional mirror such as Cloudflare R2 (SUBSCHEMA_CHECK_MIRROR, unset by default;
+#      the file is read from $SUBSCHEMA_CHECK_MIRROR/<version>/<file>)
 #
 # If the file at --dest already matches the lock, nothing is downloaded. If every
 # download fails, the copy already at --dest is kept and the build goes on with a
-# warning; pass --strict (or MICRO_CONSENT_STRICT=1) to fail the build instead.
+# warning; pass --strict (or SUBSCHEMA_CHECK_STRICT=1) to fail the build instead.
 # A downloaded file that does not match the lock is never written.
 
 set -eu
 
 lock=consent.lock
-dest=public/assets/micro-consent.min.js
-strict=${MICRO_CONSENT_STRICT:-0}
-registry=${MICRO_CONSENT_REGISTRY:-https://registry.npmjs.org}
-cdn=${MICRO_CONSENT_CDN:-https://cdn.jsdelivr.net/npm}
-mirror=${MICRO_CONSENT_MIRROR:-}
+dest=public/assets/subschema-check.min.js
+strict=${SUBSCHEMA_CHECK_STRICT:-0}
+registry=${SUBSCHEMA_CHECK_REGISTRY:-https://registry.npmjs.org}
+cdn=${SUBSCHEMA_CHECK_CDN:-https://cdn.jsdelivr.net/npm}
+mirror=${SUBSCHEMA_CHECK_MIRROR:-}
 # Downloads are HTTPS only. The package's own tests point this at a local
 # http:// server; a real build should leave it alone.
-protocols=${MICRO_CONSENT_CURL_PROTO:-=https}
+protocols=${SUBSCHEMA_CHECK_CURL_PROTO:-=https}
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --lock) lock=$2; shift 2 ;;
     --dest) dest=$2; shift 2 ;;
     --strict) strict=1; shift ;;
-    *) echo "Usage: $0 [--lock consent.lock] [--dest path/to/micro-consent.min.js] [--strict]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [--lock consent.lock] [--dest path/to/subschema-check.min.js] [--strict]" >&2; exit 2 ;;
   esac
 done
 
-say() { echo "micro-consent: $*" >&2; }
+say() { echo "subschema-check: $*" >&2; }
 
 hash_file() {
   if command -v sha256sum > /dev/null 2>&1; then sha256sum "$1" | cut -d ' ' -f 1
@@ -63,13 +63,13 @@ name=$(lock_value name)
 version=$(lock_value version)
 file=$(lock_value file)
 expected=$(lock_value sha256)
-[ -n "$file" ] || file=micro-consent.min.js
+[ -n "$file" ] || file=subschema-check.min.js
 
 # Refuse anything that could turn into a different URL or path.
 echo "$name" | grep -Eq '^(@[a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~-]*$' || { say "bad name in $lock"; exit 1; }
 echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || { say "bad version in $lock"; exit 1; }
 case "$file" in
-  micro-consent.min.js|micro-consent.js|gtm-consent-mode.min.js|gtm-consent-mode.js) ;;
+  subschema-check.min.js|subschema-check.js|gtm-consent-mode.min.js|gtm-consent-mode.js) ;;
   *) say "bad file in $lock"; exit 1 ;;
 esac
 echo "$expected" | grep -Eq '^[0-9a-f]{64}$' || { say "bad sha256 in $lock"; exit 1; }
