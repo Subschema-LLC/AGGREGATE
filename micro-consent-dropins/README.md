@@ -1,6 +1,7 @@
-# Standalone privacy choices
+# CHECK by Subschema: standalone privacy choices
 
-MicroConsent is an optional, independent banner and preferences dialog. It can
+CHECK by Subschema (called MicroConsent in this folder's file names and older
+pages) is an optional, independent banner and preferences dialog. It can
 run on a static website without the server, the built-in consent manager, Google,
 Formspree or GRANT. Optional adapters connect its choices to the tracker/tag manager or
 to Google Consent Mode signals. Install one consent manager per page.
@@ -15,7 +16,7 @@ reviewed exceptions, and limits. This option is separate from the built-in
 
 | File | Purpose |
 | --- | --- |
-| `consent-config.js` | Your settings: the one `MicroConsentConfig` object, with every option listed |
+| `consent-config.js` | Your settings: the one `SubschemaCheckConfig` object, with every option listed |
 | `js/consent-ui.js` | Independent banner, preferences, remembered choices, optional request form |
 | `css/consent-ui.css` | Standalone presentation; loaded relative to the core script |
 | `js/aggregate-consent.js` | Optional tracker and tag-manager bridge |
@@ -24,7 +25,7 @@ reviewed exceptions, and limits. This option is separate from the built-in
 Host the folder with its relative directories intact. Matching `.min.js` files
 are optional; the readable sources work without a build.
 
-Every setting lives in one object, `window.MicroConsentConfig`, in
+Every setting lives in one object, `window.SubschemaCheckConfig`, in
 `consent-config.js`. Edit that file, then load it **before** the core:
 
 ```html
@@ -84,24 +85,25 @@ or targeted-advertising obligation.
 ## Google Tag Manager mode
 
 The banner works on its own with the script tag above: it starts with
-`window.MicroConsentConfig`, or with the built-in opt-in defaults when the page
-sets none. Sites that configure it from the MicroConsent GTM tag template add one
+`window.SubschemaCheckConfig`, or with the built-in opt-in defaults when the page
+sets none. Sites that configure it from the CHECK by Subschema GTM tag template add one
 attribute to the same tag:
 
 ```html
 <script src="/micro-consent-dropins/js/consent-ui.js" defer referrerpolicy="no-referrer"
-  data-micro-consent-mode="gtm"></script>
+  data-subschema-check-mode="gtm"></script>
 ```
 
-With `data-micro-consent-mode="gtm"` the banner paints nothing and grants nothing
+With `data-subschema-check-mode="gtm"` the banner paints nothing and grants nothing
 until the template's settings arrive. Any other value logs a console warning and
-runs as if the attribute were absent.
+runs as if the attribute were absent. The older spelling `data-micro-consent-mode`
+is still read.
 
 - **Template settings win.** The template sends its settings with
   `['config', settings, {source: 'gtm'}]`. They replace the page config whole,
   once per page; a second one, or a `config` command without `{source: 'gtm'}`,
   is ignored with a console warning.
-- **Fallback.** If the page also sets `MicroConsentConfig`, that config takes over
+- **Fallback.** If the page also sets `SubschemaCheckConfig`, that config takes over
   after `gtmWaitMs` (default 2000 ms), for example when an ad blocker stopped GTM.
   With no page config the banner keeps waiting, denied, and logs one warning
   after 5 seconds.
@@ -117,12 +119,12 @@ runs as if the attribute were absent.
   The template passes the region GTM resolved; a standalone page lists its own
   `regions`. Without them every visitor gets the opt-in banner.
 
-The template talks to the banner through `window.microConsentQueue`, an array
+The template talks to the banner through `window.subschemaCheckQueue`, an array
 used like `dataLayer`. Anything may push to it before or after the banner loads;
 queued commands run in order, and later pushes run at once:
 
 ```javascript
-(window.microConsentQueue = window.microConsentQueue || []).push(
+(window.subschemaCheckQueue = window.subschemaCheckQueue || []).push(
   ['onChange', function (state) { /* same state as getState() */ }],
   ['alias', 'SiteConsent'], // also expose the API as window.SiteConsent
   ['open']                  // open the preferences
@@ -161,7 +163,7 @@ first, replacing what the element held:
 The table's wording uses the text keys `declarationCaption`, `declarationName`,
 `declarationProvider`, `declarationCategory`, `declarationPurpose`,
 `declarationDuration`, `declarationNecessary` and `categoryCookies` (which must
-keep `{cookies}`). These keys are set in `MicroConsentConfig` or the template;
+keep `{cookies}`). These keys are set in `SubschemaCheckConfig` or the template;
 the server's wording settings do not include them yet.
 
 ## Wording, colors and buttons
@@ -186,7 +188,7 @@ same rules:
   plus `accept` or `manage`. The preferences dialog shows the same buttons with
   **Save** in place of **Manage**.
 - **`buttons.reopen`** places the button that reopens the banner: `'bottom-right'`,
-  `'bottom-left'`, or `'hidden'`. If you hide it, link to `MicroConsent.open()`
+  `'bottom-left'`, or `'hidden'`. If you hide it, link to `SubschemaCheck.open()`
   from every page, for example in your footer; withdrawing must stay as easy as
   consenting.
 - **Consent behavior** works as in the built-in banner:
@@ -420,22 +422,32 @@ immediately without submitting a request.
 
 ```javascript
 // Fresh state: configured category booleans plus doNotSell and gpc.
-const current = window.MicroConsent.getState();
+const current = window.SubschemaCheck.getState();
 
 // Replace category choices; only true grants permission. Omitted categories deny.
 // Omitting doNotSell preserves an existing visitor opt-out.
-window.MicroConsent.setConsent({analytics: true, functional: false, marketing: false});
+window.SubschemaCheck.setConsent({analytics: true, functional: false, marketing: false});
 
 // Receive later changes; inspect getState() separately for the initial state.
-const unsubscribe = window.MicroConsent.subscribe(function (choices) {
+const unsubscribe = window.SubschemaCheck.subscribe(function (choices) {
   // Apply choices to your own explicitly connected libraries.
 });
-window.MicroConsent.open();
-window.MicroConsent.openRequests(); // Request UI is available only with a valid endpoint.
+window.SubschemaCheck.open();
+window.SubschemaCheck.openRequests(); // Request UI is available only with a valid endpoint.
 unsubscribe();
 ```
 
-Commands sent through `window.microConsentQueue` are described under
+**Older names.** Pages written for MicroConsent keep working: `window.MicroConsent`
+is the same object as `window.SubschemaCheck`, `window.MicroConsentConfig` is read
+when `window.SubschemaCheckConfig` is absent (with both set, the new one wins and
+a console warning says so), `window.microConsentQueue` takes the same commands,
+and `data-micro-consent-mode` is read like `data-subschema-check-mode`. The
+storage key `micro_consent_v2`, the `micro_consent_update` dataLayer event, the
+`micro-consent-ready` event and the file names are unchanged, so saved choices
+and GTM triggers carry over. The server's install scripts still set
+`window.MicroConsentConfig`.
+
+Commands sent through `window.subschemaCheckQueue` are described under
 [Google Tag Manager mode](#google-tag-manager-mode). Before the banner starts (GTM
 mode, waiting), `getState()` reports every category denied and `setConsent()` is
 ignored with a console warning.

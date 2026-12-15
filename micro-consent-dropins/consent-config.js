@@ -1,6 +1,7 @@
 /*! SPDX-License-Identifier: AGPL-3.0-only; see LICENSE in the source repository. */
 /*
- * MicroConsent settings: the one place to configure the standalone banner.
+ * CHECK by Subschema (MicroConsent) settings: the one place to configure the
+ * standalone banner.
  *
  * Load this file before the banner script:
  *
@@ -12,7 +13,7 @@
  * and shows a configuration error in the banner, so check the page after
  * editing. Keep your edited copy when you update the other drop-in files.
  */
-window.MicroConsentConfig = {
+window.SubschemaCheckConfig = {
   // Shown in the title wherever it contains {name}. Up to 120 bytes.
   name: 'Example website',
   // An absolute HTTPS link to your privacy notice, or '' for no link.
@@ -56,7 +57,7 @@ window.MicroConsentConfig = {
   //   {name: '_ga', provider: 'Google', category: 'analytics',
   //    purpose: 'Distinguishes visitors for Google Analytics.', duration: '2 years'}
   // declaration: [],
-  // Only with data-micro-consent-mode="gtm" on the banner's script tag: how
+  // Only with data-subschema-check-mode="gtm" on the banner's script tag: how
   // many milliseconds (0-30000) to wait for the GTM template's settings before
   // these page settings take over, for example when a blocker stopped GTM.
   // gtmWaitMs: 2000,
@@ -164,7 +165,7 @@ window.MicroConsentConfig = {
     // (manage opens the preferences). reject is required, plus accept or manage.
     // show: ['reject', 'accept', 'manage'],
     // The button that reopens the banner later: 'bottom-right', 'bottom-left',
-    // or 'hidden' if every page links to MicroConsent.open() instead.
+    // or 'hidden' if every page links to SubschemaCheck.open() instead.
     // reopen: 'bottom-right'
   }
 };

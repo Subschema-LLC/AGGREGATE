@@ -1,7 +1,7 @@
 /*! SPDX-License-Identifier: AGPL-3.0-only; see LICENSE in the source repository. */
 (function () {
   'use strict';
-  if (window.MicroConsent) return;
+  if (window.SubschemaCheck || window.MicroConsent) return;
   var microConsentStyles = null;
   var script = document.currentScript;
   var scriptSource = script && script.src;
@@ -37,7 +37,7 @@
   function grantUrl(value) {
     return value === '' || (policyUrl(value) && !/[?#]/.test(value));
   }
-  // One schema for both sources: window.MicroConsentConfig on the page, and the
+  // One schema for both sources: window.SubschemaCheckConfig on the page, and the
   // GTM template's ['config', cfg, {source: 'gtm'}] through the queue.
   var keys = ['name', 'privacyPolicyUrl', 'formspreeEndpoint', 'grantUrl', 'grantSiteKey', 'categories', 'respectGpc', 'consentLifetimeDays', 'revision', 'storageKey', 'aggregateNamespace', 'text', 'theme', 'buttons', 'layout', 'externalTags', 'regions', 'defaultRegion', 'consentType', 'closeButton', 'defaultGranted', 'gtmWaitMs', 'declaration'];
   // Default wording. Keep in step with ConsentAppearance::DEFAULT_TEXT (a test compares them).
@@ -707,6 +707,9 @@
     open: function () { open(false); },
     openRequests: function () { open(true); }
   };
+  // CHECK by Subschema's API. MicroConsent is its older name, kept so existing
+  // pages and the bridges keep working.
+  window.SubschemaCheck = api;
   window.MicroConsent = api;
   window.addEventListener('storage', function (event) {
     if (!started) return;
@@ -938,7 +941,7 @@
     if (!validConfig) banner.appendChild(element('p', 'Privacy controls are misconfigured. Optional categories remain denied. Contact this website’s operator.', 'mc-error'));
     policyLink(banner); actions(banner, false);
     opener = button(t('reopen'), function () { open(false); }); opener.className += ' mc-open' + (reopenPosition === 'bottom-left' ? ' mc-open--left' : '');
-    // A hidden button needs the website's own link to MicroConsent.open().
+    // A hidden button needs the website's own link to SubschemaCheck.open().
     opener.hidden = reopenPosition === 'hidden';
     opener.setAttribute('aria-controls', 'mc-dialog'); opener.setAttribute('aria-expanded', 'false');
     dialog = element('dialog', null, 'mc-dialog'); dialog.id = 'mc-dialog'; dialog.hidden = true;
@@ -1054,7 +1057,7 @@
   function log(level, message) {
     try {
       var output = window.console;
-      if (output && typeof output[level] === 'function') output[level]('MicroConsent: ' + message);
+      if (output && typeof output[level] === 'function') output[level]('CHECK by Subschema: ' + message);
     } catch (error) {}
   }
   var started = false;
@@ -1094,8 +1097,8 @@
     }
   }
 
-  // The command queue, used like dataLayer: (window.microConsentQueue =
-  // window.microConsentQueue || []).push([...]). The library keeps the same array,
+  // The command queue, used like dataLayer: (window.subschemaCheckQueue =
+  // window.subschemaCheckQueue || []).push([...]). The library keeps the same array,
   // because GTM's createQueue holds a reference, runs what was queued in order,
   // then replaces push so later commands run at once.
   var reservedWords = ('break case catch class const continue debugger default delete do else enum export extends false '
@@ -1118,18 +1121,25 @@
   var mode = (function () {
     var value = null;
     try {
-      if (script && typeof script.getAttribute === 'function') value = script.getAttribute('data-micro-consent-mode');
-      else if (!script && typeof document.querySelector === 'function') {
-        var tagged = document.querySelector('script[data-micro-consent-mode]');
-        value = tagged ? tagged.getAttribute('data-micro-consent-mode') : null;
+      // data-micro-consent-mode is the older spelling, still read.
+      var tagged = script;
+      if (!tagged && typeof document.querySelector === 'function') {
+        tagged = document.querySelector('script[data-subschema-check-mode], script[data-micro-consent-mode]');
+      }
+      if (tagged && typeof tagged.getAttribute === 'function') {
+        value = tagged.getAttribute('data-subschema-check-mode');
+        if (value === null || value === undefined) value = tagged.getAttribute('data-micro-consent-mode');
       }
     } catch (error) { value = null; }
     if (value === null || value === undefined) return 'standalone';
     if (value === 'gtm') return 'gtm';
-    log('warn', 'Unknown data-micro-consent-mode "' + String(value).slice(0, 40) + '"; running standalone.');
+    log('warn', 'Unknown data-subschema-check-mode "' + String(value).slice(0, 40) + '"; running standalone.');
     return 'standalone';
   })();
-  var pageSource = own(window, 'MicroConsentConfig');
+  // window.MicroConsentConfig is the older name, still read when the new one is absent.
+  var pageSource = own(window, 'SubschemaCheckConfig');
+  if (pageSource === absent) pageSource = own(window, 'MicroConsentConfig');
+  else if (own(window, 'MicroConsentConfig') !== absent) log('warn', 'Using window.SubschemaCheckConfig; window.MicroConsentConfig is ignored.');
   var gtmConfigured = false;
   var waitTimer = null, warnTimer = null;
   function clearWaiting() {
@@ -1141,11 +1151,11 @@
   // replaces the page config whole, once per page.
   function receiveConfig(source, meta) {
     if (!record(meta) || own(meta, 'source') !== 'gtm') {
-      log('warn', 'Ignored a config command without {source: "gtm"}; set window.MicroConsentConfig for page settings.');
+      log('warn', 'Ignored a config command without {source: "gtm"}; set window.SubschemaCheckConfig for page settings.');
       return;
     }
     if (gtmConfigured) { log('warn', 'Ignored a second GTM config.'); return; }
-    if (mode !== 'gtm') log('warn', 'GTM sent settings, but the script tag has no data-micro-consent-mode="gtm"; add it so the banner waits for GTM.');
+    if (mode !== 'gtm') log('warn', 'GTM sent settings, but the script tag has no data-subschema-check-mode="gtm"; add it so the banner waits for GTM.');
     var result = parse(source === undefined ? absent : source);
     if (!result.valid) {
       log('error', 'Ignored a GTM config that failed validation; check the template settings.');
@@ -1170,19 +1180,28 @@
     else if (entry[0] === 'alias') alias(entry[1]);
     else log('warn', 'Ignored an unknown command.');
   }
-  var queue = own(window, 'microConsentQueue');
-  if (!Array.isArray(queue)) {
-    queue = [];
-    try { window.microConsentQueue = queue; } catch (error) {}
-  }
+  // window.microConsentQueue is the older name for the same queue. Commands
+  // queued under either name run, the new name's first; a name nothing set yet
+  // gets the new queue, so later pushes under either name arrive.
+  var queues = [];
+  ['subschemaCheckQueue', 'microConsentQueue'].forEach(function (name) {
+    var found = own(window, name);
+    if (Array.isArray(found) && queues.indexOf(found) === -1) queues.push(found);
+  });
+  if (!queues.length) queues.push([]);
+  ['subschemaCheckQueue', 'microConsentQueue'].forEach(function (name) {
+    if (!Array.isArray(own(window, name))) try { window[name] = queues[0]; } catch (error) {}
+  });
   adopt(parse(absent));
-  try {
-    queue.push = function () {
-      for (var i = 0; i < arguments.length; i++) command(arguments[i]);
-      return queue.length;
-    };
-  } catch (error) {}
-  queue.splice(0, queue.length).forEach(command);
+  queues.forEach(function (queue) {
+    try {
+      queue.push = function () {
+        for (var i = 0; i < arguments.length; i++) command(arguments[i]);
+        return queue.length;
+      };
+    } catch (error) {}
+  });
+  queues.forEach(function (queue) { queue.splice(0, queue.length).forEach(command); });
   if (!started && mode === 'gtm') {
     // Nothing paints or grants until GTM's config arrives. A page config takes
     // over after gtmWaitMs, for example when a blocker stopped GTM; without one

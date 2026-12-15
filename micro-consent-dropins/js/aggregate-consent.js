@@ -9,7 +9,10 @@
       return descriptor && Object.prototype.hasOwnProperty.call(descriptor, 'value') ? descriptor.value : undefined;
     } catch (error) { return undefined; }
   }
-  var namespace = own(own(window, 'MicroConsentConfig'), 'aggregateNamespace');
+  // MicroConsentConfig is the page config's older name.
+  var pageConfig = own(window, 'SubschemaCheckConfig');
+  if (pageConfig === undefined) pageConfig = own(window, 'MicroConsentConfig');
+  var namespace = own(pageConfig, 'aggregateNamespace');
   if (namespace === undefined) namespace = 'Aggregate';
   if (typeof namespace !== 'string' || namespace.trim() === '' || namespace.length > 120
     || /[\u0000-\u001f\u007f-\u009f]/.test(namespace) || ['constructor', 'prototype', '__proto__'].indexOf(namespace) !== -1) return;
