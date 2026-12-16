@@ -201,7 +201,8 @@ async function build({projectDir = path.resolve(__dirname, '..'), outDir, expect
   for (const [name, content] of dist) write(path.join('package', 'dist', name), content);
   const fetchScript = fs.readFileSync(path.join(projectDir, RELEASE_DIR, 'fetch-subschema-check.sh'));
   write('package/tools/fetch-subschema-check.sh', fetchScript);
-  for (const relative of ['consent-config.js', 'css/consent-ui.css', 'js/consent-ui.js', 'js/gtm-consent-mode.js', 'js/aggregate-consent.js']) {
+  // vendors.json: the built-in tracker vendors, for scripts that map tags to them.
+  for (const relative of ['consent-config.js', 'vendors.json', 'css/consent-ui.css', 'js/consent-ui.js', 'js/gtm-consent-mode.js', 'js/aggregate-consent.js']) {
     write(path.join('package', 'src', relative), fs.readFileSync(path.join(projectDir, SOURCE_DIR, relative)));
   }
 

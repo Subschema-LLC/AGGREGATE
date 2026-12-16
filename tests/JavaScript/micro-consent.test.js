@@ -1304,17 +1304,92 @@ test('a malformed tracker list fails closed and names the row', () => {
   for (const [trackers, reason] of [
     [{}, /trackers: must be a list of up to 100 trackers/],
     [Array(101).fill({name: 'x', category: 'analytics'}), /up to 100/],
-    [[{name: 'ok', category: 'analytics'}, {name: 'x', category: 'analytics', id: 'y'}], /trackers: row 2: takes only name and category/],
+    [[{name: 'ok', category: 'analytics'}, {name: 'x', category: 'analytics', id: 'y'}], /trackers: row 2: takes only vendor, name, category and url/],
+    [[{category: 'analytics'}], /row 1: needs a name, or a vendor/],
+    [[{name: 'x'}], /row 1: needs a category/],
+    [[{vendor: 'not-a-vendor', category: 'analytics'}], /row 1: vendor not-a-vendor is not a built-in vendor, so the row needs a name and a category/],
+    [[{vendor: 'Google Analytics'}], /row 1: vendor must be a vendor id such as google-analytics/],
+    [[{vendor: 'google-analytics', url: 'http://example.com/cookies'}], /row 1: url must be an https:\/\/ address/],
+    [[{vendor: 'google-analytics', url: ''}], /row 1: url must be/],
+    [[{vendor: 'meta-pixel'}], /trackers: row 1: category marketing \(vendor meta-pixel’s default; set category on the row to use another\) is not necessary or one of the categories \(analytics\)/],
     [[{name: '', category: 'analytics'}], /row 1: name must be plain text up to 120 bytes/],
     [[{name: 'x'.repeat(121), category: 'analytics'}], /row 1: name/],
     [[{name: 'x', category: 'Social'}], /row 1: category must be a lowercase category name/],
     [[{name: 'x', category: 'social'}], /trackers: row 1: category social is not necessary or one of the categories/]
   ]) {
-    const app = runtime({config: {trackers}});
+    const app = runtime({config: {trackers, ...(trackers[0] && trackers[0].vendor === 'meta-pixel' ? {categories: ['analytics']} : {})}});
     assert.ok(app.all.some(node => node.className === 'mc-error'));
     assert.match(app.logs.find(entry => entry[0] === 'error')[1], reason);
     assert.equal(current(app, 'mc-trackers-tab'), undefined, 'nothing is listed from invalid settings');
   }
+});
+
+// Built-in vendors: a row names one by id and gets its name, category and
+// cookie policy link; what the row types wins.
+const vendorRows = (app, category) => {
+  const heading = current(app, 'mc-trackers-' + category);
+  const groups = heading.parentElement.children;
+  return groups[groups.indexOf(heading) + 1].children.map(item => ({
+    text: item.textContent,
+    link: item.children[0] ? {href: item.children[0].href, text: item.children[0].textContent, label: item.children[0].attributes['aria-label'],
+      target: item.children[0].target, rel: item.children[0].rel} : null
+  }));
+};
+
+test('a tracker row can name a built-in vendor and gets its name, category and cookie policy link', () => {
+  const app = runtime({config: {trackers: [
+    {vendor: 'google-analytics'},
+    {vendor: 'google-tag-manager'},
+    {vendor: 'meta-pixel', name: 'Facebook ads'},
+    {vendor: 'hubspot', category: 'marketing'},
+    {vendor: 'linkedin-insight-tag', url: 'https://www.example.com/our-cookies'},
+    {name: 'Chat widget', category: 'functional', url: 'https://chat.example/cookies'},
+    {name: 'Error monitor', category: 'necessary'}
+  ]}});
+  assert.equal(app.all.some(node => node.className === 'mc-error'), false);
+  app.window.SubschemaCheck.openTrackerList();
+  assert.deepEqual(vendorRows(app, 'necessary'), [
+    {text: 'Google Tag Manager', link: {href: 'https://policies.google.com/privacy', text: 'Cookies and privacy',
+      label: 'Google Tag Manager: Cookies and privacy', target: '_blank', rel: 'noopener noreferrer'}},
+    {text: 'Error monitor', link: null}
+  ]);
+  assert.deepEqual(vendorRows(app, 'analytics').map(row => [row.text, row.link && row.link.href]), [
+    ['Google Analytics', 'https://policies.google.com/technologies/cookies']
+  ]);
+  assert.deepEqual(vendorRows(app, 'functional').map(row => [row.text, row.link && row.link.href]), [
+    ['Chat widget', 'https://chat.example/cookies']
+  ]);
+  assert.deepEqual(vendorRows(app, 'marketing').map(row => [row.text, row.link && row.link.href]), [
+    ['Facebook ads', 'https://www.facebook.com/privacy/policies/cookies/'],
+    ['HubSpot tracking code', 'https://knowledge.hubspot.com/privacy-and-consent/what-cookies-does-hubspot-set-in-a-visitor-s-browser'],
+    ['LinkedIn Insight Tag', 'https://www.example.com/our-cookies']
+  ], 'the row\'s own name, category and url win over the vendor\'s');
+  assert.equal(app.requests.length, 0, 'the links are only links; nothing is fetched');
+});
+
+test('an unknown vendor id with its own name and category still lists, and the link text can be changed', () => {
+  const app = runtime({config: {
+    trackers: [{vendor: 'acme-pixel', name: 'Acme Pixel', category: 'marketing', url: 'https://acme.example/cookies'}, {vendor: 'x-pixel'}, {name: 'X Pixel', category: 'marketing', url: 'https://other.example/'}],
+    text: {trackerListPolicy: 'Cookie policy'}
+  }});
+  assert.equal(app.all.some(node => node.className === 'mc-error'), false);
+  app.window.SubschemaCheck.openTrackerList('marketing');
+  assert.deepEqual(vendorRows(app, 'marketing').map(row => [row.text, row.link.href]), [
+    ['Acme Pixel', 'https://acme.example/cookies'],
+    ['X Pixel', 'https://help.x.com/en/rules-and-policies/x-cookies']
+  ], 'a name listed twice keeps the first link');
+});
+
+test('vendors.json passes its rules and matches the banner copy', () => {
+  const {sync, validate} = require('../../scripts/sync-check-vendors.cjs');
+  assert.deepEqual(sync({check: true}).problems, []);
+  const list = JSON.parse(fs.readFileSync(path.join(base, 'micro-consent-dropins/vendors.json'), 'utf8'));
+  for (const vendor of list.vendors) assert.match(vendor.policyUrl, /^https:\/\//);
+  assert.match(validate({version: 1, vendors: [list.vendors[0], list.vendors[0]]}).join(), /is used twice/);
+  assert.match(validate({version: 1, vendors: [{...list.vendors[0], policyUrl: 'http://example.com'}]}).join(), /policyUrl must be an https/);
+  assert.match(validate({version: 1, vendors: [{...list.vendors[0], policyUrl: 'https://example.com/?ref=x'}]}).join(), /query string/);
+  assert.match(validate({version: 1, vendors: [{...list.vendors[0], extra: 'x'}]}).join(), /unknown keys: extra/);
+  assert.match(validate({version: 1, vendors: [{...list.vendors[0], category: 'Ads'}]}).join(), /category must be/);
 });
 
 test('the region choice shows in the banner and the dialog with the detected region preselected', () => {

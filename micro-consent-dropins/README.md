@@ -70,7 +70,7 @@ its nonce. If embedding the JavaScript inline, include the stylesheet explicitly
 | `layout` | `'card'`. Or `'bar'`; see [layout and other tags](#layout-and-other-tags). |
 | `externalTags` | `[]`. Tags your website loads itself; see [layout and other tags](#layout-and-other-tags). |
 | `declaration` | `[]`. Cookies and similar storage, at most 100 rows; see [cookie declaration](#cookie-declaration). |
-| `trackers` | `[]`. Trackers listed by name, at most 100; see [tracker list](#tracker-list). |
+| `trackers` | `[]`. Trackers listed by built-in vendor or by name, at most 100; see [tracker list](#tracker-list). |
 | `gtmWaitMs` | `2000`. Only in [GTM mode](#google-tag-manager-mode): how long to wait for the template before this page config takes over; 0–30000. |
 
 An unknown or invalid setting keeps every optional category denied and shows a
@@ -193,15 +193,34 @@ sends nothing.
 
 ```javascript
 trackers: [
-  {name: 'Google Analytics 4', category: 'analytics'},
-  {name: 'Meta Pixel', category: 'marketing'}
+  {vendor: 'google-analytics'},
+  {vendor: 'meta-pixel'},
+  {vendor: 'hubspot', category: 'marketing'},
+  {name: 'Chat widget', category: 'functional', url: 'https://chat.example/cookies'}
 ]
 ```
 
-Each row takes exactly `name` (up to 120 bytes) and `category` (a configured
-category, or `necessary`). Listing a tracker does not load or block it; use
-`externalTags` or your tag manager's consent settings for that. A name in both
-`trackers` and `externalTags` is listed once.
+A row takes `vendor`, `name`, `category` and `url`:
+
+- `vendor` names a [built-in vendor](#built-in-vendors) by id. The row then
+  needs nothing else: the vendor's name, default category and cookie policy link
+  fill in.
+- `name` (up to 120 bytes), `category` (a configured category, or `necessary`)
+  and `url` (an `https://` address) set those values for the row. Typed values
+  win over the vendor's, so a row can rename a vendor, move it to another
+  category or link your own page about it.
+- A row without a built-in `vendor` needs `name` and `category`. An unknown
+  vendor id with both still lists, so a template written for a newer list keeps
+  working on an older banner.
+- When a vendor's default category is not one of your `categories`, the whole
+  config fails closed and the console names the row; set `category` on it.
+
+Each tracker with a link shows a "Cookies and privacy" link after its name
+(wording key `trackerListPolicy`). It opens the vendor's page in a new tab with
+no referrer, so the visitor's choices stay put and the vendor is not told which
+page sent them. Listing a tracker does not load or block it; use `externalTags`
+or your tag manager's consent settings for that. A name in both `trackers` and
+`externalTags` is listed once, with the first link any row gives it.
 
 The banner cannot see the rest of your page or your GTM container, so the list
 holds only what you type into these settings, and its intro says it may not be
@@ -223,8 +242,56 @@ A page address ending in either fragment opens it on load and when the fragment
 changes. A hook whose tab is off (nothing listed, or no request provider) leaves
 the link alone. The wording keys are `trackersTab`, `trackerListLink`,
 `requestLink`, `trackerListIntro`, `trackerListNoConsent`, `trackerListEmpty`,
-`trackerListAllowed`, `trackerListDenied`, `trackerListCookies` and
-`categoryTrackersLink`; `regionLabel` labels the region choice.
+`trackerListAllowed`, `trackerListDenied`, `trackerListCookies`,
+`trackerListPolicy` and `categoryTrackersLink`; `regionLabel` labels the region choice.
+
+### Built-in vendors
+
+[`vendors.json`](vendors.json) lists the trackers CHECK knows by id. Each
+`policyUrl` is the vendor's own page about its cookies, or its privacy statement
+where it has none, checked on the date in `checked`:
+
+| `vendor` | Name | Default category |
+| --- | --- | --- |
+| `google-tag-manager` | Google Tag Manager | necessary |
+| `google-analytics` | Google Analytics | analytics |
+| `google-ads` | Google Ads | marketing |
+| `youtube` | YouTube embedded videos | marketing |
+| `meta-pixel` | Meta Pixel | marketing |
+| `linkedin-insight-tag` | LinkedIn Insight Tag | marketing |
+| `microsoft-clarity` | Microsoft Clarity | analytics |
+| `microsoft-advertising` | Microsoft Advertising (UET tag) | marketing |
+| `hubspot` | HubSpot tracking code | analytics |
+| `tiktok-pixel` | TikTok Pixel | marketing |
+| `pinterest-tag` | Pinterest Tag | marketing |
+| `snap-pixel` | Snap Pixel | marketing |
+| `x-pixel` | X Pixel | marketing |
+
+The default category is a starting point, not advice for your site: check how
+each tool is set up and set `category` on the row where it differs. The list is
+written by hand from each vendor's own pages; no third-party cookie database is
+copied into it.
+
+The file is plain JSON for other scripts to read (the npm package ships it as
+`src/vendors.json`):
+
+```json
+{
+  "version": 1,
+  "vendors": [
+    {"id": "google-analytics", "name": "Google Analytics", "provider": "Google",
+     "category": "analytics", "policyUrl": "https://policies.google.com/technologies/cookies",
+     "policyKind": "cookies", "checked": "2026-12-16"}
+  ]
+}
+```
+
+`id` is 1 to 64 of `a-z`, `0-9` and `-`; `policyKind` is `cookies` or
+`privacy`; `checked` is `YYYY-MM-DD`. The banner carries a copy of the id, name,
+category and link, so it stays one file with nothing to fetch. After editing
+`vendors.json`, run `npm run sync:check-vendors` (or
+`node scripts/sync-check-vendors.cjs`) to check it and update that copy; the
+tests fail while the two differ.
 
 ## Wording, colors and buttons
 
