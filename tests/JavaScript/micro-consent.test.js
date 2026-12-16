@@ -429,12 +429,12 @@ test('the shipped config file is valid, and uncommenting every option reproduces
   const everything = configFrom(configFile.replace(/^(\s*)\/\/ (\w+: .*)$/gm, '$1$2'));
   assert.ok(Object.keys(everything.text).length >= 42, 'every wording key is listed in the file');
   assert.deepEqual(Object.keys(everything.theme).length, 7);
-  assert.deepEqual(everything.buttons, {show: ['reject', 'accept', 'manage'], reopen: 'bottom-right'});
+  assert.deepEqual(everything.buttons, {show: ['reject', 'accept', 'manage'], reopen: 'bottom-left'});
   const explicit = runtime({config: everything});
   assert.equal(explicit.all.some(node => node.className === 'mc-error'), false);
   assert.deepEqual(shown(explicit), shown(plain), 'listed values equal the built-in defaults');
   const root = explicit.all.find(node => node.className === 'mc-root');
-  assert.equal(root.style.properties['--mc-button-text'], '#174F85');
+  assert.equal(root.style.properties['--mc-button-text'], '#202124');
   assert.equal(root.style.properties['--mc-background'], '#FFFFFF');
 });
 
@@ -444,7 +444,7 @@ test('configured wording, colors, button order and reopen position are applied a
     text: {title: 'Cookies at {name}', description: '<b>Not markup</b>', details: [], accept: 'Yes', reject: 'No', manage: 'Choose', save: 'Keep',
       reopen: 'Cookies', storageNotice: 'Kept {days} days.', categories: {'ad-tools': 'Advertising'}, requestAccess: 'See my data'},
     theme: {background: '#102030', text: '#fff', accent: '#9CC8FF', buttonBackground: '#FFFFFF', buttonText: '#102030', buttonBorder: '#FFFFFF'},
-    buttons: {show: ['manage', 'accept', 'reject'], reopen: 'bottom-left'}
+    buttons: {show: ['manage', 'accept', 'reject'], reopen: 'bottom-right'}
   }});
   assert.equal(app.all.some(node => node.className === 'mc-error'), false);
   const banner = app.all.find(node => node.className === 'mc-banner');
@@ -458,7 +458,7 @@ test('configured wording, colors, button order and reopen position are applied a
   assert.ok(app.text('Analytics (enhanced details when connected to the analytics tracker)'));
   assert.ok(app.text('See my data'));
   const opener = app.all.find(node => String(node.className).includes('mc-open'));
-  assert.equal(opener.className, 'mc-button mc-open mc-open--left');
+  assert.equal(opener.className, 'mc-button mc-open mc-open--right');
   assert.equal(opener.textContent, 'Cookies');
   assert.deepEqual(app.all.find(node => node.className === 'mc-root').style.properties, {
     '--mc-background': '#102030', '--mc-text': '#FFFFFF', '--mc-accent': '#9CC8FF', '--mc-button-background': '#FFFFFF', '--mc-button-text': '#102030', '--mc-button-border': '#FFFFFF'
@@ -660,10 +660,14 @@ function pageWith(document, nodes) {
 }
 const otherTags = [{id: 'meta-pixel', name: 'Meta Pixel', category: 'marketing'}, {id: 'chat', name: 'Support chat', category: 'functional'}];
 
-test('standalone bar layout covers the bottom and hides the reopen button until it closes', () => {
+test('both layouts hide the reopen button until the banner closes, as the built-in banner does', () => {
   const card = runtime({config: {}});
   assert.equal(card.all.find(node => node.tagName === 'SECTION').className, 'mc-banner');
-  assert.equal(card.all.find(node => /mc-open/.test(node.className)).hidden, false);
+  const cardOpener = card.all.find(node => /mc-open/.test(node.className));
+  assert.equal(cardOpener.className, 'mc-button mc-open', 'bottom-left by default');
+  assert.equal(cardOpener.hidden, true);
+  card.text('Reject optional categories').dispatchEvent({type: 'click'});
+  assert.equal(cardOpener.hidden, false);
   const bar = runtime({config: {layout: 'bar'}});
   const banner = bar.all.find(node => node.tagName === 'SECTION');
   const opener = bar.all.find(node => /mc-open/.test(node.className));
@@ -956,4 +960,86 @@ test('the older MicroConsent names still work beside the CHECK by Subschema name
   const bridged = runtime({config: {aggregateNamespace: 'constructor'}}); bridged.bridge();
   assert.equal(bridged.window.AggregateConsent, undefined);
   const plain = runtime({config: {}}); plain.bridge(); assert.ok(plain.window.AggregateConsent);
+});
+
+test('an invalid GTM config logs each failing setting and the rule it broke, once', () => {
+  const app = runtime({config: {name: 'Page Site'}});
+  app.window.subschemaCheckQueue.push(gtmConfig({
+    theme: {text: '#EEEEEE'}, categories: ['functional'], storageKey: 5,
+    grantUrl: 'https://grant.example/api', colour: 'red'
+  }));
+  const errors = app.logs.filter(entry => entry[0] === 'error');
+  assert.equal(errors.length, 1, 'one message for the whole config');
+  const message = errors[0][1];
+  assert.match(message, /^CHECK by Subschema: Ignored the GTM config because these settings are not valid:/);
+  assert.match(message, /"colour" is not a setting/);
+  assert.match(message, /theme: .*contrast.*4\.5:1/);
+  assert.match(message, /storageKey: must be plain text up to 191 bytes/);
+  assert.match(message, /categories: .*include analytics/);
+  assert.match(message, /grantUrl and grantSiteKey: set both or neither/);
+  assert.match(message, /Check them in the CHECK by Subschema tag\.$/);
+  assert.equal(titleOf(app), 'Page Site: privacy choices', 'the page config stays');
+});
+
+test('rows in tag and cookie lists are named by number with the category they used', () => {
+  const app = runtime({config: {}});
+  app.window.subschemaCheckQueue.push(gtmConfig({externalTags: [{id: 'chat', name: 'Chat', category: 'functional'}, {id: 'px', name: 'Pixel', category: 'social'}]}));
+  const message = app.logs.filter(entry => entry[0] === 'error').at(-1)[1];
+  assert.match(message, /externalTags: row 2/);
+});
+
+test('an invalid page config now says why in the console, and names the older global when that was used', () => {
+  const app = runtime({config: {respectGpc: 'yes'}});
+  assert.ok(app.all.some(node => node.className === 'mc-error'));
+  const errors = app.logs.filter(entry => entry[0] === 'error');
+  assert.equal(errors.length, 1);
+  assert.match(errors[0][1], /window\.SubschemaCheckConfig is not valid, so every optional category stays denied: respectGpc: /);
+  const older = runtime({configName: 'MicroConsentConfig', config: {consentLifetimeDays: 0}});
+  assert.match(older.logs.filter(entry => entry[0] === 'error')[0][1], /window\.MicroConsentConfig is not valid.*consentLifetimeDays: /);
+  const notObject = runtime({config: 'nope'});
+  assert.match(notObject.logs.filter(entry => entry[0] === 'error')[0][1], /the settings must be an object/);
+});
+
+test('in GTM mode an invalid template config says what the banner does instead', () => {
+  const fallback = runtime({mode: 'gtm', config: {name: 'Page Site'}});
+  fallback.window.subschemaCheckQueue.push(gtmConfig({respectGpc: 'yes'}));
+  assert.match(fallback.logs.at(-1)[1], /Using window\.SubschemaCheckConfig instead\./);
+  const none = runtime({mode: 'gtm'});
+  none.window.subschemaCheckQueue.push(gtmConfig({respectGpc: 'yes'}));
+  assert.ok(none.logs.some(entry => /No window\.SubschemaCheckConfig to fall back on/.test(entry[1])));
+  assert.ok(none.all.some(node => node.className === 'mc-error'));
+});
+
+test('with a settings error, the close button and Reject hide the banner for this browser session', () => {
+  const app = runtime({config: {respectGpc: 'yes'}});
+  const banner = app.live(node => node.className === 'mc-banner')[0];
+  assert.equal(banner.hidden, false);
+  app.live(node => node.className === 'mc-close')[0].dispatchEvent({type: 'click'});
+  assert.equal(banner.hidden, true, 'the close button works in the error state');
+  assert.deepEqual(app.state(), {analytics: false, functional: false, marketing: false, doNotSell: false, gpc: false});
+  const again = runtime({config: {respectGpc: 'yes'}, session: app.session});
+  assert.equal(again.live(node => node.className === 'mc-banner')[0].hidden, true, 'stays closed on the next page');
+  const reject = runtime({config: {respectGpc: 'yes'}});
+  reject.text('Reject optional categories').dispatchEvent({type: 'click'});
+  assert.equal(reject.live(node => node.className === 'mc-banner')[0].hidden, true);
+});
+
+test('the privacy notice link sits in a footer row after the choice buttons, as in the built-in banner', () => {
+  const app = runtime({config: {privacyPolicyUrl: 'https://site.example/privacy'}});
+  const banner = app.live(node => node.className === 'mc-banner')[0];
+  const names = banner.children.map(node => node.className);
+  assert.ok(names.indexOf('mc-links') > names.indexOf('mc-actions'), 'the link comes after the buttons');
+  const links = banner.children.find(node => node.className === 'mc-links');
+  assert.equal(links.tagName, 'P'); assert.equal(links.children[0].tagName, 'A');
+});
+
+test('the stylesheet keeps the built-in banner look: same default colors, card corner and reopen pill', () => {
+  const css = fs.readFileSync(path.join(base, 'micro-consent-dropins/css/consent-ui.css'), 'utf8');
+  const builtin = fs.readFileSync(path.join(base, 'public/consent.css'), 'utf8');
+  for (const [name, value] of [['background', '#FFFFFF'], ['text', '#202124'], ['accent', '#2459B8'], ['border', '#202124']]) {
+    assert.match(css, new RegExp('--mc-' + name + ':\\s*' + value + ';'));
+    assert.match(builtin, new RegExp('--ac-' + name + ':\\s*' + value), 'the built-in banner uses ' + value + ' for ' + name);
+  }
+  assert.match(css, /border-radius: 12px/); assert.match(css, /\.mc-button\.mc-open--right/);
+  assert.doesNotMatch(css, /mc-open--left/);
 });

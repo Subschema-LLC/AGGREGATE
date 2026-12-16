@@ -58,7 +58,7 @@ its nonce. If embedding the JavaScript inline, include the stylesheet explicitly
 | `aggregateNamespace` | `'Aggregate'`. Used by the optional tracker bridge. |
 | `text` | Default wording. Each key replaces one piece of text; see [wording, colors and buttons](#wording-colors-and-buttons). |
 | `theme` | Default colors. |
-| `buttons` | `{show: ['reject', 'accept', 'manage'], reopen: 'bottom-right'}`. |
+| `buttons` | `{show: ['reject', 'accept', 'manage'], reopen: 'bottom-left'}`. |
 | `layout` | `'card'`. Or `'bar'`; see [layout and other tags](#layout-and-other-tags). |
 | `externalTags` | `[]`. Tags your website loads itself; see [layout and other tags](#layout-and-other-tags). |
 | `declaration` | `[]`. Cookies and similar storage, at most 100 rows; see [cookie declaration](#cookie-declaration). |
@@ -187,8 +187,8 @@ same rules:
   `'accept'` and `'manage'` (which opens the preferences). `reject` is required,
   plus `accept` or `manage`. The preferences dialog shows the same buttons with
   **Save** in place of **Manage**.
-- **`buttons.reopen`** places the button that reopens the banner: `'bottom-right'`,
-  `'bottom-left'`, or `'hidden'`. If you hide it, link to `SubschemaCheck.open()`
+- **`buttons.reopen`** places the button that reopens the banner once it is
+  closed: `'bottom-left'` (the default), `'bottom-right'`, or `'hidden'`. If you hide it, link to `SubschemaCheck.open()`
   from every page, for example in your footer; withdrawing must stay as easy as
   consenting.
 - **Consent behavior** works as in the built-in banner:
@@ -207,10 +207,13 @@ same rules:
 
 ## Layout and other tags
 
-**`layout`** is `'card'` (the default), a panel above the reopen button, or
+**`layout`** is `'card'` (the default), a card in the bottom-right corner, or
 `'bar'`, a full-width bar across the bottom of the window. On wide screens the
 bar puts the buttons to the right of the text; on phones they sit below it. The
-reopen button appears once the bar is closed.
+reopen button appears once the banner is closed. The banner, preferences dialog
+and reopen button use the same look and default colors as Aggregate's built-in
+banner (Consent manager lite), so a website can switch between them without a
+visible change.
 
 **`externalTags`** lists scripts your website loads itself, outside a tag
 manager: an advertising pixel in your theme, a chat widget, a script a plugin

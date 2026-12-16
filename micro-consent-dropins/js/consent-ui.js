@@ -9,6 +9,9 @@
   var absent = {};
   var validConfig = true;
   var input = {};
+  // Why the last check failed, in plain words, so the console can name the setting.
+  var why = '';
+  function fail(reason) { why = reason; return false; }
   var reserved = ['none', 'gpc', 'doNotSell', 'constructor', 'prototype', '__proto__'];
 
   function record(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
@@ -104,7 +107,7 @@
   };
   // Labels allow 120 UTF-8 bytes; paragraphs and messages allow 1,000.
   var labelKeys = ["declarationCaption", "declarationName", "declarationProvider", "declarationCategory", "declarationPurpose", "declarationDuration", "declarationNecessary", "categoryCookies", "title", "privacyLink", "reject", "accept", "manage", "save", "reopen", "close", "dismiss", "dismissReject", "settingsLabel", "preferencesTab", "requestsTab", "categoriesLegend", "categories", "categoryTags", "requestEmail", "requestType", "requestAccess", "requestDelete", "requestCorrect", "requestOptOut", "requestMessage", "requestSubmit"];
-  var themeDefaults = {background: '#FFFFFF', text: '#17212D', accent: '#174F85', border: '#B7C1CE', buttonBackground: '#FFFFFF', buttonText: '#174F85', buttonBorder: '#174F85'};
+  var themeDefaults = {background: '#FFFFFF', text: '#202124', accent: '#2459B8', border: '#202124', buttonBackground: '#FFFFFF', buttonText: '#202124', buttonBorder: '#202124'};
   var buttonNames = ['reject', 'accept', 'manage'];
   var reopenPositions = ['bottom-left', 'bottom-right', 'hidden'];
   function names(value) {
@@ -129,128 +132,184 @@
   // The same rules as the server's ConsentAppearance; anything else fails closed.
   function validText(value) {
     var entries = record(value) ? names(value) : null;
-    return !!entries && entries.every(function (key) {
+    if (!entries) return fail('must be an object of wording keys');
+    return entries.every(function (key) {
       var entry = own(value, key);
-      if ((!Object.prototype.hasOwnProperty.call(defaultText, key) && !Object.prototype.hasOwnProperty.call(declarationText, key)) || entry === absent) return false;
+      if ((!Object.prototype.hasOwnProperty.call(defaultText, key) && !Object.prototype.hasOwnProperty.call(declarationText, key)) || entry === absent) {
+        return fail('"' + key.slice(0, 40) + '" is not a wording key');
+      }
       if (key === 'details') {
-        return Array.isArray(entry) && entry.length <= 4 && entry.every(function (paragraph) { return boundedText(paragraph, 1000, false); });
+        return (Array.isArray(entry) && entry.length <= 4 && entry.every(function (paragraph) { return boundedText(paragraph, 1000, false); }))
+          || fail('details takes up to 4 paragraphs of plain text, each up to 1,000 bytes');
       }
       if (key === 'categories') {
         var categories = record(entry) ? names(entry) : null;
-        return !!categories && categories.every(function (category) {
-          return /^[a-z][a-z0-9_-]{0,31}$/.test(category) && reserved.indexOf(category) === -1 && boundedText(own(entry, category), 120, false);
+        if (!categories) return fail('categories must map category names to labels');
+        return categories.every(function (category) {
+          if (!/^[a-z][a-z0-9_-]{0,31}$/.test(category) || reserved.indexOf(category) !== -1) {
+            return fail('category label "' + category.slice(0, 40) + '" needs a lowercase category name (a-z, 0-9, - and _)');
+          }
+          return boundedText(own(entry, category), 120, false) || fail('the label for ' + category + ' must be plain text up to 120 bytes');
         });
       }
-      if (key === 'categoryTags' && (typeof entry !== 'string' || entry.indexOf('{tags}') === -1)) return false;
-      if (key === 'categoryCookies' && (typeof entry !== 'string' || entry.indexOf('{cookies}') === -1)) return false;
-      return boundedText(entry, labelKeys.indexOf(key) === -1 ? 1000 : 120, false);
+      if (key === 'categoryTags' && (typeof entry !== 'string' || entry.indexOf('{tags}') === -1)) return fail('categoryTags must contain {tags}');
+      if (key === 'categoryCookies' && (typeof entry !== 'string' || entry.indexOf('{cookies}') === -1)) return fail('categoryCookies must contain {cookies}');
+      var limit = labelKeys.indexOf(key) === -1 ? 1000 : 120;
+      return boundedText(entry, limit, false) || fail(key + ' must be plain text up to ' + (limit === 1000 ? '1,000' : '120') + ' bytes');
     });
   }
   function validTheme(value) {
     var entries = record(value) ? names(value) : null;
-    if (!entries || !entries.every(function (key) { return Object.prototype.hasOwnProperty.call(themeDefaults, key) && hexColor(own(value, key)) !== null; })) return false;
+    if (!entries) return fail('must be an object of colors');
+    var badColor = null;
+    entries.some(function (key) {
+      if (!Object.prototype.hasOwnProperty.call(themeDefaults, key)) { badColor = '"' + key.slice(0, 40) + '" is not a theme color'; return true; }
+      if (hexColor(own(value, key)) === null) { badColor = key + ' must be a #RRGGBB color'; return true; }
+      return false;
+    });
+    if (badColor) return fail(badColor);
     var colors = {};
     names(themeDefaults).forEach(function (key) { colors[key] = entries.indexOf(key) === -1 ? themeDefaults[key] : hexColor(own(value, key)); });
-    return contrast(colors.text, colors.background) >= 4.5 && contrast(colors.accent, colors.background) >= 4.5
-      && contrast(colors.buttonText, colors.buttonBackground) >= 4.5
-      && Math.max(contrast(colors.buttonBackground, colors.background), contrast(colors.buttonBorder, colors.background)) >= 3;
+    function low(first, second, needed, what) {
+      var ratio = contrast(colors[first], colors[second]);
+      return ratio < needed ? fail(what + ' has ' + (Math.floor(ratio * 10) / 10) + ':1 contrast; it needs ' + needed + ':1') : true;
+    }
+    if (!low('text', 'background', 4.5, 'text on background')) return false;
+    if (!low('accent', 'background', 4.5, 'accent (links) on background')) return false;
+    if (!low('buttonText', 'buttonBackground', 4.5, 'button text on button background')) return false;
+    var edge = Math.max(contrast(colors.buttonBackground, colors.background), contrast(colors.buttonBorder, colors.background));
+    return edge >= 3 || fail('buttons need a background or border with 3:1 contrast against the banner background; the best is ' + (Math.floor(edge * 10) / 10) + ':1');
   }
   function validButtons(value) {
     var entries = record(value) ? names(value) : null;
-    if (!entries || !entries.every(function (key) { return key === 'show' || key === 'reopen'; })) return false;
+    if (!entries || !entries.every(function (key) { return key === 'show' || key === 'reopen'; })) return fail('takes only show and reopen');
     var show = own(value, 'show'), reopen = own(value, 'reopen');
-    return (show === absent || (Array.isArray(show) && show.indexOf('reject') !== -1
+    if (show !== absent && !(Array.isArray(show) && show.indexOf('reject') !== -1
         && (show.indexOf('accept') !== -1 || show.indexOf('manage') !== -1)
-        && show.every(function (button, index) { return buttonNames.indexOf(button) !== -1 && show.indexOf(button) === index; })))
-      && (reopen === absent || reopenPositions.indexOf(reopen) !== -1);
+        && show.every(function (button, index) { return buttonNames.indexOf(button) !== -1 && show.indexOf(button) === index; }))) {
+      return fail('show must list reject plus accept or manage, each once, from reject, accept and manage');
+    }
+    return reopen === absent || reopenPositions.indexOf(reopen) !== -1 || fail('reopen must be bottom-left, bottom-right or hidden');
   }
   // Tags the website loads itself: a unique id the markup refers to, a name and
   // a category, as the server's ConsentAppearance::externalTags() requires.
   function validExternalTags(value) {
-    if (!Array.isArray(value) || value.length > 30) return false;
+    if (!Array.isArray(value) || value.length > 30) return fail('must be a list of up to 30 tags');
     var seen = [];
-    return value.every(function (tag) {
+    return value.every(function (tag, index) {
+      var row = 'row ' + (index + 1) + ': ';
       var entries = record(tag) ? names(tag) : null;
-      if (!entries || !entries.every(function (key) { return key === 'id' || key === 'name' || key === 'category'; })) return false;
+      if (!entries || !entries.every(function (key) { return key === 'id' || key === 'name' || key === 'category'; })) return fail(row + 'takes only id, name and category');
       var id = own(tag, 'id'), category = own(tag, 'category');
-      if (typeof id !== 'string' || !/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(id) || seen.indexOf(id) !== -1) return false;
+      if (typeof id !== 'string' || !/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(id)) return fail(row + 'id must start with a letter and use only letters, digits, - and _');
+      if (seen.indexOf(id) !== -1) return fail(row + 'id ' + id + ' is used twice');
       seen.push(id);
-      return boundedText(own(tag, 'name'), 120, false) && typeof category === 'string'
-        && /^[a-z][a-z0-9_-]{0,31}$/.test(category) && reserved.indexOf(category) === -1;
+      if (!boundedText(own(tag, 'name'), 120, false)) return fail(row + 'name must be plain text up to 120 bytes');
+      return (typeof category === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(category) && reserved.indexOf(category) === -1)
+        || fail(row + 'category must be a lowercase category name');
     });
   }
   // Cookie declaration rows: every field is required plain text. The category
   // is one the banner asks about, or necessary for storage that needs no choice.
   var declarationFields = ['name', 'provider', 'category', 'purpose', 'duration'];
   function validDeclaration(value) {
-    if (!Array.isArray(value) || value.length > 100) return false;
-    return value.every(function (row) {
+    if (!Array.isArray(value) || value.length > 100) return fail('must be a list of up to 100 rows');
+    return value.every(function (row, index) {
+      var label = 'row ' + (index + 1) + ': ';
       var entries = record(row) ? names(row) : null;
-      if (!entries || !entries.every(function (key) { return declarationFields.indexOf(key) !== -1; })) return false;
+      if (!entries || !entries.every(function (key) { return declarationFields.indexOf(key) !== -1; })) return fail(label + 'takes only name, provider, category, purpose and duration');
+      var missing = declarationFields.filter(function (key) { return own(row, key) === absent; });
+      if (missing.length) return fail(label + 'needs ' + missing.join(', '));
       var category = own(row, 'category');
-      return boundedText(own(row, 'name'), 120, false) && boundedText(own(row, 'provider'), 120, false)
-        && boundedText(own(row, 'duration'), 120, false) && boundedText(own(row, 'purpose'), 1000, false)
-        && typeof category === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(category) && reserved.indexOf(category) === -1;
+      var tooLong = ['name', 'provider', 'duration'].filter(function (key) { return !boundedText(own(row, key), 120, false); });
+      if (tooLong.length) return fail(label + tooLong.join(', ') + ' must be plain text up to 120 bytes');
+      if (!boundedText(own(row, 'purpose'), 1000, false)) return fail(label + 'purpose must be plain text up to 1,000 bytes');
+      return (typeof category === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(category) && reserved.indexOf(category) === -1)
+        || fail(label + 'category must be a lowercase category name');
     });
   }
   // The first three are current; explicit and implicit are older names.
   var consentTypes = ['implicit_us', 'explicit_us', 'explicit_eu', 'explicit', 'implicit'];
   var closeButtons = ['reject', 'dismiss', 'hidden'];
-  function validConsentType(value) { return consentTypes.indexOf(value) !== -1; }
-  function validCloseButton(value) { return closeButtons.indexOf(value) !== -1; }
+  function validConsentType(value) { return consentTypes.indexOf(value) !== -1 || fail('must be implicit_us, explicit_us or explicit_eu'); }
+  function validCloseButton(value) { return closeButtons.indexOf(value) !== -1 || fail('must be reject, dismiss or hidden'); }
   function validCategoryList(value) {
-    return Array.isArray(value) && value.length <= 10 && value.every(function (category) {
+    return (Array.isArray(value) && value.length <= 10 && value.every(function (category) {
       return typeof category === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(category) && reserved.indexOf(category) === -1;
-    });
+    })) || fail('must be a list of up to 10 lowercase category names');
   }
   function validRegions(value) {
-    if (!Array.isArray(value) || value.length > 10) return false;
+    if (!Array.isArray(value) || value.length > 10) return fail('must be a list of up to 10 regions');
     var seen = [];
     var hasDefault = false;
-    return value.every(function (reg) {
-      if (!record(reg)) return false;
+    return value.every(function (reg, index) {
+      var row = 'row ' + (index + 1) + ': ';
+      if (!record(reg)) return fail(row + 'must be an object');
       var id = own(reg, 'id');
       var name = own(reg, 'name');
       var consentType = own(reg, 'consentType') === absent ? own(reg, 'consent_type') : own(reg, 'consentType');
       var isDefault = own(reg, 'default');
-      if (typeof id !== 'string' || !/^[a-z0-9_-]{1,32}$/.test(id) || seen.indexOf(id) !== -1) return false;
+      if (typeof id !== 'string' || !/^[a-z0-9_-]{1,32}$/.test(id)) return fail(row + 'id must be 1 to 32 of a-z, 0-9, - and _');
+      if (seen.indexOf(id) !== -1) return fail(row + 'id ' + id + ' is used twice');
       seen.push(id);
-      if (!boundedText(name, 120, false)) return false;
-      if (consentType !== absent && consentTypes.indexOf(consentType) === -1) return false;
-      if (isDefault !== absent && typeof isDefault !== 'boolean') return false;
+      if (!boundedText(name, 120, false)) return fail(row + 'name must be plain text up to 120 bytes');
+      if (consentType !== absent && consentTypes.indexOf(consentType) === -1) return fail(row + 'consentType must be implicit_us, explicit_us or explicit_eu');
+      if (isDefault !== absent && typeof isDefault !== 'boolean') return fail(row + 'default must be true or false');
       if (isDefault === true) {
-        if (hasDefault) return false;
+        if (hasDefault) return fail(row + 'only one region can be the default');
         hasDefault = true;
       }
       var regText = own(reg, 'text');
-      if (regText !== absent && !validText(regText)) return false;
+      if (regText !== absent && !validText(regText)) return fail(row + 'text: ' + why);
       var regButtons = own(reg, 'buttons');
-      if (regButtons !== absent && !validButtons(regButtons)) return false;
+      if (regButtons !== absent && !validButtons(regButtons)) return fail(row + 'buttons: ' + why);
       var regClose = own(reg, 'closeButton');
-      if (regClose !== absent && !validCloseButton(regClose)) return false;
+      if (regClose !== absent && !validCloseButton(regClose)) return fail(row + 'closeButton: ' + why);
       var regGranted = own(reg, 'defaultGranted');
       // Default grants belong only to implicit regions, as the server requires.
       var regType = consentType === absent ? own(input, 'consentType') : consentType;
-      if (regGranted !== absent && (!validCategoryList(regGranted) || (regType !== 'implicit_us' && regType !== 'implicit'))) return false;
+      if (regGranted !== absent && !validCategoryList(regGranted)) return fail(row + 'defaultGranted: ' + why);
+      if (regGranted !== absent && regType !== 'implicit_us' && regType !== 'implicit') return fail(row + 'defaultGranted works only in an implicit_us region');
       return true;
     });
   }
   // Validates one configuration without applying it. Anything invalid fails
   // closed: every optional category stays denied and the banner says so.
+  // Rules for settings whose check gives no reason of its own.
+  var rules = {
+    name: 'must be plain text up to 120 bytes',
+    privacyPolicyUrl: 'must be an https:// address without a user name or password, or empty',
+    formspreeEndpoint: 'must be https://formspree.io/f/ followed by the form ID, or empty',
+    grantUrl: 'must be an https:// address with no query or fragment, or empty',
+    grantSiteKey: 'must be the gsk_ key GRANT issued (gsk_ and 40 lowercase hex digits), or empty',
+    categories: 'must be 1 to 10 different lowercase names (a-z, 0-9, - and _) and include analytics; none and gpc are reserved',
+    respectGpc: 'must be true or false',
+    consentLifetimeDays: 'must be a whole number from 1 to 365',
+    revision: 'must be plain text up to 64 bytes',
+    storageKey: 'must be plain text up to 191 bytes',
+    aggregateNamespace: 'must be plain text up to 120 bytes',
+    layout: 'must be card or bar',
+    defaultRegion: 'must be up to 32 of a-z, 0-9, - and _',
+    gtmWaitMs: 'must be a whole number from 0 to 30000'
+  };
   function parse(source) {
     var priorValid = validConfig, priorInput = input;
+    var problems = [];
+    function problem(text) { validConfig = false; problems.push(text); }
     validConfig = true;
     input = source === absent || source === undefined ? {} : source;
-    if (!record(input)) { validConfig = false; input = {}; }
+    if (!record(input)) { problem('the settings must be an object'); input = {}; }
     try {
       Object.getOwnPropertyNames(input).forEach(function (key) {
-        if (keys.indexOf(key) === -1 || own(input, key) === absent) validConfig = false;
+        if (keys.indexOf(key) === -1) problem('"' + key.slice(0, 40) + '" is not a setting');
+        else if (own(input, key) === absent) problem(key + ' must be a plain value, not a getter');
       });
-    } catch (error) { validConfig = false; }
+    } catch (error) { problem('the settings could not be read'); }
     function option(key, fallback, check) {
       var value = own(input, key);
       if (value === absent) return fallback;
-      if (!check(value)) { validConfig = false; return fallback; }
+      why = '';
+      if (!check(value)) { problem(key + ': ' + (why || rules[key] || 'is not valid')); return fallback; }
       return value;
     }
     var parsed = {
@@ -288,18 +347,25 @@
     };
     // The request form sends to one provider: Formspree, or GRANT with both its
     // address and site key. Half a GRANT setting, or both providers, fails closed.
-    if (!parsed.grantUrl !== !parsed.grantSiteKey || (parsed.formspreeEndpoint && parsed.grantUrl)) validConfig = false;
+    if (!parsed.grantUrl !== !parsed.grantSiteKey) problem('grantUrl and grantSiteKey: set both or neither');
+    if (parsed.formspreeEndpoint && parsed.grantUrl) problem('formspreeEndpoint and grantUrl: choose one request provider');
     parsed.grantUrl = parsed.grantUrl.replace(/\/+$/, '');
     // A tag waiting for a category the banner does not ask about could never run.
-    if (!parsed.externalTags.every(function (tag) { return parsed.categories.indexOf(tag.category) !== -1; })) validConfig = false;
+    parsed.externalTags.forEach(function (tag, index) {
+      if (parsed.categories.indexOf(tag.category) === -1) problem('externalTags: row ' + (index + 1) + ': category ' + tag.category + ' is not one of the categories (' + parsed.categories.join(', ') + ')');
+    });
     // A declared cookie belongs to a category the banner asks about, or necessary.
-    if (!parsed.declaration.every(function (row) { return row.category === 'necessary' || parsed.categories.indexOf(row.category) !== -1; })) validConfig = false;
+    parsed.declaration.forEach(function (row, index) {
+      if (row.category !== 'necessary' && parsed.categories.indexOf(row.category) === -1) {
+        problem('declaration: row ' + (index + 1) + ': category ' + row.category + ' is not necessary or one of the categories (' + parsed.categories.join(', ') + ')');
+      }
+    });
     // Invalid settings deny everything, so no tag is listed or started.
     if (!validConfig) { parsed.externalTags = []; parsed.declaration = []; }
     parsed.name = parsed.name.trim();
     parsed.revision = parsed.revision.trim();
     parsed.categories = parsed.categories.slice();
-    var result = {valid: validConfig, config: parsed, input: input};
+    var result = {valid: validConfig, config: parsed, input: input, problems: problems};
     validConfig = priorValid; input = priorInput;
     return result;
   }
@@ -332,7 +398,7 @@
     dismissed = (function () {
       try { return window.sessionStorage.getItem(dismissKey) === '1'; } catch (error) { return false; }
     })();
-    reopenPosition = own(config.buttons, 'reopen') === absent ? 'bottom-right' : own(config.buttons, 'reopen');
+    reopenPosition = own(config.buttons, 'reopen') === absent ? 'bottom-left' : own(config.buttons, 'reopen');
     choices = Object.create(null);
     config.categories.forEach(function (category) { choices[category] = false; });
   }
@@ -377,8 +443,14 @@
   }
   // Closing without a choice hides the banner for this tab's session without
   // saving anything, so the default consent stays in effect and nothing identifies the visitor.
+  // With settings that failed validation nothing can be saved, so any close or
+  // reject hides the banner the same way; every optional category stays denied.
   function dismissedForSession() {
-    return dismissed && closeAction() === 'dismiss';
+    return dismissed && (closeAction() === 'dismiss' || !validConfig);
+  }
+  function dismissForSession() {
+    dismissed = true;
+    try { window.sessionStorage.setItem(dismissKey, '1'); } catch (error) {}
   }
 
   function t(key) {
@@ -591,8 +663,8 @@
     if (!root) return;
     var state = snapshot();
     banner.hidden = chosen || dismissedForSession();
-    // The bar covers the reopen button's corner, so it shows only once the bar is closed.
-    opener.hidden = reopenPosition === 'hidden' || (config.layout === 'bar' && !banner.hidden);
+    // As in Aggregate's built-in banner, the reopen button shows only once the banner is closed.
+    opener.hidden = reopenPosition === 'hidden' || !banner.hidden;
     config.categories.forEach(function (category) {
       checkboxes[category].checked = state[category];
       checkboxes[category].disabled = !validConfig || (category === 'marketing' && state.doNotSell);
@@ -609,6 +681,7 @@
     enforceSignals();
     chosen = validConfig;
     savedAt = validConfig ? Date.now() : 0;
+    if (!validConfig) dismissForSession();
     scheduleExpiry();
     // Withdrawal reaches connected tools before storage or rendering can fail.
     notify();
@@ -651,10 +724,13 @@
 
   function dismiss() {
     var action = closeAction();
-    if (action === 'reject') { setConsent({}); return; }
+    if (action === 'reject') {
+      setConsent({});
+      if (banner.hidden && !opener.hidden) opener.focus();
+      return;
+    }
     if (action !== 'dismiss') return;
-    dismissed = true;
-    try { window.sessionStorage.setItem(dismissKey, '1'); } catch (error) {}
+    dismissForSession();
     renderState();
     if (!opener.hidden) opener.focus();
   }
@@ -738,10 +814,13 @@
     node.type = 'button'; node.addEventListener('click', action);
     return node;
   }
+  // The privacy notice link sits in a quieter row under the choice buttons, as in
+  // Aggregate's built-in banner, so the choices lead.
   function policyLink(parent) {
     if (!config.privacyPolicyUrl) return;
+    var row = element('p', null, 'mc-links');
     var link = element('a', t('privacyLink'));
-    link.href = config.privacyPolicyUrl; link.referrerPolicy = 'no-referrer'; parent.appendChild(link);
+    link.href = config.privacyPolicyUrl; link.referrerPolicy = 'no-referrer'; row.appendChild(link); parent.appendChild(row);
   }
   function accept() {
     var selected = {};
@@ -939,8 +1018,8 @@
     bannerDescription = element('p', t('description')); banner.appendChild(bannerDescription);
     details().forEach(function (paragraph) { banner.appendChild(element('p', paragraph)); });
     if (!validConfig) banner.appendChild(element('p', 'Privacy controls are misconfigured. Optional categories remain denied. Contact this website’s operator.', 'mc-error'));
-    policyLink(banner); actions(banner, false);
-    opener = button(t('reopen'), function () { open(false); }); opener.className += ' mc-open' + (reopenPosition === 'bottom-left' ? ' mc-open--left' : '');
+    actions(banner, false); policyLink(banner);
+    opener = button(t('reopen'), function () { open(false); }); opener.className += ' mc-open' + (reopenPosition === 'bottom-right' ? ' mc-open--right' : '');
     // A hidden button needs the website's own link to SubschemaCheck.open().
     opener.hidden = reopenPosition === 'hidden';
     opener.setAttribute('aria-controls', 'mc-dialog'); opener.setAttribute('aria-expanded', 'false');
@@ -988,7 +1067,7 @@
     preferences.appendChild(element('p', t('optOutHelp')));
     gpcNotice = element('p', t('gpcNotice'), 'mc-notice'); preferences.appendChild(gpcNotice);
     preferences.appendChild(element('p', t('storageNotice')));
-    policyLink(preferences); actions(preferences, true); dialog.appendChild(preferences);
+    actions(preferences, true); policyLink(preferences); dialog.appendChild(preferences);
     if (requestTab) {
       requests = element('section'); requests.id = 'mc-requests'; requests.setAttribute('role', 'tabpanel'); requests.setAttribute('aria-labelledby', requestTab.id);
       requestForm(requests); dialog.appendChild(requests);
@@ -1060,12 +1139,25 @@
       if (output && typeof output[level] === 'function') output[level]('CHECK by Subschema: ' + message);
     } catch (error) {}
   }
+  // Names every setting that failed, once per configuration, so the operator
+  // knows which field to fix. Values are not repeated in the console.
+  function report(result) {
+    if (result.valid || result.reported) return;
+    result.reported = true;
+    var list = result.problems.slice(0, 12);
+    if (result.problems.length > list.length) list.push((result.problems.length - list.length) + ' more');
+    log('error', (result.label === 'gtm'
+      ? 'Ignored the GTM config because these settings are not valid: '
+      : 'window.' + pageName + ' is not valid, so every optional category stays denied: ')
+      + list.join('; ') + '.' + (result.label === 'gtm' ? ' Check them in the CHECK by Subschema tag.' : ''));
+  }
   var started = false;
   var pendingSwitch = null;
   // Applies the first configuration: restores a saved choice, tells connected
   // tools once, and shows the banner.
   function startWith(result) {
     if (started) return;
+    report(result);
     clearWaiting();
     adopt(result);
     started = true;
@@ -1137,8 +1229,9 @@
     return 'standalone';
   })();
   // window.MicroConsentConfig is the older name, still read when the new one is absent.
+  var pageName = 'SubschemaCheckConfig';
   var pageSource = own(window, 'SubschemaCheckConfig');
-  if (pageSource === absent) pageSource = own(window, 'MicroConsentConfig');
+  if (pageSource === absent) { pageSource = own(window, 'MicroConsentConfig'); if (pageSource !== absent) pageName = 'MicroConsentConfig'; }
   else if (own(window, 'MicroConsentConfig') !== absent) log('warn', 'Using window.SubschemaCheckConfig; window.MicroConsentConfig is ignored.');
   var gtmConfigured = false;
   var waitTimer = null, warnTimer = null;
@@ -1157,10 +1250,15 @@
     if (gtmConfigured) { log('warn', 'Ignored a second GTM config.'); return; }
     if (mode !== 'gtm') log('warn', 'GTM sent settings, but the script tag has no data-subschema-check-mode="gtm"; add it so the banner waits for GTM.');
     var result = parse(source === undefined ? absent : source);
+    result.label = 'gtm';
     if (!result.valid) {
-      log('error', 'Ignored a GTM config that failed validation; check the template settings.');
+      report(result);
       // In GTM mode, the page config (or, without one, the denied error banner) starts now.
-      if (!started && mode === 'gtm') startWith(pageSource === absent ? result : parse(pageSource));
+      if (!started && mode === 'gtm') {
+        if (pageSource === absent) log('warn', 'No window.SubschemaCheckConfig to fall back on, so the banner shows a settings error and denies every optional category.');
+        else log('warn', 'Using window.' + pageName + ' instead.');
+        startWith(pageSource === absent ? result : parse(pageSource));
+      }
       return;
     }
     gtmConfigured = true;

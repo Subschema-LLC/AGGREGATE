@@ -152,12 +152,12 @@ window.SubschemaCheckConfig = {
   // against the banner. Every button shares these colors, so no choice looks preferred.
   theme: {
     // background: '#FFFFFF',  /* banner and dialog background */
-    // text: '#17212D',  /* headings and paragraphs */
-    // accent: '#174F85',  /* links, focus outlines and checkboxes */
-    // border: '#B7C1CE',  /* banner, dialog and field borders */
+    // text: '#202124',  /* headings and paragraphs */
+    // accent: '#2459B8',  /* links, focus outlines and checkboxes */
+    // border: '#202124',  /* banner, dialog and field borders */
     // buttonBackground: '#FFFFFF',  /* every button */
-    // buttonText: '#174F85',  /* button labels */
-    // buttonBorder: '#174F85',  /* button borders */
+    // buttonText: '#202124',  /* button labels */
+    // buttonBorder: '#202124',  /* button borders */
   },
 
   buttons: {
@@ -166,6 +166,6 @@ window.SubschemaCheckConfig = {
     // show: ['reject', 'accept', 'manage'],
     // The button that reopens the banner later: 'bottom-right', 'bottom-left',
     // or 'hidden' if every page links to SubschemaCheck.open() instead.
-    // reopen: 'bottom-right'
+    // reopen: 'bottom-left'
   }
 };
