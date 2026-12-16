@@ -308,16 +308,113 @@ removes them. The banner holds back only `script` elements you mark; embedded
 frames such as videos and maps, and scripts other code adds later, are not
 covered.
 
-If the page already has a `window.dataLayer` array, as Google Tag Manager
-creates, each change of choices is pushed to it once, after any consent signals:
+## dataLayer events and page views
+
+If the page has a `window.dataLayer` array, as Google Tag Manager creates, the
+banner pushes two events to it, after its own Consent Mode update:
+
+- `check_consent_ready`: **once per page load**, as soon as the banner knows the
+  consent state (a saved choice, the region's defaults, or the GTM or page
+  settings). It is never pushed again on that page, so it is safe as a page view
+  trigger.
+- `check_consent_update`: after that, each time the state changes: a choice,
+  a withdrawal, a choice made in another tab, a region change before any choice,
+  a new GTM config, an expired choice, or a Global Privacy Control change.
+  Saving the same choices again pushes nothing.
+
+```javascript
+{event: 'check_consent_ready',
+ check_consent: {analytics: false, functional: false, marketing: false, doNotSell: false, gpc: false},
+ check_consent_mode: {analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
+   functionality_storage: 'denied', personalization_storage: 'denied', security_storage: 'granted'},
+ check_consent_page_view_id: '3f9c0b1e7a5d4c2b8e6f0a1d2c3b4a59'}
+
+{event: 'check_consent_update',
+ check_consent: {analytics: true, functional: false, marketing: false, doNotSell: false, gpc: false},
+ check_consent_previous: {analytics: false, functional: false, marketing: false, doNotSell: false, gpc: false},
+ check_consent_newly_granted: {analytics: true, functional: false, marketing: false},
+ check_consent_reason: 'choice', // choice, other_tab, region, config, expired or browser_signal
+ check_consent_mode: {analytics_storage: 'granted', /* … */},
+ check_consent_page_view_id: '3f9c0b1e7a5d4c2b8e6f0a1d2c3b4a59'}
+```
+
+`check_consent_newly_granted` is true for a category only the first time it goes
+from denied to granted on this page. A category granted in the ready event, or
+granted earlier on the page, is never flagged again, so a visitor who grants,
+withdraws and grants again sets it once. `check_consent_mode` uses the same
+mapping as the GTM template's Consent Mode updates.
+
+`check_consent_page_view_id` is 32 random hex digits, the same on the ready
+event and every update from one page load and new on the next. It is never
+stored and identifies no visitor or device. Send it with page views to spot
+duplicates (see below).
+
+No `dataLayer` is created when the page has none. If GTM's snippet comes after the
+banner's script, the ready event is pushed once the page is parsed, or at the
+latest when it loads. Opening the banner, the tracker list or the request form
+pushes nothing.
+
+### Page views in GA4
+
+Which trigger you need depends on how the GA4 tag treats consent:
+
+- **Advanced Consent Mode** (the Google tag fires while `analytics_storage` is
+  denied and sends cookieless pings; GTM's default for Google tags). Fire the
+  page view on `check_consent_ready` alone, or on GTM's own page view trigger,
+  and add nothing for later grants. Google reports that GA4 reprocesses the
+  denied hits from the same page once consent is granted there, so a second page
+  view on the update would be counted twice.
+- **Blocked until granted** (Basic Consent Mode, or the tag's *Require additional
+  consent* set to `analytics_storage`, or a non-Google analytics tag). Use two
+  Custom Event triggers on the same tag:
+  1. Event name `check_consent_ready`, with the Data Layer Variable
+     `check_consent.analytics` equal to `true`.
+  2. Event name `check_consent_update`, with the Data Layer Variable
+     `check_consent_newly_granted.analytics` equal to `true`.
+
+  A visitor who already allowed analytics gets the page view from the first
+  trigger; one who allows it later on the page gets it once from the second.
+  The two can't both fire on one page view.
+
+### Find duplicate page views with the page view ID
+
+1. In GTM, add a Data Layer Variable named `check_consent_page_view_id` (version 2).
+2. In the GA4 tag that sends the page view, add an event parameter
+   `page_view_id` set to that variable.
+3. In GA4, go to Admin, then Data display, then Custom definitions, and create a
+   custom dimension with the Event scope and the event parameter `page_view_id`.
+   GA4 starts filling it from the day you create it, not for earlier data.
+4. In the BigQuery export, any `page_view_id` with more than one `page_view` is a
+   duplicate:
+
+```sql
+SELECT (SELECT value.string_value FROM UNNEST(event_params) WHERE key = 'page_view_id') AS page_view_id,
+       COUNT(*) AS page_views
+FROM `project.analytics_123456789.events_*`
+WHERE event_name = 'page_view'
+GROUP BY page_view_id
+HAVING page_view_id IS NOT NULL AND COUNT(*) > 1
+```
+
+Each page load has its own ID, so GA4's standard reports group it under
+"(other)" on busy sites. Use it in BigQuery or in explorations, not as a report
+dimension.
+
+Don't also trigger page views on `micro_consent_update` or on a plain
+`check_consent_update` without the `newly_granted` condition: each can repeat on
+one page.
+
+**`micro_consent_update` is deprecated.** It is still pushed, unchanged, with the
+first state and each change, so existing triggers keep working:
 
 ```javascript
 {event: 'micro_consent_update', micro_consent: {analytics: true, functional: false, marketing: false, doNotSell: false, gpc: false}}
 ```
 
-In GTM, a Custom Event trigger on `micro_consent_update` with a Data Layer
-Variable such as `micro_consent.marketing` can fire tags managed there. No
-`dataLayer` is created when the page has none, so load GTM's snippet first.
+It fires on the first state and on every change, so it can't tell a page view
+from an update. Move page view triggers to the setup above and keep it only for
+tags that should follow each change. The banner can't stop a container that
+triggers page views on both the old and the new events from counting twice.
 
 ## Connect the tracker and tag manager
 
@@ -501,7 +598,7 @@ is the same object as `window.SubschemaCheck`, `window.MicroConsentConfig` is re
 when `window.SubschemaCheckConfig` is absent (with both set, the new one wins and
 a console warning says so), `window.microConsentQueue` takes the same commands,
 and `data-micro-consent-mode` is read like `data-subschema-check-mode`. The
-storage key `micro_consent_v2`, the `micro_consent_update` dataLayer event, the
+storage key `micro_consent_v2`, the deprecated `micro_consent_update` dataLayer event, the
 `micro-consent-ready` event and the file names are unchanged, so saved choices
 and GTM triggers carry over. The server's install scripts still set
 `window.MicroConsentConfig`.

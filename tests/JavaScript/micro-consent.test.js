@@ -752,16 +752,122 @@ test('standalone waiting tags start only once their category is allowed, in orde
   assert.deepEqual(invalidPage.inserted, [], 'invalid settings start nothing');
 });
 
-test('standalone pushes deduplicated changes to an existing dataLayer and creates none', () => {
+test('standalone pushes the ready event once and deduplicated changes to an existing dataLayer, and creates none', () => {
   const app = runtime({load: false, config: {}});
   app.window.dataLayer = [];
   app.load();
-  assert.deepEqual(clean(app.window.dataLayer), [{event: 'micro_consent_update', micro_consent: {analytics: false, functional: false, marketing: false, doNotSell: false, gpc: false}}]);
+  const denied = {analytics: false, functional: false, marketing: false, doNotSell: false, gpc: false};
+  const deniedMode = {analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
+    functionality_storage: 'denied', personalization_storage: 'denied', security_storage: 'granted'};
+  const pageViewId = app.window.dataLayer[0].check_consent_page_view_id;
+  assert.deepEqual(clean(app.window.dataLayer), [
+    {event: 'check_consent_ready', check_consent: denied, check_consent_mode: deniedMode, check_consent_page_view_id: pageViewId},
+    {event: 'micro_consent_update', micro_consent: denied}
+  ]);
   app.window.dispatchEvent({type: 'focus'});
-  assert.equal(app.window.dataLayer.length, 1);
+  app.window.dispatchEvent({type: 'load'});
+  assert.equal(app.window.dataLayer.length, 2, 'an unchanged state and a later load push nothing');
   app.window.MicroConsent.setConsent({analytics: true});
+  assert.deepEqual(app.window.dataLayer.slice(2).map(entry => entry.event), ['check_consent_update', 'micro_consent_update']);
   assert.equal(clean(app.window.dataLayer.at(-1)).micro_consent.analytics, true);
   assert.equal(runtime().window.dataLayer, undefined);
+});
+
+test('check_consent_update carries the previous state, the reason and newly_granted only the first time a category is granted', () => {
+  const app = runtime({load: false, config: {}});
+  app.window.dataLayer = [];
+  app.load();
+  const updates = () => clean(app.window.dataLayer).filter(entry => entry.event === 'check_consent_update');
+  const api = app.window.SubschemaCheck;
+  api.setConsent({analytics: true});
+  let last = updates().at(-1);
+  assert.deepEqual(last.check_consent_newly_granted, {analytics: true, functional: false, marketing: false});
+  assert.equal(last.check_consent_previous.analytics, false);
+  assert.equal(last.check_consent.analytics, true);
+  assert.equal(last.check_consent_reason, 'choice');
+  assert.equal(last.check_consent_mode.analytics_storage, 'granted');
+  api.setConsent({analytics: false});
+  last = updates().at(-1);
+  assert.deepEqual(last.check_consent_newly_granted, {analytics: false, functional: false, marketing: false});
+  assert.equal(last.check_consent_previous.analytics, true);
+  api.setConsent({analytics: true, marketing: true});
+  last = updates().at(-1);
+  assert.deepEqual(last.check_consent_newly_granted, {analytics: false, functional: false, marketing: true}, 'analytics was granted before on this page');
+  assert.equal(last.check_consent_mode.ad_storage, 'granted');
+  api.setConsent({analytics: true, marketing: true});
+  assert.equal(updates().length, 3, 'saving the same choices again pushes nothing');
+  assert.equal(clean(app.window.dataLayer).filter(entry => entry.event === 'check_consent_ready').length, 1);
+  const pageViews = clean(app.window.dataLayer).filter(entry =>
+    (entry.event === 'check_consent_ready' && entry.check_consent.analytics === true)
+    || (entry.event === 'check_consent_update' && entry.check_consent_newly_granted.analytics === true));
+  assert.equal(pageViews.length, 1, 'the recommended triggers fire one page view');
+});
+
+test('a grant in the ready event is never flagged as newly granted, after an ad consent change or a withdrawal and second grant', () => {
+  const shared = {values: new Map([['micro_consent_v2', saved({choices: {analytics: true, functional: false, marketing: false}})]]), tabs: [], queue: []};
+  const app = runtime({load: false, shared, config: {}});
+  app.window.dataLayer = [];
+  app.load();
+  const ready = clean(app.window.dataLayer)[0];
+  assert.equal(ready.event, 'check_consent_ready');
+  assert.equal(ready.check_consent.analytics, true);
+  app.window.SubschemaCheck.setConsent({analytics: true, marketing: true});
+  app.window.SubschemaCheck.setConsent({analytics: false});
+  app.window.SubschemaCheck.setConsent({analytics: true});
+  const updates = clean(app.window.dataLayer).filter(entry => entry.event === 'check_consent_update');
+  assert.deepEqual(updates.map(entry => entry.check_consent_newly_granted.analytics), [false, false, false],
+    'an ad consent change, a withdrawal and a second grant never flag analytics');
+  assert.equal(updates[0].check_consent_newly_granted.marketing, true);
+  const pageViews = clean(app.window.dataLayer).filter(entry =>
+    (entry.event === 'check_consent_ready' && entry.check_consent.analytics === true)
+    || (entry.event === 'check_consent_update' && entry.check_consent_newly_granted.analytics === true));
+  assert.equal(pageViews.length, 1);
+});
+
+test('every consent event from one page load carries the same random page view ID, new on each load and never stored', () => {
+  const load = () => {
+    const app = runtime({load: false, config: {}});
+    app.window.dataLayer = [];
+    app.load();
+    app.window.SubschemaCheck.setConsent({analytics: true});
+    app.window.SubschemaCheck.setConsent({analytics: true, marketing: true});
+    return app;
+  };
+  const first = load();
+  const ids = clean(first.window.dataLayer).filter(entry => /^check_consent_/.test(entry.event)).map(entry => entry.check_consent_page_view_id);
+  assert.equal(ids.length, 3);
+  assert.match(ids[0], /^[0-9a-f]{32}$/);
+  assert.deepEqual(new Set(ids).size, 1, 'one ID for the ready event and every update');
+  assert.notEqual(clean(load().window.dataLayer)[0].check_consent_page_view_id, ids[0], 'a new ID on the next load');
+  assert.equal([...first.shared.values.values(), ...first.session.values()].some(value => String(value).includes(ids[0])), false, 'never stored');
+  assert.equal([...first.cookies.values()].some(value => String(value).includes(ids[0])), false);
+  const random = runtime({load: false, config: {}});
+  random.window.dataLayer = [];
+  random.window.crypto = {getRandomValues: bytes => { bytes.fill(171); return bytes; }};
+  random.load();
+  assert.equal(random.window.dataLayer[0].check_consent_page_view_id, 'ab'.repeat(16), 'uses the browser random source when it has one');
+});
+
+test('a dataLayer made after the banner starts still gets check_consent_ready once', () => {
+  const app = runtime({config: {}});
+  assert.equal(app.window.dataLayer, undefined);
+  app.window.dataLayer = [];
+  app.window.dispatchEvent({type: 'load'});
+  app.window.dispatchEvent({type: 'load'});
+  assert.deepEqual(clean(app.window.dataLayer).map(entry => entry.event), ['check_consent_ready', 'micro_consent_update']);
+});
+
+test('a GTM config that changes the state after the fallback is an update with reason config, not a second ready', () => {
+  const shared = {values: new Map([['micro_consent_v2', saved()]]), tabs: [], queue: []};
+  const app = runtime({mode: 'gtm', load: false, shared, config: {gtmWaitMs: 750}});
+  app.window.dataLayer = [];
+  app.load();
+  app.fire(750);
+  app.window.subschemaCheckQueue.push(['config', {name: 'GTM Site', revision: '2'}, {source: 'gtm'}]);
+  const events = clean(app.window.dataLayer).filter(entry => /^check_consent_/.test(entry.event));
+  assert.deepEqual(events.map(entry => entry.event), ['check_consent_ready', 'check_consent_update']);
+  assert.equal(events[1].check_consent_reason, 'config');
+  assert.equal(events[1].check_consent.analytics, false);
 });
 
 const gtmConfig = (extra = {}) => ['config', {name: 'GTM Site', ...extra}, {source: 'gtm'}];
@@ -790,7 +896,7 @@ test('GTM mode paints and grants nothing until the template config arrives, then
   assert.match(app.logs.at(-1)[1], /Still waiting for the GTM template config/);
   app.window.subschemaCheckQueue.push(gtmConfig());
   assert.equal(roots(app).length, 1); assert.equal(titleOf(app), 'GTM Site: privacy choices');
-  assert.equal(app.window.dataLayer.length, 1, 'connected tools hear once, when the banner starts');
+  assert.deepEqual(app.window.dataLayer.map(entry => entry.event), ['check_consent_ready', 'micro_consent_update'], 'connected tools hear once, when the banner starts');
   app.window.MicroConsent.setConsent({analytics: true}); assert.equal(app.state().analytics, true);
 });
 
