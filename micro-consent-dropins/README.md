@@ -28,6 +28,7 @@ reviewed exceptions, and limits. This option is separate from the built-in
 | `css/consent-ui.css` | Standalone presentation; loaded relative to the core script |
 | `js/aggregate-consent.js` | Optional tracker and tag-manager bridge |
 | `js/gtm-consent-mode.js` | Optional Google Consent Mode signal adapter; never loads Google |
+| `tools/gtm-trackers.cjs` | Optional: writes the [tracker list](#fill-the-list-from-a-gtm-container) from a GTM container export |
 | `DISCLAIMER.md` | No compliance guarantee: what CHECK is and isn't, and who is responsible for compliance |
 
 Host the folder with its relative directories intact. Matching `.min.js` files
@@ -292,6 +293,68 @@ category and link, so it stays one file with nothing to fetch. After editing
 `vendors.json`, run `npm run sync:check-vendors` (or
 `node scripts/sync-check-vendors.cjs`) to check it and update that copy; the
 tests fail while the two differ.
+
+### Fill the list from a GTM container
+
+`tools/gtm-trackers.cjs` (Node 18 or later, no packages) writes these rows from
+a GTM container export, so you don't have to type one row per tag. It runs on
+your computer, reads local files only and sends nothing.
+
+1. In GTM, open **Admin > Export Container**, pick the workspace or version you
+   publish, and save the JSON file.
+2. Run the script on it:
+
+   ```sh
+   node micro-consent-dropins/tools/gtm-trackers.cjs GTM-XXXXXXX_workspace.json
+   ```
+
+   The report lists one row per vendor and category, the tags each came from,
+   and what needs you.
+3. Use the rows one of two ways:
+   - **CHECK GTM template:** add `--write-container filled.json`. It writes a
+     copy of the export in which only the CHECK tag's "Trackers the site runs"
+     table changes: rows already in that table stay first, exactly as typed,
+     and new vendors follow. A vendor already in the table, by vendor id or
+     name, is not added again, so the table still adds to and overrides the
+     script. When the template's table has a Vendor column, a new row picks
+     the vendor and leaves Name and Policy link blank, so the banner uses the
+     vendor's own; Category is typed only when it differs from the vendor's
+     default. An older table without that column gets the vendor's name and
+     category instead. Import the
+     file with **Admin > Import Container**, into a new workspace, with
+     **Merge** and **Overwrite conflicting tags, triggers and variables**, and
+     check the change list GTM shows before you publish. If the container has
+     more than one CHECK tag, name one with `--check-tag "Tag name"`.
+   - **Page config:** `--format page` prints the rows as JSON for
+     `SubschemaCheckConfig.trackers`: `{vendor: 'google-analytics'}`, with
+     `category` only where it differs from the vendor's default, so the banner
+     fills in the name and the cookie policy link.
+
+How it matches: GTM's built-in tag types (GA4, Google Ads, Conversion Linker,
+Floodlight, LinkedIn Insight, Microsoft Advertising, Hotjar, Pinterest and
+others), the Google tag by its tag ID (`G-`, `AW-`, `DC-`, also through a
+Constant variable), and Custom HTML, Custom Image and custom template code by
+the vendor's own script or pixel address (`connect.facebook.net`, `clarity.ms`,
+`analytics.tiktok.com` and so on). Vendor ids, names and default categories come
+from [`vendors.json`](#built-in-vendors) (`--vendors` reads another file in the
+same shape). A tag matched to a vendor that isn't in that list yet, such as
+Hotjar, goes to "Needs you" with the id it matched. A tag's **Consent Settings >
+Additional consent checks** set its category (`ad_*` types are `marketing`,
+`analytics_storage` is `analytics`, `functionality_storage` and
+`personalization_storage` are `functional`, the strictest wins); a tag without
+them takes the vendor's category. A vendor whose tags need different categories
+is listed under each. The container itself is listed as Google Tag Manager,
+`necessary` (`--no-gtm` leaves it out).
+
+It never guesses. These are left out and listed under "Needs you": a tag it
+can't match, such as a Custom HTML tag that only pushes to the data layer; a
+Google tag whose ID comes from a variable other than a Constant; a vendor
+missing from the vendor list; and a category the banner doesn't have (map it
+with `--category marketing=advertising`). Paused tags and tags with no firing
+trigger, which never run, are skipped; tags run by another tag's sequence are
+kept. Scripts the site loads outside GTM aren't in the export, so add those by
+hand. Rerun it whenever the container's tags change. `--format json` prints
+everything as JSON for other tools.
 
 ## Wording, colors and buttons
 
