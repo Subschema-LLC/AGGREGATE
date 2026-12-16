@@ -147,7 +147,7 @@ test('strict own booleans, storage metadata, withdrawal ordering, and subscriber
   unsubscribe(); app.window.MicroConsent.setConsent({get analytics() { throw Error('Do not invoke getter'); }});
   assert.equal(changes.length, 2);
   assert.deepEqual(changes.map(change => change.writesBeforeNotification), [0, 1], 'Each notification precedes that choice’s storage write');
-  const record = JSON.parse(app.shared.values.get('micro_consent_v2'));
+  const record = JSON.parse(app.shared.values.get('check_consent_v1'));
   assert.deepEqual(Object.keys(record).sort(), ['choices', 'doNotSell', 'revision', 'savedAt']);
   assert.equal(record.savedAt, app.clock.now);
   assert.equal(app.requests.length, 0);
@@ -155,13 +155,42 @@ test('strict own booleans, storage metadata, withdrawal ordering, and subscriber
 
 test('legacy, malformed, expired, future, revised and incomplete choices cannot grant consent', () => {
   for (const value of ['true', '{broken', saved({revision: 'old'}), saved({savedAt: 1}), saved({savedAt: 1800000000001}), saved({choices: {analytics: true}}), saved({choices: {analytics: 'true', functional: false, marketing: false}})]) {
-    const shared = {values: new Map([['micro_consent_v2', value], ['privacy_prefs', '{"analytics":true}']]), tabs: [], queue: []};
+    const shared = {values: new Map([['check_consent_v1', value], ['privacy_prefs', '{"analytics":true}']]), tabs: [], queue: []};
     const app = runtime({shared}); assert.equal(app.state().analytics, false, value); assert.equal(app.requests.length, 0);
     assert.equal(shared.values.get('privacy_prefs'), '{"analytics":true}');
   }
-  const shared = {values: new Map([['micro_consent_v2', saved()]]), tabs: [], queue: []};
+  const shared = {values: new Map([['check_consent_v1', saved()]]), tabs: [], queue: []};
   assert.equal(runtime({shared}).state().analytics, true);
   assert.equal(runtime({shared, writeBlocked: true}).state().analytics, false);
+});
+
+test('choices under the old micro_consent_v2 key are not carried over and are removed, unless that key is in use', () => {
+  const old = () => new Map([['micro_consent_v2', saved()], ['micro_consent_v2:region', 'eu'], ['other', 'kept']]);
+  const shared = {values: old(), tabs: [], queue: []};
+  const session = new Map([['micro_consent_v2:dismissed', '1']]);
+  const app = runtime({shared, session});
+  assert.equal(app.state().analytics, false, 'the visitor chooses again');
+  assert.deepEqual([...shared.values.keys()], ['other'], 'old records removed, nothing else');
+  assert.equal(session.size, 0);
+  app.window.MicroConsent.setConsent({analytics: true});
+  assert.ok(shared.values.has('check_consent_v1'), 'new choices go under check_consent_v1');
+
+  const kept = {values: old(), tabs: [], queue: []};
+  const keptSession = new Map([['micro_consent_v2:dismissed', '1']]);
+  const legacy = runtime({config: {storageKey: 'micro_consent_v2'}, shared: kept, session: keptSession});
+  assert.equal(legacy.state().analytics, true, 'a site that keeps the old key keeps its visitors’ choices');
+  assert.deepEqual([...kept.values.keys()].sort(), ['micro_consent_v2', 'micro_consent_v2:region', 'other']);
+  assert.equal(keptSession.size, 1);
+  assert.deepEqual(legacy.operations.filter(entry => entry[0] === 'remove').map(entry => entry[1]), ['micro_consent_v2:probe'],
+    'only the writability probe is removed; the key in use is never deleted');
+
+  const custom = {values: old(), tabs: [], queue: []};
+  runtime({config: {storageKey: 'my_site_consent'}, shared: custom});
+  assert.equal(custom.values.size, 3, 'a custom key leaves other records alone');
+
+  const server = {values: new Map([['micro_consent_v2:site-1', saved()], ['micro_consent_v2:site-2', saved()]]), tabs: [], queue: []};
+  runtime({config: {storageKey: 'check_consent_v1:site-1'}, shared: server});
+  assert.deepEqual([...server.values.keys()], ['micro_consent_v2:site-2'], 'a per-site key removes only its own old record');
 });
 
 test('invalid static configuration fails closed including trailing-newline endpoint and category', () => {
@@ -192,7 +221,7 @@ test('queued cross-tab grants never resurrect a newer withdrawal or loop on pref
   first.drain();
   assert.ok(received.length >= 2); assert.ok(received.every(value => value === false));
   assert.equal(second.state().analytics, false);
-  assert.equal([...first.operations, ...second.operations].filter(entry => entry[0] === 'set' && entry[1] === 'micro_consent_v2').length, 2);
+  assert.equal([...first.operations, ...second.operations].filter(entry => entry[0] === 'set' && entry[1] === 'check_consent_v1').length, 2);
 });
 
 test('expiry autonomously withdraws real tracker and tag grants across capped timer intervals', () => {
@@ -566,7 +595,7 @@ test('without regions the standalone close button rejects every optional categor
   close.dispatchEvent({type: 'click'});
   assert.equal(bannerOf(app).hidden, true);
   assert.deepEqual(app.state(), {analytics: false, functional: false, marketing: false, doNotSell: false, gpc: false});
-  const record = JSON.parse(app.shared.values.get('micro_consent_v2'));
+  const record = JSON.parse(app.shared.values.get('check_consent_v1'));
   assert.deepEqual(record.choices, {analytics: false, functional: false, marketing: false});
   assert.equal(app.session.size, 0);
   assert.equal(bannerOf(runtime({shared: app.shared})).hidden, true, 'the rejection is remembered');
@@ -580,8 +609,8 @@ test('standalone explicit_us and implicit_us closes hide the banner for the tab 
     closeOf(app).dispatchEvent({type: 'click'});
     assert.equal(bannerOf(app).hidden, true, type);
     assert.equal(app.state().analytics, analytics, type + ' keeps its default consent');
-    assert.equal(app.shared.values.has('micro_consent_v2'), false, type + ' saves no choice');
-    assert.deepEqual([...app.session], [['micro_consent_v2:dismissed', '1']]);
+    assert.equal(app.shared.values.has('check_consent_v1'), false, type + ' saves no choice');
+    assert.deepEqual([...app.session], [['check_consent_v1:dismissed', '1']]);
     assert.equal(app.document.activeElement, app.all.find(node => String(node.className).includes('mc-open')));
     app.window.dispatchEvent({type: 'focus'});
     assert.equal(bannerOf(app).hidden, true, type + ' stays hidden when the state is rendered again');
@@ -809,7 +838,7 @@ test('check_consent_update carries the previous state, the reason and newly_gran
 });
 
 test('a grant in the ready event is never flagged as newly granted, after an ad consent change or a withdrawal and second grant', () => {
-  const shared = {values: new Map([['micro_consent_v2', saved({choices: {analytics: true, functional: false, marketing: false}})]]), tabs: [], queue: []};
+  const shared = {values: new Map([['check_consent_v1', saved({choices: {analytics: true, functional: false, marketing: false}})]]), tabs: [], queue: []};
   const app = runtime({load: false, shared, config: {}});
   app.window.dataLayer = [];
   app.load();
@@ -863,7 +892,7 @@ test('a dataLayer made after the banner starts still gets check_consent_ready on
 });
 
 test('a GTM config that changes the state after the fallback is an update with reason config, not a second ready', () => {
-  const shared = {values: new Map([['micro_consent_v2', saved()]]), tabs: [], queue: []};
+  const shared = {values: new Map([['check_consent_v1', saved()]]), tabs: [], queue: []};
   const app = runtime({mode: 'gtm', load: false, shared, config: {gtmWaitMs: 750}});
   app.window.dataLayer = [];
   app.load();
@@ -1001,7 +1030,7 @@ test('alias never overwrites a global and accepts only plain identifiers', () =>
 
 const declaration = [
   {name: '_ga', provider: 'Google', category: 'analytics', purpose: 'Distinguishes visitors.', duration: '2 years'},
-  {name: 'micro_consent_v2', provider: 'This website', category: 'necessary', purpose: 'Keeps your privacy choices.', duration: '1 year'},
+  {name: 'check_consent_v1', provider: 'This website', category: 'necessary', purpose: 'Keeps your privacy choices.', duration: '1 year'},
   {name: '<b>chat</b>', provider: 'Chat Co', category: 'functional', purpose: 'Keeps the chat open.', duration: 'Session'}
 ];
 
@@ -1014,13 +1043,13 @@ test('the cookie declaration is in the tracker list and fills declaration elemen
   assert.equal(app.all.some(node => /^Cookies and storage: /.test(node.textContent)), false, 'no cookie list under the checkboxes');
   assert.ok(app.text('_ga (Google, 2 years): Distinguishes visitors.'));
   assert.ok(app.text('<b>chat</b> (Chat Co, Session): Keeps the chat open.'));
-  assert.ok(app.text('micro_consent_v2 (This website, 1 year): Keeps your privacy choices.'), 'necessary storage is listed without a choice');
+  assert.ok(app.text('check_consent_v1 (This website, 1 year): Keeps your privacy choices.'), 'necessary storage is listed without a choice');
   assert.equal(holder.children.length, 1);
   const wrap = holder.children[0]; assert.equal(wrap.className, 'mc-declaration-wrap'); assert.equal(wrap.attributes.role, 'region');
   const table = wrap.children[0];
   assert.equal(table.children[0].textContent, 'Cookies and similar storage');
   assert.deepEqual(table.children[1].children[0].children.map(cell => [cell.textContent, cell.attributes.scope]), [['Name', 'col'], ['Provider', 'col'], ['Category', 'col'], ['Purpose', 'col'], ['Duration', 'col']]);
-  assert.deepEqual(table.children[2].children.map(row => row.children[0].textContent), ['micro_consent_v2', '_ga', '<b>chat</b>'], 'necessary first, then category order');
+  assert.deepEqual(table.children[2].children.map(row => row.children[0].textContent), ['check_consent_v1', '_ga', '<b>chat</b>'], 'necessary first, then category order');
   assert.equal(table.children[2].children[0].children[2].textContent, 'Necessary');
   assert.equal(empty.children.length, 0);
   app.window.subschemaCheckQueue.push(gtmConfig({declaration: declaration.slice(0, 1), text: {declarationCaption: 'Storage we use'}}));
@@ -1301,12 +1330,12 @@ test('the region choice shows in the banner and the dialog with the detected reg
   assert.equal(inDialog.children.find(node => node.selected).value, 'gtm-implicit-us');
   assert.ok(app.text('Where you are'));
   assert.equal(app.state().analytics, true, 'the detected opt-out region applies its default grant');
-  assert.equal(app.shared.values.get('micro_consent_v2:region'), undefined, 'a detected region is not saved');
+  assert.equal(app.shared.values.get('check_consent_v1:region'), undefined, 'a detected region is not saved');
   inDialog.value = 'gtm-explicit-eu'; inDialog.dispatchEvent({type: 'change'});
   assert.equal(app.window.SubschemaCheck.getRegion(), 'gtm-explicit-eu');
   assert.equal(app.state().analytics, false, 'a correction to an opt-in region withdraws the default grant');
   assert.equal(banner.value, 'gtm-explicit-eu', 'both choices agree');
-  assert.equal(app.shared.values.get('micro_consent_v2:region'), 'gtm-explicit-eu', 'the visitor’s own pick is kept');
+  assert.equal(app.shared.values.get('check_consent_v1:region'), 'gtm-explicit-eu', 'the visitor’s own pick is kept');
   const next = runtime({mode: 'gtm', shared: app.shared, queue: [gtmConfig({regions, defaultRegion: 'gtm-implicit-us'})]});
   assert.equal(next.window.SubschemaCheck.getRegion(), 'gtm-explicit-eu', 'and wins over the location guess on later pages');
   const one = runtime({config: {regions: regions.slice(0, 1)}});

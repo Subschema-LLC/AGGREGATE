@@ -356,7 +356,7 @@
       respectGpc: option('respectGpc', true, function (value) { return typeof value === 'boolean'; }),
       consentLifetimeDays: option('consentLifetimeDays', 180, function (value) { return Number.isInteger(value) && value >= 1 && value <= 365; }),
       revision: option('revision', '1', function (value) { return boundedText(value, 64, false); }),
-      storageKey: option('storageKey', 'micro_consent_v2', function (value) { return boundedText(value, 191, false); }),
+      storageKey: option('storageKey', 'check_consent_v1', function (value) { return boundedText(value, 191, false); }),
       aggregateNamespace: option('aggregateNamespace', 'Aggregate', function (value) { return boundedText(value, 120, false) && reserved.indexOf(value) === -1; }),
       text: option('text', {}, validText),
       // Colors are only the look: colors that fail are left out with a warning,
@@ -743,9 +743,28 @@
     enforceSignals();
     scheduleExpiry();
   }
+  // Choices saved under the old default key (micro_consent_v2, before the CHECK
+  // rename) are not carried over, so the visitor chooses again. The old records
+  // are removed so they don't linger. A site that sets its own storageKey keeps
+  // whatever it stored.
+  var legacyKeyPrefix = 'micro_consent_v2';
+  var keyPrefix = 'check_consent_v1';
+  function removeLegacyRecords() {
+    var key = config.storageKey;
+    if (key.slice(0, keyPrefix.length) !== keyPrefix) return;
+    var old = legacyKeyPrefix + key.slice(keyPrefix.length);
+    function remove(area, name) {
+      // Reading window.localStorage itself can throw when storage is blocked.
+      try { var store = window[area]; if (store.getItem(name) !== null) store.removeItem(name); } catch (error) {}
+    }
+    remove('localStorage', old);
+    remove('localStorage', old + ':region');
+    remove('sessionStorage', old + ':dismissed');
+  }
   function restoreSaved() {
     storageAvailable = true;
     if (!validConfig) return;
+    removeLegacyRecords();
     try { restore(window.localStorage.getItem(config.storageKey)); }
     catch (error) { storageAvailable = false; deny(); }
   }

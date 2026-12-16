@@ -35,7 +35,7 @@ window.SubschemaCheckConfig = {
   // Change this when your purposes or notice change, to ask everyone again.
   revision: '1',
   // Browser storage key. Use a different key for each website on one domain.
-  storageKey: 'micro_consent_v2',
+  storageKey: 'check_consent_v1',
   // The tracker namespace used by the optional js/aggregate-consent.js bridge.
   aggregateNamespace: 'Aggregate',
   // 'card' (a panel above the reopen button) or 'bar' (a full-width bar across

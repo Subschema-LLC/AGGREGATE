@@ -62,7 +62,7 @@ its nonce. If embedding the JavaScript inline, include the stylesheet explicitly
 | `respectGpc` | `true`. See below. |
 | `consentLifetimeDays` | `180`. 1–365. |
 | `revision` | `'1'`. Change it when purposes or the notice change. |
-| `storageKey` | `'micro_consent_v2'`. Use a unique key per website on one origin. |
+| `storageKey` | `'check_consent_v1'`. Use a unique key per website on one origin. Older versions used `'micro_consent_v2'`; see "Older names" under [JavaScript API](#javascript-api). |
 | `aggregateNamespace` | `'Aggregate'`. Used by the optional tracker bridge. |
 | `text` | Default wording. Each key replaces one piece of text; see [wording, colors and buttons](#wording-colors-and-buttons). |
 | `theme` | Default colors. Colors that fail the contrast check are left out with a console warning; the rest of the settings still apply. |
@@ -600,10 +600,19 @@ is the same object as `window.SubschemaCheck`, `window.MicroConsentConfig` is re
 when `window.SubschemaCheckConfig` is absent (with both set, the new one wins and
 a console warning says so), `window.microConsentQueue` takes the same commands,
 and `data-micro-consent-mode` is read like `data-subschema-check-mode`. The
-storage key `micro_consent_v2`, the `micro-consent-ready` page event and the file
-names are unchanged, so saved choices carry over. The `micro_consent_update`
-dataLayer event is gone; see [dataLayer events and page views](#datalayer-events-and-page-views). The server's install scripts still set
-`window.MicroConsentConfig`.
+`micro-consent-ready` page event and the file names are unchanged. The server's
+install scripts still set `window.MicroConsentConfig`.
+
+Two older names are gone:
+
+- The `micro_consent_update` dataLayer event; see
+  [dataLayer events and page views](#datalayer-events-and-page-views).
+- The default storage key `micro_consent_v2`, now `check_consent_v1`
+  (`check_consent_v1:<site-id>` in the server's install scripts). Choices saved
+  under the old key are not carried over, so every visitor is asked again, and
+  the banner removes the old record when it loads. A site that wants to keep
+  existing visitors' choices can set `storageKey: 'micro_consent_v2'`; the banner
+  never removes the key it is using.
 
 Commands sent through `window.subschemaCheckQueue` are described under
 [Google Tag Manager mode](#google-tag-manager-mode). Before the banner starts (GTM
