@@ -61,16 +61,79 @@ sh tools/fetch-subschema-check.sh --lock consent.lock --dest public/assets/subsc
 To update, change `version` and `sha256` in `consent.lock` (the zip's
 `consent.lock` is filled in for {{version}}) and run it again.
 
-**Hosted script, no build:** jsDelivr and unpkg mirror every npm version.
+**Hosted script, no build:** jsDelivr and unpkg serve every version that is on
+npm, with no setup. Copy one of the tags below. Each one pins this exact version
+and carries the file's integrity hash, so the browser refuses to run the file if
+the CDN ever serves different bytes. `crossorigin="anonymous"` is required for
+the integrity check on another domain; both CDNs allow it.
+
+Standalone, from jsDelivr (load your `consent-config.js` first, or leave it out
+for the default opt-in banner):
+
+```html
+<script src="/assets/consent-config.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/{{name}}@{{version}}/dist/subschema-check.min.js"
+        integrity="{{sri}}" crossorigin="anonymous"
+        referrerpolicy="no-referrer" defer></script>
+```
+
+GTM mode, from jsDelivr (in `<head>`, beside the GTM snippet):
 
 ```html
 <script src="https://cdn.jsdelivr.net/npm/{{name}}@{{version}}/dist/subschema-check.min.js"
-        integrity="{{sri}}" crossorigin="anonymous" defer></script>
+        integrity="{{sri}}" crossorigin="anonymous"
+        referrerpolicy="no-referrer" async data-subschema-check-mode="gtm"></script>
+<!-- Google Tag Manager snippet here -->
 ```
 
-`https://unpkg.com/{{name}}@{{version}}/dist/subschema-check.min.js` serves the
-same file. A third-party host sees your visitors' IP addresses, so a copy on
-your own domain is the better choice for a consent banner.
+Standalone, from unpkg:
+
+```html
+<script src="/assets/consent-config.js" defer></script>
+<script src="https://unpkg.com/{{name}}@{{version}}/dist/subschema-check.min.js"
+        integrity="{{sri}}" crossorigin="anonymous"
+        referrerpolicy="no-referrer" defer></script>
+```
+
+GTM mode, from unpkg:
+
+```html
+<script src="https://unpkg.com/{{name}}@{{version}}/dist/subschema-check.min.js"
+        integrity="{{sri}}" crossorigin="anonymous"
+        referrerpolicy="no-referrer" async data-subschema-check-mode="gtm"></script>
+<!-- Google Tag Manager snippet here -->
+```
+
+The integrity value is the same on both CDNs because they serve the same file.
+If your site sends a Content Security Policy, add `https://cdn.jsdelivr.net` or
+`https://unpkg.com` to `script-src`.
+
+*Exact version or a range.* Pin the exact version, as above. A range such as
+`{{name}}@0.1` (newest 0.1.x) or `{{name}}@1` (newest 1.x) picks up new
+releases without editing the page, but the file then changes under the same
+address, so the tag can't carry `integrity`, and jsDelivr keeps serving the old
+file for up to 7 days after a release. Under 1.0, a new minor version (0.2) may
+change settings, so a `@0` range isn't safe. For a consent banner, an exact
+version with `integrity` is the right default; update both together.
+
+*Integrity hash for another version.* The GitHub release
+`consent-v<version>` lists it, and this README in that version's npm package
+has the tags filled in. jsDelivr's API lists it too:
+`https://data.jsdelivr.com/v1/packages/npm/{{name}}@<version>?structure=flat`
+gives each file's `hash`, a base64 SHA-256; put `sha256-` in front of it. Or
+work it out from the file itself:
+
+```sh
+curl -fsSL https://cdn.jsdelivr.net/npm/{{name}}@<version>/dist/subschema-check.min.js \
+  | openssl dgst -sha256 -binary | openssl base64 -A
+```
+
+`https://cdn.jsdelivr.net/npm/{{name}}@{{version}}` with no file path also
+serves the banner (the package's `jsdelivr` and `unpkg` fields point at
+`dist/subschema-check.min.js`), but keep the full path in a tag that carries
+`integrity`, so the address names exactly the file the hash is for. A
+third-party host sees your visitors' IP addresses, so a copy on your own domain
+is the better choice for a consent banner when you can host one.
 
 **Manual download:** `subschema-check-{{version}}.zip` on the GitHub release
 `consent-v{{version}}` holds the file, its checksum, this README, the license

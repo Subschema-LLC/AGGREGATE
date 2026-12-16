@@ -131,6 +131,22 @@ test('the release build makes one self-contained file, the npm package, the zip 
   assert.ok(readme.includes(manifest.name + '@' + version));
   assert.ok(readme.includes('sha256-' + crypto.createHash('sha256').update(bundle).digest('base64')));
   assert.ok(readme.includes('data-subschema-check-mode="gtm"'), 'README has the GTM snippet');
+  // Copy-paste CDN tags: jsDelivr and unpkg, standalone and GTM mode, each pinned with integrity.
+  const bundleSri = 'sha256-' + crypto.createHash('sha256').update(bundle).digest('base64');
+  for (const base of ['https://cdn.jsdelivr.net/npm/', 'https://unpkg.com/']) {
+    const src = base + manifest.name + '@' + version + '/dist/subschema-check.min.js';
+    const tags = readme.split('<script src="' + src + '"').slice(1).map((rest) => rest.slice(0, rest.indexOf('</script>')));
+    assert.equal(tags.length, 2, 'README has a standalone and a GTM tag for ' + base);
+    for (const tag of tags) {
+      assert.ok(tag.includes('integrity="' + bundleSri + '"'), 'CDN tag carries the integrity hash');
+      assert.ok(tag.includes('crossorigin="anonymous"'), 'CDN tag sets crossorigin');
+    }
+    assert.equal(tags.filter((tag) => tag.includes('data-subschema-check-mode="gtm"')).length, 1, 'one CDN tag per host is in GTM mode');
+  }
+  const notes = fs.readFileSync(path.join(out, 'RELEASE_NOTES.md'), 'utf8');
+  assert.ok(notes.includes('integrity="' + bundleSri + '" crossorigin="anonymous" referrerpolicy="no-referrer" async data-subschema-check-mode="gtm"'),
+    'release notes have the GTM-mode tag with integrity');
+  assert.ok(notes.includes('https://unpkg.com/' + manifest.name + '@' + version + '/dist/subschema-check.js'));
 
   const zipName = 'subschema-check-' + version + '.zip';
   const archive = fs.readFileSync(path.join(out, zipName));
@@ -179,6 +195,9 @@ test('the minified release file keeps its license header and still starts', {ski
   assert.match(minified, /no guarantee of compliance with any law: see DISCLAIMER\.md/);
   assert.ok(minified.length < fs.statSync(path.join(out, 'dist/subschema-check.js')).size);
   assert.equal(api(runBanner(minified)).getState().analytics, false);
+  const minifiedSri = 'sha256-' + crypto.createHash('sha256').update(minified).digest('base64');
+  const readme = fs.readFileSync(path.join(out, 'package/README.md'), 'utf8');
+  assert.equal(readme.split('integrity="' + minifiedSri + '"').length - 1, 4, 'all four CDN tags carry the minified file\'s hash');
   const lock = readZip(fs.readFileSync(path.join(out, 'subschema-check-' + manifest.version + '.zip')))
     .get('subschema-check-' + manifest.version + '/consent.lock').toString('utf8');
   assert.match(lock, /^file=subschema-check\.min\.js$/m);
