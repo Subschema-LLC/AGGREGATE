@@ -6,6 +6,13 @@ run on a static website without the server, the built-in consent manager, Google
 Formspree or GRANT. Optional adapters connect its choices to the tracker/tag manager or
 to Google Consent Mode signals. Install one consent manager per page.
 
+**No compliance guarantee.** CHECK is a tool built with privacy best practices
+in mind. It is not legal advice and does not guarantee compliance with the GDPR,
+the CCPA/CPRA, CIPA or any other law. The organization that deploys it is
+responsible for its website's compliance, with its own legal counsel reviewing
+its configuration, privacy notice and cookie list. Read
+[DISCLAIMER.md](DISCLAIMER.md) before you deploy.
+
 **These examples are engineering guidance, not legal advice.** Choosing a region
 or installing a banner does not establish compliance. The
 [regional guide](../docs/CONSENT-REGIONS.md) explains conservative configurations,
@@ -21,6 +28,7 @@ reviewed exceptions, and limits. This option is separate from the built-in
 | `css/consent-ui.css` | Standalone presentation; loaded relative to the core script |
 | `js/aggregate-consent.js` | Optional tracker and tag-manager bridge |
 | `js/gtm-consent-mode.js` | Optional Google Consent Mode signal adapter; never loads Google |
+| `DISCLAIMER.md` | No compliance guarantee: what CHECK is and isn't, and who is responsible for compliance |
 
 Host the folder with its relative directories intact. Matching `.min.js` files
 are optional; the readable sources work without a build.
@@ -400,21 +408,15 @@ Each page load has its own ID, so GA4's standard reports group it under
 "(other)" on busy sites. Use it in BigQuery or in explorations, not as a report
 dimension.
 
-Don't also trigger page views on `micro_consent_update` or on a plain
-`check_consent_update` without the `newly_granted` condition: each can repeat on
-one page.
+Don't also trigger page views on a plain `check_consent_update` without the
+`newly_granted` condition: it can repeat on one page.
 
-**`micro_consent_update` is deprecated.** It is still pushed, unchanged, with the
-first state and each change, so existing triggers keep working:
-
-```javascript
-{event: 'micro_consent_update', micro_consent: {analytics: true, functional: false, marketing: false, doNotSell: false, gpc: false}}
-```
-
-It fires on the first state and on every change, so it can't tell a page view
-from an update. Move page view triggers to the setup above and keep it only for
-tags that should follow each change. The banner can't stop a container that
-triggers page views on both the old and the new events from counting twice.
+**`micro_consent_update` was removed.** Earlier builds also pushed this event with
+the first state and every change. The banner no longer pushes it. If a container
+still has a trigger on `micro_consent_update`, move page view triggers to
+`check_consent_ready` as above, and tags that should follow each change to
+`check_consent_ready` plus `check_consent_update`. The consent state is in
+`check_consent` (same fields as the old `micro_consent`).
 
 ## Connect the tracker and tag manager
 
@@ -598,9 +600,9 @@ is the same object as `window.SubschemaCheck`, `window.MicroConsentConfig` is re
 when `window.SubschemaCheckConfig` is absent (with both set, the new one wins and
 a console warning says so), `window.microConsentQueue` takes the same commands,
 and `data-micro-consent-mode` is read like `data-subschema-check-mode`. The
-storage key `micro_consent_v2`, the deprecated `micro_consent_update` dataLayer event, the
-`micro-consent-ready` event and the file names are unchanged, so saved choices
-and GTM triggers carry over. The server's install scripts still set
+storage key `micro_consent_v2`, the `micro-consent-ready` page event and the file
+names are unchanged, so saved choices carry over. The `micro_consent_update`
+dataLayer event is gone; see [dataLayer events and page views](#datalayer-events-and-page-views). The server's install scripts still set
 `window.MicroConsentConfig`.
 
 Commands sent through `window.subschemaCheckQueue` are described under

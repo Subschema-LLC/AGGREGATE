@@ -5,8 +5,12 @@ dependencies. It runs on its own, configured by a plain JavaScript object, or
 takes its settings from the CHECK Google Tag Manager template. It never
 needs the Aggregate server.
 
-**This is engineering guidance, not legal advice.** Installing a banner does not
-by itself make a site compliant.
+**No compliance guarantee.** CHECK is a tool built with privacy best practices
+in mind. It is not legal advice and does not guarantee compliance with the GDPR,
+the CCPA/CPRA, CIPA or any other law. The organization that deploys it is
+responsible for its website's compliance, with its own legal counsel reviewing
+its configuration, privacy notice and cookie list. Read `DISCLAIMER.md` in this
+package before you deploy.
 
 ## What's included
 
@@ -18,6 +22,7 @@ by itself make a site compliant.
 | `*.sha256` | SHA-256 of each file, to check a download. |
 | `consent-config.js` (`src/` in the npm package) | Every setting with its default, ready to edit. |
 | `tools/fetch-subschema-check.sh` (zip: top level) | Build step that downloads a pinned version and checks it. |
+| `DISCLAIMER.md` | No compliance guarantee: what CHECK is and isn't, and who is responsible for compliance. |
 | `LICENSE` | AGPL-3.0-only. Keep the license header at the top of the file you host. |
 
 ## Get the file

@@ -1,4 +1,4 @@
-/*! SPDX-License-Identifier: AGPL-3.0-only; see LICENSE in the source repository. */
+/*! SPDX-License-Identifier: AGPL-3.0-only; see LICENSE in the source repository. CHECK by Subschema is not legal advice and does not guarantee compliance with any law; see DISCLAIMER.md. */
 (function () {
   'use strict';
   if (window.SubschemaCheck || window.MicroConsent) return;
@@ -605,8 +605,6 @@
   //   check_consent_update: after that, each time the state changes, with the
   //     previous state and, per category, newly_granted: true only the first
   //     time this page that category goes from denied to granted.
-  //   micro_consent_update: the older event, kept as is (deprecated): pushed
-  //     with the first state and each change.
   // One random ID per page load, sent with both events so duplicate page views
   // can be found later. It is never stored, is new on every load and identifies
   // no visitor or device.
@@ -619,7 +617,6 @@
     if (bytes.length !== 16) { bytes = []; for (var i = 0; i < 16; i++) bytes.push(Math.floor(Math.random() * 256)); }
     return bytes.map(function (value) { return (value < 16 ? '0' : '') + value.toString(16); }).join('');
   })();
-  var lastPushed = null;
   var readyPushed = false;
   var checkPushed = null;
   var everGranted = Object.create(null);
@@ -665,9 +662,6 @@
         });
       } catch (error) {}
     }
-    if (serialized === lastPushed) return;
-    lastPushed = serialized;
-    try { layer.push({event: 'micro_consent_update', micro_consent: current}); } catch (error) {}
   }
   // A dataLayer made after the banner started (GTM's snippet placed after the
   // banner's script) still gets check_consent_ready once, when the page is

@@ -246,7 +246,10 @@ test('Google adapter synchronously denies before initialization, updates only st
     app.window.MicroConsent.setConsent({analytics: true, marketing: true});
     assert.deepEqual(clean(commands().at(-1)[2]), {analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied'});
     // The consent update comes before the event, so tags it triggers see the new state.
-    assert.deepEqual(clean(app.window.dataLayer.at(-1)), {event: 'micro_consent_update', micro_consent: {analytics: true, functional: false, marketing: false, doNotSell: true, gpc: true}});
+    // check_consent_ready when the adapter made the dataLayer after the banner started.
+    const last = clean(app.window.dataLayer.at(-1));
+    assert.equal(last.event, before ? 'check_consent_update' : 'check_consent_ready');
+    assert.deepEqual(last.check_consent, {analytics: true, functional: false, marketing: false, doNotSell: true, gpc: true});
     app.window.MicroConsent.setConsent({analytics: 'true', marketing: 'true'});
     assert.ok(Object.values(commands().at(-1)[2]).every(value => value === 'denied'));
     assert.equal(app.all.some(node => node.tagName === 'SCRIPT'), false); assert.equal(app.requests.length, 0);
@@ -761,15 +764,17 @@ test('standalone pushes the ready event once and deduplicated changes to an exis
     functionality_storage: 'denied', personalization_storage: 'denied', security_storage: 'granted'};
   const pageViewId = app.window.dataLayer[0].check_consent_page_view_id;
   assert.deepEqual(clean(app.window.dataLayer), [
-    {event: 'check_consent_ready', check_consent: denied, check_consent_mode: deniedMode, check_consent_page_view_id: pageViewId},
-    {event: 'micro_consent_update', micro_consent: denied}
+    {event: 'check_consent_ready', check_consent: denied, check_consent_mode: deniedMode, check_consent_page_view_id: pageViewId}
   ]);
   app.window.dispatchEvent({type: 'focus'});
   app.window.dispatchEvent({type: 'load'});
-  assert.equal(app.window.dataLayer.length, 2, 'an unchanged state and a later load push nothing');
+  assert.equal(app.window.dataLayer.length, 1, 'an unchanged state and a later load push nothing');
   app.window.MicroConsent.setConsent({analytics: true});
-  assert.deepEqual(app.window.dataLayer.slice(2).map(entry => entry.event), ['check_consent_update', 'micro_consent_update']);
-  assert.equal(clean(app.window.dataLayer.at(-1)).micro_consent.analytics, true);
+  assert.deepEqual(app.window.dataLayer.slice(1).map(entry => entry.event), ['check_consent_update']);
+  assert.equal(clean(app.window.dataLayer.at(-1)).check_consent.analytics, true);
+  app.window.MicroConsent.setConsent({analytics: false});
+  app.window.MicroConsent.setConsent({analytics: true});
+  assert.ok(app.window.dataLayer.every(entry => /^check_consent_(ready|update)$/.test(entry.event)), 'only check_consent events, never micro_consent_update');
   assert.equal(runtime().window.dataLayer, undefined);
 });
 
@@ -854,7 +859,7 @@ test('a dataLayer made after the banner starts still gets check_consent_ready on
   app.window.dataLayer = [];
   app.window.dispatchEvent({type: 'load'});
   app.window.dispatchEvent({type: 'load'});
-  assert.deepEqual(clean(app.window.dataLayer).map(entry => entry.event), ['check_consent_ready', 'micro_consent_update']);
+  assert.deepEqual(clean(app.window.dataLayer).map(entry => entry.event), ['check_consent_ready']);
 });
 
 test('a GTM config that changes the state after the fallback is an update with reason config, not a second ready', () => {
@@ -896,7 +901,7 @@ test('GTM mode paints and grants nothing until the template config arrives, then
   assert.match(app.logs.at(-1)[1], /Still waiting for the GTM template config/);
   app.window.subschemaCheckQueue.push(gtmConfig());
   assert.equal(roots(app).length, 1); assert.equal(titleOf(app), 'GTM Site: privacy choices');
-  assert.deepEqual(app.window.dataLayer.map(entry => entry.event), ['check_consent_ready', 'micro_consent_update'], 'connected tools hear once, when the banner starts');
+  assert.deepEqual(app.window.dataLayer.map(entry => entry.event), ['check_consent_ready'], 'connected tools hear once, when the banner starts');
   app.window.MicroConsent.setConsent({analytics: true}); assert.equal(app.state().analytics, true);
 });
 

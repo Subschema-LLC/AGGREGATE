@@ -86,7 +86,8 @@ function fill(template, values) {
 
 function header(manifest) {
   return '/*! ' + manifest.name + ' ' + manifest.version + ' (CHECK by Subschema) | SPDX-License-Identifier: '
-    + manifest.license + ' | https://github.com/Subschema-LLC/aggregate/tree/' + TAG_PREFIX + manifest.version + '/micro-consent-dropins */\n';
+    + manifest.license + ' | https://github.com/Subschema-LLC/aggregate/tree/' + TAG_PREFIX + manifest.version + '/micro-consent-dropins'
+    + ' | Not legal advice; no guarantee of compliance with any law: see DISCLAIMER.md */\n';
 }
 
 function singleFileSource(projectDir, manifest) {
@@ -161,6 +162,8 @@ async function build({projectDir = path.resolve(__dirname, '..'), outDir, expect
 
   const minifier = minify ? terserMinify(projectDir) : null;
   const license = fs.readFileSync(path.join(projectDir, 'LICENSE'));
+  // The no-compliance-guarantee notice ships beside the license everywhere.
+  const disclaimer = fs.readFileSync(path.join(projectDir, SOURCE_DIR, 'DISCLAIMER.md'));
   const config = fs.readFileSync(path.join(projectDir, SOURCE_DIR, 'consent-config.js'));
 
   // dist: one self-contained banner file, plus the optional Google Consent Mode
@@ -194,6 +197,7 @@ async function build({projectDir = path.resolve(__dirname, '..'), outDir, expect
   write('package/package.json', JSON.stringify(packageJson, null, 2) + '\n');
   write('package/README.md', readme);
   write('package/LICENSE', license);
+  write('package/DISCLAIMER.md', disclaimer);
   for (const [name, content] of dist) write(path.join('package', 'dist', name), content);
   const fetchScript = fs.readFileSync(path.join(projectDir, RELEASE_DIR, 'fetch-subschema-check.sh'));
   write('package/tools/fetch-subschema-check.sh', fetchScript);
@@ -202,7 +206,8 @@ async function build({projectDir = path.resolve(__dirname, '..'), outDir, expect
   }
 
   // zip for manual downloads: the file to host, its checksum, the license, the
-  // README with both install snippets, and an editable config.
+  // no-compliance-guarantee notice, the README with both install snippets, and
+  // an editable config.
   const folder = 'subschema-check-' + version + '/';
   const zipEntries = [];
   for (const name of ['subschema-check.min.js', 'subschema-check.js', 'gtm-consent-mode.min.js', 'gtm-consent-mode.js']) {
@@ -212,7 +217,7 @@ async function build({projectDir = path.resolve(__dirname, '..'), outDir, expect
   const lockedFile = minifier ? 'subschema-check.min.js' : 'subschema-check.js';
   const lock = 'name=' + manifest.name + '\nversion=' + version + '\nfile=' + lockedFile + '\nsha256=' + sha256(dist.get(lockedFile)) + '\n';
   zipEntries.push([folder + 'consent-config.js', config], [folder + 'consent.lock', lock], [folder + 'fetch-subschema-check.sh', fetchScript],
-    [folder + 'LICENSE', license], [folder + 'README.md', readme]);
+    [folder + 'LICENSE', license], [folder + 'DISCLAIMER.md', disclaimer], [folder + 'README.md', readme]);
   const zipName = 'subschema-check-' + version + '.zip';
   const archive = zip(zipEntries);
   write(zipName, archive);
@@ -231,7 +236,7 @@ async function build({projectDir = path.resolve(__dirname, '..'), outDir, expect
     '',
     '- **npm:** `npm install --save-exact ' + manifest.name + '@' + version + '`',
     '- **Hosted script:** `https://cdn.jsdelivr.net/npm/' + manifest.name + '@' + version + '/dist/' + hostedName + '` (also on unpkg), integrity `' + sri + '`',
-    '- **Manual download:** `' + zipName + '` below: the file, its checksum, the README with the standalone and GTM install snippets, the license and an editable config.',
+    '- **Manual download:** `' + zipName + '` below: the file, its checksum, the README with the standalone and GTM install snippets, the license, the no-compliance-guarantee notice and an editable config.',
     '',
     '| File | SHA-256 |',
     '| --- | --- |',
