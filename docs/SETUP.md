@@ -264,7 +264,7 @@ procedures for the actual deployment.
 ## Standalone consent behavior
 
 The optional independent banner has its own `MicroConsent` API and
-`micro_consent_v2:<site-id>` preference record. Optional categories default denied;
+`check_consent_v1:<site-id>` preference record. Optional categories default denied;
 GPC, when respected and active, forces marketing off and a do-not-sell choice.
 It never grants analytics or controls an unconnected provider. A configurable
 1–365-day lifetime (default 180) is an operational review interval, not a legal
