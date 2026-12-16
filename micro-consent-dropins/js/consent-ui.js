@@ -585,29 +585,79 @@
   }
   function getState() {
     if (savedAt > 0 && Date.now() - savedAt >= config.consentLifetimeDays * 86400000) {
-      deny(); notify(); renderState();
+      deny(); notify('expired'); renderState();
     }
     return snapshot();
   }
-  function notify() {
+  // reason says why the state may have changed; it is passed on with
+  // check_consent_update: choice, other_tab, region, config, expired or browser_signal.
+  function notify(reason) {
     enforceSignals();
     subscribers.slice().forEach(function (callback) { try { callback(snapshot()); } catch (error) {} });
     window.dispatchEvent(new CustomEvent('privacy_update', {detail: snapshot()}));
-    pushDataLayer();
+    pushDataLayer(reason || 'choice');
     activateTags();
   }
   // A tag manager that already keeps a dataLayer (Google Tag Manager, for one)
-  // hears each change of choices; none is created when the page has none.
+  // hears the consent state; none is created when the page has none.
+  //   check_consent_ready: once per page load, the first time the banner knows
+  //     the state and finds a dataLayer. Safe as a page view trigger.
+  //   check_consent_update: after that, each time the state changes, with the
+  //     previous state and, per category, newly_granted: true only the first
+  //     time this page that category goes from denied to granted.
+  //   micro_consent_update: the older event, kept as is (deprecated): pushed
+  //     with the first state and each change.
   var lastPushed = null;
-  function pushDataLayer() {
+  var readyPushed = false;
+  var checkPushed = null;
+  var everGranted = Object.create(null);
+  function consentModeOf(state) {
+    var ads = state.marketing === true && state.doNotSell !== true && state.gpc !== true;
+    var functional = state.functional === true;
+    function granted(value) { return value ? 'granted' : 'denied'; }
+    // The same mapping as the GTM template's Consent Mode updates.
+    return {
+      analytics_storage: granted(state.analytics === true),
+      ad_storage: granted(ads), ad_user_data: granted(ads), ad_personalization: granted(ads),
+      functionality_storage: granted(functional), personalization_storage: granted(functional),
+      security_storage: 'granted'
+    };
+  }
+  function pushDataLayer(reason) {
+    if (!started) return;
     var layer = own(window, 'dataLayer');
     if (!Array.isArray(layer)) return;
     var current = snapshot();
     var serialized = JSON.stringify(current);
+    if (!readyPushed) {
+      readyPushed = true;
+      checkPushed = serialized;
+      config.categories.forEach(function (category) { if (current[category] === true) everGranted[category] = true; });
+      try { layer.push({event: 'check_consent_ready', check_consent: current, check_consent_mode: consentModeOf(current)}); } catch (error) {}
+    } else if (serialized !== checkPushed) {
+      var previous = JSON.parse(checkPushed);
+      checkPushed = serialized;
+      var newlyGranted = {};
+      config.categories.forEach(function (category) {
+        newlyGranted[category] = current[category] === true && everGranted[category] !== true;
+        if (current[category] === true) everGranted[category] = true;
+      });
+      try {
+        layer.push({
+          event: 'check_consent_update', check_consent: current, check_consent_previous: previous,
+          check_consent_newly_granted: newlyGranted, check_consent_reason: reason, check_consent_mode: consentModeOf(current)
+        });
+      } catch (error) {}
+    }
     if (serialized === lastPushed) return;
     lastPushed = serialized;
     try { layer.push({event: 'micro_consent_update', micro_consent: current}); } catch (error) {}
   }
+  // A dataLayer made after the banner started (GTM's snippet placed after the
+  // banner's script) still gets check_consent_ready once, when the page is
+  // parsed or loaded.
+  function deliverReady() { if (started && !readyPushed) pushDataLayer('choice'); }
+  window.addEventListener('load', deliverReady);
   // Start the website's waiting tags whose category is allowed, one at a time in
   // page order: a script with src and no async attribute loads before the next
   // starts. Only listed tag IDs run, and only after an explicit grant (or an
@@ -829,7 +879,7 @@
     try { window.localStorage.setItem(regionStorageKey, id); } catch (e) {}
     if (!chosen && savedAt === 0) {
       applyDefaultGrants();
-      notify();
+      notify('region');
       renderState();
     }
     updateUiText();
@@ -866,10 +916,10 @@
     // shared value, never rewrite an old event payload or resurrect its grant.
     try { restore(window.localStorage.getItem(config.storageKey)); }
     catch (error) { storageAvailable = false; deny(); }
-    notify(); renderState();
+    notify('other_tab'); renderState();
     if (status) status.textContent = t('statusOtherTab');
   });
-  window.addEventListener('focus', function () { if (!started) return; getState(); enforceSignals(); notify(); renderState(); });
+  window.addEventListener('focus', function () { if (!started) return; getState(); enforceSignals(); notify('browser_signal'); renderState(); });
 
   // A website's own links open the tracker list or the request form without a
   // script of their own, as in Aggregate's built-in banner: any element with the
@@ -1094,6 +1144,7 @@
     parent.appendChild(form);
   }
   function mount() {
+    deliverReady();
     if (root || !document.body) return;
     var style = element(typeof microConsentStyles === 'string' ? 'style' : 'link');
     if (scriptNonce) style.nonce = scriptNonce;
@@ -1360,7 +1411,7 @@
     deny();
     adopt(result);
     restoreSaved();
-    notify();
+    notify('config');
     renderDeclarations();
     if (!root) return;
     // Keyboard focus inside the old banner moves to the same place in the new one.
