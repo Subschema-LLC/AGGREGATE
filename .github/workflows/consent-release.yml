@@ -86,6 +86,10 @@ jobs:
           version="$(node -p 'require(process.argv[1]).version' "$OUT/package/package.json")"
           printf 'tarball=%s\nname=%s\nversion=%s\n' "$tarball" "$name" "$version" >> "$GITHUB_OUTPUT"
           echo "Built $name@$version ($tarball)." >> "$GITHUB_STEP_SUMMARY"
+          # The script tags and integrity (SRI) hashes for jsDelivr and unpkg,
+          # shown on every run so a pull request already shows the hash a tag
+          # of this commit would publish.
+          { echo; cat RELEASE_NOTES.md; } >> "$GITHUB_STEP_SUMMARY"
       - name: Check the package would publish
         if: ${{ !startsWith(github.ref, 'refs/tags/consent-v') }}
         run: npm publish "$OUT/${{ steps.pack.outputs.tarball }}" --dry-run --access public
