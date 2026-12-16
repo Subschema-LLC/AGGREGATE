@@ -1,9 +1,17 @@
-# Standalone privacy choices
+# CHECK by Subschema: standalone privacy choices
 
-MicroConsent is an optional, independent banner and preferences dialog. It can
+CHECK by Subschema (called MicroConsent in this folder's file names and older
+pages) is an optional, independent banner and preferences dialog. It can
 run on a static website without the server, the built-in consent manager, Google,
 Formspree or GRANT. Optional adapters connect its choices to the tracker/tag manager or
 to Google Consent Mode signals. Install one consent manager per page.
+
+**No compliance guarantee.** CHECK is a tool built with privacy best practices
+in mind. It is not legal advice and does not guarantee compliance with the GDPR,
+the CCPA/CPRA, CIPA or any other law. The organization that deploys it is
+responsible for its website's compliance, with its own legal counsel reviewing
+its configuration, privacy notice and cookie list. Read
+[DISCLAIMER.md](DISCLAIMER.md) before you deploy.
 
 **These examples are engineering guidance, not legal advice.** Choosing a region
 or installing a banner does not establish compliance. The
@@ -15,16 +23,18 @@ reviewed exceptions, and limits. This option is separate from the built-in
 
 | File | Purpose |
 | --- | --- |
-| `consent-config.js` | Your settings: the one `MicroConsentConfig` object, with every option listed |
+| `consent-config.js` | Your settings: the one `SubschemaCheckConfig` object, with every option listed |
 | `js/consent-ui.js` | Independent banner, preferences, remembered choices, optional request form |
 | `css/consent-ui.css` | Standalone presentation; loaded relative to the core script |
 | `js/aggregate-consent.js` | Optional tracker and tag-manager bridge |
 | `js/gtm-consent-mode.js` | Optional Google Consent Mode signal adapter; never loads Google |
+| `tools/gtm-trackers.cjs` | Optional: writes the [tracker list](#fill-the-list-from-a-gtm-container) from a GTM container export |
+| `DISCLAIMER.md` | No compliance guarantee: what CHECK is and isn't, and who is responsible for compliance |
 
 Host the folder with its relative directories intact. Matching `.min.js` files
 are optional; the readable sources work without a build.
 
-Every setting lives in one object, `window.MicroConsentConfig`, in
+Every setting lives in one object, `window.SubschemaCheckConfig`, in
 `consent-config.js`. Edit that file, then load it **before** the core:
 
 ```html
@@ -53,16 +63,21 @@ its nonce. If embedding the JavaScript inline, include the stylesheet explicitly
 | `respectGpc` | `true`. See below. |
 | `consentLifetimeDays` | `180`. 1–365. |
 | `revision` | `'1'`. Change it when purposes or the notice change. |
-| `storageKey` | `'micro_consent_v2'`. Use a unique key per website on one origin. |
+| `storageKey` | `'check_consent_v1'`. Use a unique key per website on one origin. Older versions used `'micro_consent_v2'`; see "Older names" under [JavaScript API](#javascript-api). |
 | `aggregateNamespace` | `'Aggregate'`. Used by the optional tracker bridge. |
 | `text` | Default wording. Each key replaces one piece of text; see [wording, colors and buttons](#wording-colors-and-buttons). |
-| `theme` | Default colors. |
-| `buttons` | `{show: ['reject', 'accept', 'manage'], reopen: 'bottom-right'}`. |
+| `theme` | Default colors. Colors that fail the contrast check are left out with a console warning; the rest of the settings still apply. |
+| `buttons` | `{show: ['reject', 'accept', 'manage'], reopen: 'bottom-left'}`. |
 | `layout` | `'card'`. Or `'bar'`; see [layout and other tags](#layout-and-other-tags). |
 | `externalTags` | `[]`. Tags your website loads itself; see [layout and other tags](#layout-and-other-tags). |
+| `declaration` | `[]`. Cookies and similar storage, at most 100 rows; see [cookie declaration](#cookie-declaration). |
+| `trackers` | `[]`. Trackers listed by built-in vendor or by name, at most 100; see [tracker list](#tracker-list). |
+| `gtmWaitMs` | `2000`. Only in [GTM mode](#google-tag-manager-mode): how long to wait for the template before this page config takes over; 0–30000. |
 
 An unknown or invalid setting keeps every optional category denied and shows a
-configuration error in the banner, so check the page after editing.
+configuration error in the banner, so check the page after editing. The one
+exception is `theme`: colors that fail are left out with a console warning, and
+the banner keeps its default colors.
 
 Every optional category starts denied. Visitors can accept, reject, save a
 selection, or reopen preferences. The preference record uses the configured
@@ -79,6 +94,268 @@ Neither the signal nor its absence grants analytics consent. Connect relevant
 providers to the choice; a boolean alone does not fulfill every sale, sharing,
 or targeted-advertising obligation.
 
+## Google Tag Manager mode
+
+The banner works on its own with the script tag above: it starts with
+`window.SubschemaCheckConfig`, or with the built-in opt-in defaults when the page
+sets none. Sites that configure it from the CHECK by Subschema GTM tag template add one
+attribute to the same tag:
+
+```html
+<script src="/micro-consent-dropins/js/consent-ui.js" defer referrerpolicy="no-referrer"
+  data-subschema-check-mode="gtm"></script>
+```
+
+With `data-subschema-check-mode="gtm"` the banner paints nothing and grants nothing
+until the template's settings arrive. Any other value logs a console warning and
+runs as if the attribute were absent. The older spelling `data-micro-consent-mode`
+is still read.
+
+- **Template settings win.** The template sends its settings with
+  `['config', settings, {source: 'gtm'}]`. They replace the page config whole,
+  once per page; a second one, or a `config` command without `{source: 'gtm'}`,
+  is ignored with a console warning.
+- **Fallback.** If the page also sets `SubschemaCheckConfig`, that config takes over
+  after `gtmWaitMs` (default 2000 ms), for example when an ad blocker stopped GTM.
+  With no page config the banner keeps waiting, denied, and logs one warning
+  after 5 seconds.
+- **Late settings switch in place.** If the template's settings arrive after the
+  banner started (the fallback ran, or the page has the template but not the
+  attribute, which logs a warning to add it), the banner re-renders inside its one
+  root: never a second banner. A saved choice carries over when the storage key
+  and revision match; categories the new settings leave out are withdrawn in one
+  update. If the preferences dialog is open, the switch waits until it closes.
+- **Invalid template settings** are ignored with a console error. In GTM mode the
+  page config, or without one the denied error banner, starts at once.
+- **Region comes only from configuration.** The banner never detects location.
+  The template passes the region GTM resolved; a standalone page lists its own
+  `regions`. Without them every visitor gets the opt-in banner. With two or more
+  regions, the banner and the preferences both show a region choice with the
+  configured `defaultRegion` preselected, so a visitor can correct a wrong
+  location guess. Only a visitor's own pick is saved, and it wins over the
+  default on later pages.
+
+The template talks to the banner through `window.subschemaCheckQueue`, an array
+used like `dataLayer`. Anything may push to it before or after the banner loads;
+queued commands run in order, and later pushes run at once:
+
+```javascript
+(window.subschemaCheckQueue = window.subschemaCheckQueue || []).push(
+  ['onChange', function (state) { /* same state as getState() */ }],
+  ['alias', 'SiteConsent'], // also expose the API as window.SiteConsent
+  ['open'],                 // open the preferences
+  ['open', 'trackers', 'analytics'] // the tracker list at a category ('requests' for the form)
+);
+```
+
+`onChange` subscribes and hears the first state once the banner starts, or at once
+if it already has. `alias` takes a plain identifier and never overwrites a global
+the banner did not create.
+
+## Cookie declaration
+
+`declaration` lists the cookies and similar storage the site uses, kept by hand:
+
+```javascript
+declaration: [
+  {name: '_ga', provider: 'Google', category: 'analytics',
+   purpose: 'Distinguishes visitors for Google Analytics.', duration: '2 years'}
+]
+```
+
+Every row needs exactly those five fields. `category` is a configured category,
+or `necessary` for storage that needs no choice; `name`, `provider` and
+`duration` are up to 120 bytes and `purpose` up to 1000. Any other shape is an
+invalid setting.
+
+The [tracker list](#tracker-list) shows each row under its category ("_ga
+(Google, 2 years): Distinguishes visitors…"). On a cookie policy page, any element with the
+`data-consent-declaration` attribute gets the full table, necessary storage
+first, replacing what the element held:
+
+```html
+<div data-consent-declaration></div>
+```
+
+The table's wording uses the text keys `declarationCaption`, `declarationName`,
+`declarationProvider`, `declarationCategory`, `declarationPurpose`,
+`declarationDuration` and `declarationNecessary`. `categoryCookies` (which must
+keep `{cookies}`) is still accepted but no longer shown: cookies moved from under
+each checkbox to the tracker list. These keys are set in `SubschemaCheckConfig`
+or the template; the server's wording settings do not include them yet.
+
+## Tracker list
+
+As in Aggregate's built-in banner, the preferences dialog has a **Trackers** tab
+whenever `trackers`, `externalTags` or `declaration` lists anything. It groups
+what those settings name by category, "Runs without a consent choice" first,
+and says whether each category is allowed now. It reads only the settings, so it
+sends nothing.
+
+```javascript
+trackers: [
+  {vendor: 'google-analytics'},
+  {vendor: 'meta-pixel'},
+  {vendor: 'hubspot', category: 'marketing'},
+  {name: 'Chat widget', category: 'functional', url: 'https://chat.example/cookies'}
+]
+```
+
+A row takes `vendor`, `name`, `category` and `url`:
+
+- `vendor` names a [built-in vendor](#built-in-vendors) by id. The row then
+  needs nothing else: the vendor's name, default category and cookie policy link
+  fill in.
+- `name` (up to 120 bytes), `category` (a configured category, or `necessary`)
+  and `url` (an `https://` address) set those values for the row. Typed values
+  win over the vendor's, so a row can rename a vendor, move it to another
+  category or link your own page about it.
+- A row without a built-in `vendor` needs `name` and `category`. An unknown
+  vendor id with both still lists, so a template written for a newer list keeps
+  working on an older banner.
+- When a vendor's default category is not one of your `categories`, the whole
+  config fails closed and the console names the row; set `category` on it.
+
+Each tracker with a link shows a "Cookies and privacy" link after its name
+(wording key `trackerListPolicy`). It opens the vendor's page in a new tab with
+no referrer, so the visitor's choices stay put and the vendor is not told which
+page sent them. Listing a tracker does not load or block it; use `externalTags`
+or your tag manager's consent settings for that. A name in both `trackers` and
+`externalTags` is listed once, with the first link any row gives it.
+
+The banner cannot see the rest of your page or your GTM container, so the list
+holds only what you type into these settings, and its intro says it may not be
+complete.
+
+Visitors reach it from "Trackers on this website" in the banner's footer (beside
+"Make a privacy request" when a request form is set), and from "Trackers and
+cookies" under each category that lists something, which opens the tab at that
+category. Your own pages can open it, and the request form, without a script:
+
+```html
+<a href="#subschema-check-tracker-list">Trackers on this website</a>
+<button type="button" data-subschema-check-tracker-list="marketing">Advertising trackers</button>
+<a href="#subschema-check-privacy-request">Make a privacy request</a>
+<button type="button" data-subschema-check-privacy-request>Privacy request</button>
+```
+
+A page address ending in either fragment opens it on load and when the fragment
+changes. A hook whose tab is off (nothing listed, or no request provider) leaves
+the link alone. The wording keys are `trackersTab`, `trackerListLink`,
+`requestLink`, `trackerListIntro`, `trackerListNoConsent`, `trackerListEmpty`,
+`trackerListAllowed`, `trackerListDenied`, `trackerListCookies`,
+`trackerListPolicy` and `categoryTrackersLink`; `regionLabel` labels the region choice.
+
+### Built-in vendors
+
+[`vendors.json`](vendors.json) lists the trackers CHECK knows by id. Each
+`policyUrl` is the vendor's own page about its cookies, or its privacy statement
+where it has none, checked on the date in `checked`:
+
+| `vendor` | Name | Default category |
+| --- | --- | --- |
+| `google-tag-manager` | Google Tag Manager | necessary |
+| `google-analytics` | Google Analytics | analytics |
+| `google-ads` | Google Ads | marketing |
+| `youtube` | YouTube embedded videos | marketing |
+| `meta-pixel` | Meta Pixel | marketing |
+| `linkedin-insight-tag` | LinkedIn Insight Tag | marketing |
+| `microsoft-clarity` | Microsoft Clarity | analytics |
+| `microsoft-advertising` | Microsoft Advertising (UET tag) | marketing |
+| `hubspot` | HubSpot tracking code | analytics |
+| `tiktok-pixel` | TikTok Pixel | marketing |
+| `pinterest-tag` | Pinterest Tag | marketing |
+| `snap-pixel` | Snap Pixel | marketing |
+| `x-pixel` | X Pixel | marketing |
+
+The default category is a starting point, not advice for your site: check how
+each tool is set up and set `category` on the row where it differs. The list is
+written by hand from each vendor's own pages; no third-party cookie database is
+copied into it.
+
+The file is plain JSON for other scripts to read (the npm package ships it as
+`src/vendors.json`):
+
+```json
+{
+  "version": 1,
+  "vendors": [
+    {"id": "google-analytics", "name": "Google Analytics", "provider": "Google",
+     "category": "analytics", "policyUrl": "https://policies.google.com/technologies/cookies",
+     "policyKind": "cookies", "checked": "2026-12-16"}
+  ]
+}
+```
+
+`id` is 1 to 64 of `a-z`, `0-9` and `-`; `policyKind` is `cookies` or
+`privacy`; `checked` is `YYYY-MM-DD`. The banner carries a copy of the id, name,
+category and link, so it stays one file with nothing to fetch. After editing
+`vendors.json`, run `npm run sync:check-vendors` (or
+`node scripts/sync-check-vendors.cjs`) to check it and update that copy; the
+tests fail while the two differ.
+
+### Fill the list from a GTM container
+
+`tools/gtm-trackers.cjs` (Node 18 or later, no packages) writes these rows from
+a GTM container export, so you don't have to type one row per tag. It runs on
+your computer, reads local files only and sends nothing.
+
+1. In GTM, open **Admin > Export Container**, pick the workspace or version you
+   publish, and save the JSON file.
+2. Run the script on it:
+
+   ```sh
+   node micro-consent-dropins/tools/gtm-trackers.cjs GTM-XXXXXXX_workspace.json
+   ```
+
+   The report lists one row per vendor and category, the tags each came from,
+   and what needs you.
+3. Use the rows one of two ways:
+   - **CHECK GTM template:** add `--write-container filled.json`. It writes a
+     copy of the export in which only the CHECK tag's "Trackers the site runs"
+     table changes: rows already in that table stay first, exactly as typed,
+     and new vendors follow. A vendor already in the table, by vendor id or
+     name, is not added again, so the table still adds to and overrides the
+     script. When the template's table has a Vendor column, a new row picks
+     the vendor and leaves Name and Policy link blank, so the banner uses the
+     vendor's own; Category is typed only when it differs from the vendor's
+     default. An older table without that column gets the vendor's name and
+     category instead. Import the
+     file with **Admin > Import Container**, into a new workspace, with
+     **Merge** and **Overwrite conflicting tags, triggers and variables**, and
+     check the change list GTM shows before you publish. If the container has
+     more than one CHECK tag, name one with `--check-tag "Tag name"`.
+   - **Page config:** `--format page` prints the rows as JSON for
+     `SubschemaCheckConfig.trackers`: `{vendor: 'google-analytics'}`, with
+     `category` only where it differs from the vendor's default, so the banner
+     fills in the name and the cookie policy link.
+
+How it matches: GTM's built-in tag types (GA4, Google Ads, Conversion Linker,
+Floodlight, LinkedIn Insight, Microsoft Advertising, Hotjar, Pinterest and
+others), the Google tag by its tag ID (`G-`, `AW-`, `DC-`, also through a
+Constant variable), and Custom HTML, Custom Image and custom template code by
+the vendor's own script or pixel address (`connect.facebook.net`, `clarity.ms`,
+`analytics.tiktok.com` and so on). Vendor ids, names and default categories come
+from [`vendors.json`](#built-in-vendors) (`--vendors` reads another file in the
+same shape). A tag matched to a vendor that isn't in that list yet, such as
+Hotjar, goes to "Needs you" with the id it matched. A tag's **Consent Settings >
+Additional consent checks** set its category (`ad_*` types are `marketing`,
+`analytics_storage` is `analytics`, `functionality_storage` and
+`personalization_storage` are `functional`, the strictest wins); a tag without
+them takes the vendor's category. A vendor whose tags need different categories
+is listed under each. The container itself is listed as Google Tag Manager,
+`necessary` (`--no-gtm` leaves it out).
+
+It never guesses. These are left out and listed under "Needs you": a tag it
+can't match, such as a Custom HTML tag that only pushes to the data layer; a
+Google tag whose ID comes from a variable other than a Constant; a vendor
+missing from the vendor list; and a category the banner doesn't have (map it
+with `--category marketing=advertising`). Paused tags and tags with no firing
+trigger, which never run, are skipped; tags run by another tag's sequence are
+kept. Scripts the site loads outside GTM aren't in the export, so add those by
+hand. Rerun it whenever the container's tags change. `--format json` prints
+everything as JSON for other tools.
+
 ## Wording, colors and buttons
 
 These work like the [built-in banner's](../docs/CONSENT-MANAGER.md), with the
@@ -94,14 +371,16 @@ same rules:
 - **`theme`** sets `background`, `text`, `accent` (links, focus, checkboxes),
   `border`, `buttonBackground`, `buttonText` and `buttonBorder` as `'#RRGGBB'`.
   Text, links and button labels need 4.5:1 contrast against their background,
-  and buttons need a background or border with 3:1 against the banner. Every
-  button shares these colors, so no choice is styled to look preferred.
+  and buttons need a background or border with 3:1 against the banner; colors
+  left out count at their defaults. Colors that fail are left out as a set, with
+  a console warning that gives the ratio. Every button shares these colors, so no
+  choice is styled to look preferred.
 - **`buttons.show`** lists the banner's buttons in order, from `'reject'`,
   `'accept'` and `'manage'` (which opens the preferences). `reject` is required,
   plus `accept` or `manage`. The preferences dialog shows the same buttons with
   **Save** in place of **Manage**.
-- **`buttons.reopen`** places the button that reopens the banner: `'bottom-right'`,
-  `'bottom-left'`, or `'hidden'`. If you hide it, link to `MicroConsent.open()`
+- **`buttons.reopen`** places the button that reopens the banner once it is
+  closed: `'bottom-left'` (the default), `'bottom-right'`, or `'hidden'`. If you hide it, link to `SubschemaCheck.open()`
   from every page, for example in your footer; withdrawing must stay as easy as
   consenting.
 - **Consent behavior** works as in the built-in banner:
@@ -120,10 +399,13 @@ same rules:
 
 ## Layout and other tags
 
-**`layout`** is `'card'` (the default), a panel above the reopen button, or
+**`layout`** is `'card'` (the default), a card in the bottom-right corner, or
 `'bar'`, a full-width bar across the bottom of the window. On wide screens the
 bar puts the buttons to the right of the text; on phones they sit below it. The
-reopen button appears once the bar is closed.
+reopen button appears once the banner is closed. The banner, preferences dialog
+and reopen button use the same look and default colors as Aggregate's built-in
+banner (Consent manager lite), so a website can switch between them without a
+visible change.
 
 **`externalTags`** lists scripts your website loads itself, outside a tag
 manager: an advertising pixel in your theme, a chat widget, a script a plugin
@@ -164,16 +446,107 @@ removes them. The banner holds back only `script` elements you mark; embedded
 frames such as videos and maps, and scripts other code adds later, are not
 covered.
 
-If the page already has a `window.dataLayer` array, as Google Tag Manager
-creates, each change of choices is pushed to it once, after any consent signals:
+## dataLayer events and page views
+
+If the page has a `window.dataLayer` array, as Google Tag Manager creates, the
+banner pushes two events to it, after its own Consent Mode update:
+
+- `check_consent_ready`: **once per page load**, as soon as the banner knows the
+  consent state (a saved choice, the region's defaults, or the GTM or page
+  settings). It is never pushed again on that page, so it is safe as a page view
+  trigger.
+- `check_consent_update`: after that, each time the state changes: a choice,
+  a withdrawal, a choice made in another tab, a region change before any choice,
+  a new GTM config, an expired choice, or a Global Privacy Control change.
+  Saving the same choices again pushes nothing.
 
 ```javascript
-{event: 'micro_consent_update', micro_consent: {analytics: true, functional: false, marketing: false, doNotSell: false, gpc: false}}
+{event: 'check_consent_ready',
+ check_consent: {analytics: false, functional: false, marketing: false, doNotSell: false, gpc: false},
+ check_consent_mode: {analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
+   functionality_storage: 'denied', personalization_storage: 'denied', security_storage: 'granted'},
+ check_consent_page_view_id: '3f9c0b1e7a5d4c2b8e6f0a1d2c3b4a59'}
+
+{event: 'check_consent_update',
+ check_consent: {analytics: true, functional: false, marketing: false, doNotSell: false, gpc: false},
+ check_consent_previous: {analytics: false, functional: false, marketing: false, doNotSell: false, gpc: false},
+ check_consent_newly_granted: {analytics: true, functional: false, marketing: false},
+ check_consent_reason: 'choice', // choice, other_tab, region, config, expired or browser_signal
+ check_consent_mode: {analytics_storage: 'granted', /* … */},
+ check_consent_page_view_id: '3f9c0b1e7a5d4c2b8e6f0a1d2c3b4a59'}
 ```
 
-In GTM, a Custom Event trigger on `micro_consent_update` with a Data Layer
-Variable such as `micro_consent.marketing` can fire tags managed there. No
-`dataLayer` is created when the page has none, so load GTM's snippet first.
+`check_consent_newly_granted` is true for a category only the first time it goes
+from denied to granted on this page. A category granted in the ready event, or
+granted earlier on the page, is never flagged again, so a visitor who grants,
+withdraws and grants again sets it once. `check_consent_mode` uses the same
+mapping as the GTM template's Consent Mode updates.
+
+`check_consent_page_view_id` is 32 random hex digits, the same on the ready
+event and every update from one page load and new on the next. It is never
+stored and identifies no visitor or device. Send it with page views to spot
+duplicates (see below).
+
+No `dataLayer` is created when the page has none. If GTM's snippet comes after the
+banner's script, the ready event is pushed once the page is parsed, or at the
+latest when it loads. Opening the banner, the tracker list or the request form
+pushes nothing.
+
+### Page views in GA4
+
+Which trigger you need depends on how the GA4 tag treats consent:
+
+- **Advanced Consent Mode** (the Google tag fires while `analytics_storage` is
+  denied and sends cookieless pings; GTM's default for Google tags). Fire the
+  page view on `check_consent_ready` alone, or on GTM's own page view trigger,
+  and add nothing for later grants. Google reports that GA4 reprocesses the
+  denied hits from the same page once consent is granted there, so a second page
+  view on the update would be counted twice.
+- **Blocked until granted** (Basic Consent Mode, or the tag's *Require additional
+  consent* set to `analytics_storage`, or a non-Google analytics tag). Use two
+  Custom Event triggers on the same tag:
+  1. Event name `check_consent_ready`, with the Data Layer Variable
+     `check_consent.analytics` equal to `true`.
+  2. Event name `check_consent_update`, with the Data Layer Variable
+     `check_consent_newly_granted.analytics` equal to `true`.
+
+  A visitor who already allowed analytics gets the page view from the first
+  trigger; one who allows it later on the page gets it once from the second.
+  The two can't both fire on one page view.
+
+### Find duplicate page views with the page view ID
+
+1. In GTM, add a Data Layer Variable named `check_consent_page_view_id` (version 2).
+2. In the GA4 tag that sends the page view, add an event parameter
+   `page_view_id` set to that variable.
+3. In GA4, go to Admin, then Data display, then Custom definitions, and create a
+   custom dimension with the Event scope and the event parameter `page_view_id`.
+   GA4 starts filling it from the day you create it, not for earlier data.
+4. In the BigQuery export, any `page_view_id` with more than one `page_view` is a
+   duplicate:
+
+```sql
+SELECT (SELECT value.string_value FROM UNNEST(event_params) WHERE key = 'page_view_id') AS page_view_id,
+       COUNT(*) AS page_views
+FROM `project.analytics_123456789.events_*`
+WHERE event_name = 'page_view'
+GROUP BY page_view_id
+HAVING page_view_id IS NOT NULL AND COUNT(*) > 1
+```
+
+Each page load has its own ID, so GA4's standard reports group it under
+"(other)" on busy sites. Use it in BigQuery or in explorations, not as a report
+dimension.
+
+Don't also trigger page views on a plain `check_consent_update` without the
+`newly_granted` condition: it can repeat on one page.
+
+**`micro_consent_update` was removed.** Earlier builds also pushed this event with
+the first state and every change. The banner no longer pushes it. If a container
+still has a trigger on `micro_consent_update`, move page view triggers to
+`check_consent_ready` as above, and tags that should follow each change to
+`check_consent_ready` plus `check_consent_update`. The consent state is in
+`check_consent` (same fields as the old `micro_consent`).
 
 ## Connect the tracker and tag manager
 
@@ -335,22 +708,48 @@ immediately without submitting a request.
 
 ```javascript
 // Fresh state: configured category booleans plus doNotSell and gpc.
-const current = window.MicroConsent.getState();
+const current = window.SubschemaCheck.getState();
 
 // Replace category choices; only true grants permission. Omitted categories deny.
 // Omitting doNotSell preserves an existing visitor opt-out.
-window.MicroConsent.setConsent({analytics: true, functional: false, marketing: false});
+window.SubschemaCheck.setConsent({analytics: true, functional: false, marketing: false});
 
 // Receive later changes; inspect getState() separately for the initial state.
-const unsubscribe = window.MicroConsent.subscribe(function (choices) {
+const unsubscribe = window.SubschemaCheck.subscribe(function (choices) {
   // Apply choices to your own explicitly connected libraries.
 });
-window.MicroConsent.open();
-window.MicroConsent.openRequests(); // Request UI is available only with a valid endpoint.
+window.SubschemaCheck.open();
+window.SubschemaCheck.openRequests(); // Request UI is available only with a valid endpoint.
+window.SubschemaCheck.openPrivacyRequest(); // The same, by the built-in banner's name.
+window.SubschemaCheck.openTrackerList('marketing'); // The tracker list, optionally at a category.
 unsubscribe();
 ```
 
-Startup emits `micro-consent-ready` on `document`; changes emit `privacy_update`
+**Older names.** Pages written for MicroConsent keep working: `window.MicroConsent`
+is the same object as `window.SubschemaCheck`, `window.MicroConsentConfig` is read
+when `window.SubschemaCheckConfig` is absent (with both set, the new one wins and
+a console warning says so), `window.microConsentQueue` takes the same commands,
+and `data-micro-consent-mode` is read like `data-subschema-check-mode`. The
+`micro-consent-ready` page event and the file names are unchanged. The server's
+install scripts still set `window.MicroConsentConfig`.
+
+Two older names are gone:
+
+- The `micro_consent_update` dataLayer event; see
+  [dataLayer events and page views](#datalayer-events-and-page-views).
+- The default storage key `micro_consent_v2`, now `check_consent_v1`
+  (`check_consent_v1:<site-id>` in the server's install scripts). Choices saved
+  under the old key are not carried over, so every visitor is asked again, and
+  the banner removes the old record when it loads. A site that wants to keep
+  existing visitors' choices can set `storageKey: 'micro_consent_v2'`; the banner
+  never removes the key it is using.
+
+Commands sent through `window.subschemaCheckQueue` are described under
+[Google Tag Manager mode](#google-tag-manager-mode). Before the banner starts (GTM
+mode, waiting), `getState()` reports every category denied and `setConsent()` is
+ignored with a console warning.
+
+Startup emits `micro-consent-ready` on `document`, when the banner starts; changes emit `privacy_update`
 on `window`. A respected active GPC signal prevents clearing `doNotSell` or
 re-enabling marketing through the API. Legacy `consentWatchers` integrations from
 the old prototype should migrate to the API above.

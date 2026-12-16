@@ -4,7 +4,9 @@
   "scripts": {
     "build:js": "node scripts/build-js.cjs",
     "check:js": "node scripts/build-js.cjs --check",
-    "test:js": "node --test tests/JavaScript/*.test.js"
+    "build:consent-package": "node scripts/build-check.cjs",
+    "test:js": "node --test tests/JavaScript/*.test.js",
+    "sync:check-vendors": "node scripts/sync-check-vendors.cjs"
   },
   "devDependencies": {
     "terser": "5.51.4"

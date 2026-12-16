@@ -34,8 +34,11 @@ function runtime(options = {}) {
   const document = target({readyState: options.readyState || 'complete', referrer: ''});
   function node(tag) {
     const properties = {};
-    const value = target({tagName: tag.toUpperCase(), children: [], attributes: {}, style: {properties, setProperty: (name, entry) => { properties[name] = entry; }}, hidden: false, disabled: false, checked: false, value: '', tabIndex: 0, textContent: ''});
+    const value = target({tagName: tag.toUpperCase(), children: [], attributes: {}, style: {properties, setProperty: (name, entry) => { properties[name] = entry; }, removeProperty: name => { delete properties[name]; }}, hidden: false, disabled: false, checked: false, value: '', tabIndex: 0, textContent: ''});
     value.appendChild = child => { value.children.push(child); child.parentElement = value; return child; };
+    value.removeChild = child => { const at = value.children.indexOf(child); assert.notEqual(at, -1); value.children.splice(at, 1); child.parentElement = null; return child; };
+    Object.defineProperty(value, 'lastChild', {get: () => value.children.at(-1) || null});
+    value.contains = other => { for (let current = other; current; current = current.parentElement) if (current === value) return true; return false; };
     value.setAttribute = (name, entry) => { value.attributes[name] = String(entry); if (name === 'open') value.open = true; };
     value.getAttribute = name => Object.prototype.hasOwnProperty.call(value.attributes, name) ? value.attributes[name] : null;
     value.removeAttribute = name => { delete value.attributes[name]; if (name === 'open') value.open = false; };
@@ -49,7 +52,8 @@ function runtime(options = {}) {
   }
   document.createElement = node;
   document.head = node('head'); document.body = node('body');
-  document.currentScript = {src: 'https://site.example/assets/js/consent-ui.js', nonce: 'test-nonce', dataset: {namespace: options.namespace || 'Aggregate'}};
+  const scriptAttributes = options.mode === undefined ? {} : {[options.modeAttribute || 'data-subschema-check-mode']: options.mode};
+  document.currentScript = {src: 'https://site.example/assets/js/consent-ui.js', nonce: 'test-nonce', dataset: {namespace: options.namespace || 'Aggregate'}, getAttribute: name => Object.prototype.hasOwnProperty.call(scriptAttributes, name) ? scriptAttributes[name] : null};
   document.getElementsByTagName = tag => all.filter(entry => entry.tagName === tag.toUpperCase());
   Object.defineProperty(document, 'cookie', {
     get: () => [...cookies].map(([key, value]) => key + '=' + value).join('; '),
@@ -80,8 +84,12 @@ function runtime(options = {}) {
     requests.push({url, ...request, payload: typeof request.body === 'string' ? JSON.parse(request.body) : Object.fromEntries(request.body.entries())});
     return options.fetch ? options.fetch(url, request) : Promise.resolve({ok: true});
   };
-  if (Object.prototype.hasOwnProperty.call(options, 'config')) window.MicroConsentConfig = options.config;
+  if (Object.prototype.hasOwnProperty.call(options, 'config')) window[options.configName || 'SubschemaCheckConfig'] = options.config;
   if (options.existingCmp) window.AggregateConsent = options.existingCmp;
+  if (options.queue) window.subschemaCheckQueue = options.queue;
+  if (options.oldQueue) window.microConsentQueue = options.oldQueue;
+  const logs = [];
+  window.console = {warn: message => logs.push(['warn', message]), error: message => logs.push(['error', message]), log: () => {}};
   if (options.trackerConfig) window[options.namespace || 'Aggregate'] = {endpoint: 'https://analytics.example/api/receive', websiteToken: 'public-token'};
   const context = vm.createContext({
     window, document, URL, navigator: window.navigator, location: window.location,
@@ -95,7 +103,11 @@ function runtime(options = {}) {
   });
   const run = source => vm.runInContext(source, context);
   const app = {
-    window, document, all, requests, operations, timers, clock, shared, session, cookies, run,
+    window, document, all, requests, operations, timers, clock, shared, session, cookies, run, logs,
+    // Nodes still on the page (rebuilt banners leave their old nodes in all).
+    live: predicate => { const found = []; (function visit(current) { for (const child of current.children) { if (predicate(child)) found.push(child); visit(child); } })(document.body); return found; },
+    shown: text => app.live(node => node.textContent === text)[0],
+    fire(delay) { for (const [id, timer] of [...timers]) if (delay === undefined || timer.delay === delay) { timers.delete(id); timer.fn(); } },
     byId: id => all.find(entry => entry.id === id), text: text => all.find(entry => entry.textContent === text),
     load: () => run(core), bridge: () => run(aggregate), google: () => run(google), loadTracker: () => run(tracker),
     loadTags: tags => run(tagManager.replace('var tagManagerConfig = {enabled: false, tags: []};', 'var tagManagerConfig = ' + JSON.stringify({enabled: true, tags}) + ';')),
@@ -135,7 +147,7 @@ test('strict own booleans, storage metadata, withdrawal ordering, and subscriber
   unsubscribe(); app.window.MicroConsent.setConsent({get analytics() { throw Error('Do not invoke getter'); }});
   assert.equal(changes.length, 2);
   assert.deepEqual(changes.map(change => change.writesBeforeNotification), [0, 1], 'Each notification precedes that choice’s storage write');
-  const record = JSON.parse(app.shared.values.get('micro_consent_v2'));
+  const record = JSON.parse(app.shared.values.get('check_consent_v1'));
   assert.deepEqual(Object.keys(record).sort(), ['choices', 'doNotSell', 'revision', 'savedAt']);
   assert.equal(record.savedAt, app.clock.now);
   assert.equal(app.requests.length, 0);
@@ -143,13 +155,42 @@ test('strict own booleans, storage metadata, withdrawal ordering, and subscriber
 
 test('legacy, malformed, expired, future, revised and incomplete choices cannot grant consent', () => {
   for (const value of ['true', '{broken', saved({revision: 'old'}), saved({savedAt: 1}), saved({savedAt: 1800000000001}), saved({choices: {analytics: true}}), saved({choices: {analytics: 'true', functional: false, marketing: false}})]) {
-    const shared = {values: new Map([['micro_consent_v2', value], ['privacy_prefs', '{"analytics":true}']]), tabs: [], queue: []};
+    const shared = {values: new Map([['check_consent_v1', value], ['privacy_prefs', '{"analytics":true}']]), tabs: [], queue: []};
     const app = runtime({shared}); assert.equal(app.state().analytics, false, value); assert.equal(app.requests.length, 0);
     assert.equal(shared.values.get('privacy_prefs'), '{"analytics":true}');
   }
-  const shared = {values: new Map([['micro_consent_v2', saved()]]), tabs: [], queue: []};
+  const shared = {values: new Map([['check_consent_v1', saved()]]), tabs: [], queue: []};
   assert.equal(runtime({shared}).state().analytics, true);
   assert.equal(runtime({shared, writeBlocked: true}).state().analytics, false);
+});
+
+test('choices under the old micro_consent_v2 key are not carried over and are removed, unless that key is in use', () => {
+  const old = () => new Map([['micro_consent_v2', saved()], ['micro_consent_v2:region', 'eu'], ['other', 'kept']]);
+  const shared = {values: old(), tabs: [], queue: []};
+  const session = new Map([['micro_consent_v2:dismissed', '1']]);
+  const app = runtime({shared, session});
+  assert.equal(app.state().analytics, false, 'the visitor chooses again');
+  assert.deepEqual([...shared.values.keys()], ['other'], 'old records removed, nothing else');
+  assert.equal(session.size, 0);
+  app.window.MicroConsent.setConsent({analytics: true});
+  assert.ok(shared.values.has('check_consent_v1'), 'new choices go under check_consent_v1');
+
+  const kept = {values: old(), tabs: [], queue: []};
+  const keptSession = new Map([['micro_consent_v2:dismissed', '1']]);
+  const legacy = runtime({config: {storageKey: 'micro_consent_v2'}, shared: kept, session: keptSession});
+  assert.equal(legacy.state().analytics, true, 'a site that keeps the old key keeps its visitors’ choices');
+  assert.deepEqual([...kept.values.keys()].sort(), ['micro_consent_v2', 'micro_consent_v2:region', 'other']);
+  assert.equal(keptSession.size, 1);
+  assert.deepEqual(legacy.operations.filter(entry => entry[0] === 'remove').map(entry => entry[1]), ['micro_consent_v2:probe'],
+    'only the writability probe is removed; the key in use is never deleted');
+
+  const custom = {values: old(), tabs: [], queue: []};
+  runtime({config: {storageKey: 'my_site_consent'}, shared: custom});
+  assert.equal(custom.values.size, 3, 'a custom key leaves other records alone');
+
+  const server = {values: new Map([['micro_consent_v2:site-1', saved()], ['micro_consent_v2:site-2', saved()]]), tabs: [], queue: []};
+  runtime({config: {storageKey: 'check_consent_v1:site-1'}, shared: server});
+  assert.deepEqual([...server.values.keys()], ['micro_consent_v2:site-2'], 'a per-site key removes only its own old record');
 });
 
 test('invalid static configuration fails closed including trailing-newline endpoint and category', () => {
@@ -180,7 +221,7 @@ test('queued cross-tab grants never resurrect a newer withdrawal or loop on pref
   first.drain();
   assert.ok(received.length >= 2); assert.ok(received.every(value => value === false));
   assert.equal(second.state().analytics, false);
-  assert.equal([...first.operations, ...second.operations].filter(entry => entry[0] === 'set' && entry[1] === 'micro_consent_v2').length, 2);
+  assert.equal([...first.operations, ...second.operations].filter(entry => entry[0] === 'set' && entry[1] === 'check_consent_v1').length, 2);
 });
 
 test('expiry autonomously withdraws real tracker and tag grants across capped timer intervals', () => {
@@ -234,7 +275,10 @@ test('Google adapter synchronously denies before initialization, updates only st
     app.window.MicroConsent.setConsent({analytics: true, marketing: true});
     assert.deepEqual(clean(commands().at(-1)[2]), {analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied'});
     // The consent update comes before the event, so tags it triggers see the new state.
-    assert.deepEqual(clean(app.window.dataLayer.at(-1)), {event: 'micro_consent_update', micro_consent: {analytics: true, functional: false, marketing: false, doNotSell: true, gpc: true}});
+    // check_consent_ready when the adapter made the dataLayer after the banner started.
+    const last = clean(app.window.dataLayer.at(-1));
+    assert.equal(last.event, before ? 'check_consent_update' : 'check_consent_ready');
+    assert.deepEqual(last.check_consent, {analytics: true, functional: false, marketing: false, doNotSell: true, gpc: true});
     app.window.MicroConsent.setConsent({analytics: 'true', marketing: 'true'});
     assert.ok(Object.values(commands().at(-1)[2]).every(value => value === 'denied'));
     assert.equal(app.all.some(node => node.tagName === 'SCRIPT'), false); assert.equal(app.requests.length, 0);
@@ -402,7 +446,7 @@ const configFile = fs.readFileSync(path.join(base, 'micro-consent-dropins/consen
 function configFrom(source) {
   const sandbox = {window: {}};
   vm.runInNewContext(source, sandbox);
-  return clean(sandbox.window.MicroConsentConfig);
+  return clean(sandbox.window.SubschemaCheckConfig);
 }
 const shown = app => app.all.filter(node => node.textContent && node.tagName !== 'STYLE').map(node => node.tagName + ':' + node.textContent);
 const buttonsIn = (app, parent) => parent.children.filter(node => node.tagName === 'DIV' && node.className === 'mc-actions')[0].children.map(node => node.textContent);
@@ -417,12 +461,12 @@ test('the shipped config file is valid, and uncommenting every option reproduces
   const everything = configFrom(configFile.replace(/^(\s*)\/\/ (\w+: .*)$/gm, '$1$2'));
   assert.ok(Object.keys(everything.text).length >= 42, 'every wording key is listed in the file');
   assert.deepEqual(Object.keys(everything.theme).length, 7);
-  assert.deepEqual(everything.buttons, {show: ['reject', 'accept', 'manage'], reopen: 'bottom-right'});
+  assert.deepEqual(everything.buttons, {show: ['reject', 'accept', 'manage'], reopen: 'bottom-left'});
   const explicit = runtime({config: everything});
   assert.equal(explicit.all.some(node => node.className === 'mc-error'), false);
   assert.deepEqual(shown(explicit), shown(plain), 'listed values equal the built-in defaults');
   const root = explicit.all.find(node => node.className === 'mc-root');
-  assert.equal(root.style.properties['--mc-button-text'], '#174F85');
+  assert.equal(root.style.properties['--mc-button-text'], '#202124');
   assert.equal(root.style.properties['--mc-background'], '#FFFFFF');
 });
 
@@ -432,7 +476,7 @@ test('configured wording, colors, button order and reopen position are applied a
     text: {title: 'Cookies at {name}', description: '<b>Not markup</b>', details: [], accept: 'Yes', reject: 'No', manage: 'Choose', save: 'Keep',
       reopen: 'Cookies', storageNotice: 'Kept {days} days.', categories: {'ad-tools': 'Advertising'}, requestAccess: 'See my data'},
     theme: {background: '#102030', text: '#fff', accent: '#9CC8FF', buttonBackground: '#FFFFFF', buttonText: '#102030', buttonBorder: '#FFFFFF'},
-    buttons: {show: ['manage', 'accept', 'reject'], reopen: 'bottom-left'}
+    buttons: {show: ['manage', 'accept', 'reject'], reopen: 'bottom-right'}
   }});
   assert.equal(app.all.some(node => node.className === 'mc-error'), false);
   const banner = app.all.find(node => node.className === 'mc-banner');
@@ -446,7 +490,7 @@ test('configured wording, colors, button order and reopen position are applied a
   assert.ok(app.text('Analytics (enhanced details when connected to the analytics tracker)'));
   assert.ok(app.text('See my data'));
   const opener = app.all.find(node => String(node.className).includes('mc-open'));
-  assert.equal(opener.className, 'mc-button mc-open mc-open--left');
+  assert.equal(opener.className, 'mc-button mc-open mc-open--right');
   assert.equal(opener.textContent, 'Cookies');
   assert.deepEqual(app.all.find(node => node.className === 'mc-root').style.properties, {
     '--mc-background': '#102030', '--mc-text': '#FFFFFF', '--mc-accent': '#9CC8FF', '--mc-button-background': '#FFFFFF', '--mc-button-text': '#102030', '--mc-button-border': '#FFFFFF'
@@ -460,18 +504,35 @@ test('configured wording, colors, button order and reopen position are applied a
   assert.equal(minimal.byId('mc-dialog').open, true, 'the API still opens preferences');
 });
 
-test('invalid wording, colors or buttons fail closed like any other invalid setting', () => {
+test('colors that fail are left out with a warning, and the rest of the settings still apply', () => {
+  for (const theme of [{accent: 'red'}, {shadow: '#000000'}, {text: '#999999'}, {buttonBorder: '#FFFFFF'}, {background: '#000; display:none'}, ['#000000']]) {
+    const app = runtime({config: {name: 'Shop', theme}});
+    assert.equal(app.all.some(node => node.className === 'mc-error'), false, JSON.stringify(theme));
+    assert.equal(app.live(node => node.id === 'mc-banner-title')[0].textContent, 'Shop: privacy choices');
+    assert.equal(app.all.find(node => node.className === 'mc-root').style.properties['--mc-background'], undefined, 'no partial theme');
+    const warning = app.logs.find(entry => entry[0] === 'warn');
+    assert.match(warning[1], /^CHECK by Subschema: window\.SubschemaCheckConfig: Left out the theme colors because .*; the banner uses its default colors\.$/);
+    app.window.MicroConsent.setConsent({analytics: true});
+    assert.equal(app.state().analytics, true, 'the choice still saves');
+  }
+  // From GTM, the rest of the tag's settings replace the page config; only the colors stay at their defaults.
+  const gtm = runtime({mode: 'gtm', config: {name: 'Page Site'}});
+  gtm.window.subschemaCheckQueue.push(gtmConfig({theme: {background: '#102030', text: '#14202F'}}));
+  assert.equal(gtm.live(node => node.id === 'mc-banner-title')[0].textContent, 'GTM Site: privacy choices');
+  assert.match(gtm.logs.find(entry => entry[0] === 'warn')[1], /GTM config: Left out the theme colors because text on background has 1(\.\d)?:1 contrast; it needs 4\.5:1/);
+  assert.equal(gtm.logs.some(entry => entry[0] === 'error'), false);
+});
+
+test('invalid wording or buttons fail closed like any other invalid setting', () => {
   for (const config of [
     {text: {footer: 'x'}}, {text: {accept: ''}}, {text: {accept: 'Line\nbreak'}}, {text: {accept: 'é'.repeat(61)}}, {text: {description: 'x'.repeat(1001)}},
     {text: {details: ['a', 'b', 'c', 'd', 'e']}}, {text: {details: 'one'}}, {text: {categories: {Analytics: 'x'}}}, {text: {categories: {none: 'x'}}}, {text: ['x']},
-    {theme: {accent: 'red'}}, {theme: {shadow: '#000000'}}, {theme: {text: '#999999'}}, {theme: {buttonBorder: '#FFFFFF'}}, {theme: {background: '#000; display:none'}},
     {buttons: {show: ['accept', 'manage']}}, {buttons: {show: ['reject']}}, {buttons: {show: ['reject', 'reject', 'accept']}}, {buttons: {show: ['reject', 'save']}},
     {buttons: {reopen: 'top'}}, {buttons: {other: true}}, {buttons: ['reject']}
   ]) {
     const app = runtime({config});
     assert.ok(app.all.some(node => node.className === 'mc-error'), JSON.stringify(config));
     app.text('Accept optional categories') && assert.equal(app.text('Accept optional categories').disabled, true);
-    assert.equal(app.all.find(node => node.className === 'mc-root').style.properties['--mc-background'], undefined, 'no partial theme');
     app.window.MicroConsent.setConsent({analytics: true});
     assert.equal(app.state().analytics, false, JSON.stringify(config));
   }
@@ -534,7 +595,7 @@ test('without regions the standalone close button rejects every optional categor
   close.dispatchEvent({type: 'click'});
   assert.equal(bannerOf(app).hidden, true);
   assert.deepEqual(app.state(), {analytics: false, functional: false, marketing: false, doNotSell: false, gpc: false});
-  const record = JSON.parse(app.shared.values.get('micro_consent_v2'));
+  const record = JSON.parse(app.shared.values.get('check_consent_v1'));
   assert.deepEqual(record.choices, {analytics: false, functional: false, marketing: false});
   assert.equal(app.session.size, 0);
   assert.equal(bannerOf(runtime({shared: app.shared})).hidden, true, 'the rejection is remembered');
@@ -548,8 +609,8 @@ test('standalone explicit_us and implicit_us closes hide the banner for the tab 
     closeOf(app).dispatchEvent({type: 'click'});
     assert.equal(bannerOf(app).hidden, true, type);
     assert.equal(app.state().analytics, analytics, type + ' keeps its default consent');
-    assert.equal(app.shared.values.has('micro_consent_v2'), false, type + ' saves no choice');
-    assert.deepEqual([...app.session], [['micro_consent_v2:dismissed', '1']]);
+    assert.equal(app.shared.values.has('check_consent_v1'), false, type + ' saves no choice');
+    assert.deepEqual([...app.session], [['check_consent_v1:dismissed', '1']]);
     assert.equal(app.document.activeElement, app.all.find(node => String(node.className).includes('mc-open')));
     app.window.dispatchEvent({type: 'focus'});
     assert.equal(bannerOf(app).hidden, true, type + ' stays hidden when the state is rendered again');
@@ -648,10 +709,14 @@ function pageWith(document, nodes) {
 }
 const otherTags = [{id: 'meta-pixel', name: 'Meta Pixel', category: 'marketing'}, {id: 'chat', name: 'Support chat', category: 'functional'}];
 
-test('standalone bar layout covers the bottom and hides the reopen button until it closes', () => {
+test('both layouts hide the reopen button until the banner closes, as the built-in banner does', () => {
   const card = runtime({config: {}});
   assert.equal(card.all.find(node => node.tagName === 'SECTION').className, 'mc-banner');
-  assert.equal(card.all.find(node => /mc-open/.test(node.className)).hidden, false);
+  const cardOpener = card.all.find(node => /mc-open/.test(node.className));
+  assert.equal(cardOpener.className, 'mc-button mc-open', 'bottom-left by default');
+  assert.equal(cardOpener.hidden, true);
+  card.text('Reject optional categories').dispatchEvent({type: 'click'});
+  assert.equal(cardOpener.hidden, false);
   const bar = runtime({config: {layout: 'bar'}});
   const banner = bar.all.find(node => node.tagName === 'SECTION');
   const opener = bar.all.find(node => /mc-open/.test(node.className));
@@ -719,14 +784,635 @@ test('standalone waiting tags start only once their category is allowed, in orde
   assert.deepEqual(invalidPage.inserted, [], 'invalid settings start nothing');
 });
 
-test('standalone pushes deduplicated changes to an existing dataLayer and creates none', () => {
+test('standalone pushes the ready event once and deduplicated changes to an existing dataLayer, and creates none', () => {
   const app = runtime({load: false, config: {}});
   app.window.dataLayer = [];
   app.load();
-  assert.deepEqual(clean(app.window.dataLayer), [{event: 'micro_consent_update', micro_consent: {analytics: false, functional: false, marketing: false, doNotSell: false, gpc: false}}]);
+  const denied = {analytics: false, functional: false, marketing: false, doNotSell: false, gpc: false};
+  const deniedMode = {analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
+    functionality_storage: 'denied', personalization_storage: 'denied', security_storage: 'granted'};
+  const pageViewId = app.window.dataLayer[0].check_consent_page_view_id;
+  assert.deepEqual(clean(app.window.dataLayer), [
+    {event: 'check_consent_ready', check_consent: denied, check_consent_mode: deniedMode, check_consent_page_view_id: pageViewId}
+  ]);
   app.window.dispatchEvent({type: 'focus'});
-  assert.equal(app.window.dataLayer.length, 1);
+  app.window.dispatchEvent({type: 'load'});
+  assert.equal(app.window.dataLayer.length, 1, 'an unchanged state and a later load push nothing');
   app.window.MicroConsent.setConsent({analytics: true});
-  assert.equal(clean(app.window.dataLayer.at(-1)).micro_consent.analytics, true);
+  assert.deepEqual(app.window.dataLayer.slice(1).map(entry => entry.event), ['check_consent_update']);
+  assert.equal(clean(app.window.dataLayer.at(-1)).check_consent.analytics, true);
+  app.window.MicroConsent.setConsent({analytics: false});
+  app.window.MicroConsent.setConsent({analytics: true});
+  assert.ok(app.window.dataLayer.every(entry => /^check_consent_(ready|update)$/.test(entry.event)), 'only check_consent events, never micro_consent_update');
   assert.equal(runtime().window.dataLayer, undefined);
+});
+
+test('check_consent_update carries the previous state, the reason and newly_granted only the first time a category is granted', () => {
+  const app = runtime({load: false, config: {}});
+  app.window.dataLayer = [];
+  app.load();
+  const updates = () => clean(app.window.dataLayer).filter(entry => entry.event === 'check_consent_update');
+  const api = app.window.SubschemaCheck;
+  api.setConsent({analytics: true});
+  let last = updates().at(-1);
+  assert.deepEqual(last.check_consent_newly_granted, {analytics: true, functional: false, marketing: false});
+  assert.equal(last.check_consent_previous.analytics, false);
+  assert.equal(last.check_consent.analytics, true);
+  assert.equal(last.check_consent_reason, 'choice');
+  assert.equal(last.check_consent_mode.analytics_storage, 'granted');
+  api.setConsent({analytics: false});
+  last = updates().at(-1);
+  assert.deepEqual(last.check_consent_newly_granted, {analytics: false, functional: false, marketing: false});
+  assert.equal(last.check_consent_previous.analytics, true);
+  api.setConsent({analytics: true, marketing: true});
+  last = updates().at(-1);
+  assert.deepEqual(last.check_consent_newly_granted, {analytics: false, functional: false, marketing: true}, 'analytics was granted before on this page');
+  assert.equal(last.check_consent_mode.ad_storage, 'granted');
+  api.setConsent({analytics: true, marketing: true});
+  assert.equal(updates().length, 3, 'saving the same choices again pushes nothing');
+  assert.equal(clean(app.window.dataLayer).filter(entry => entry.event === 'check_consent_ready').length, 1);
+  const pageViews = clean(app.window.dataLayer).filter(entry =>
+    (entry.event === 'check_consent_ready' && entry.check_consent.analytics === true)
+    || (entry.event === 'check_consent_update' && entry.check_consent_newly_granted.analytics === true));
+  assert.equal(pageViews.length, 1, 'the recommended triggers fire one page view');
+});
+
+test('a grant in the ready event is never flagged as newly granted, after an ad consent change or a withdrawal and second grant', () => {
+  const shared = {values: new Map([['check_consent_v1', saved({choices: {analytics: true, functional: false, marketing: false}})]]), tabs: [], queue: []};
+  const app = runtime({load: false, shared, config: {}});
+  app.window.dataLayer = [];
+  app.load();
+  const ready = clean(app.window.dataLayer)[0];
+  assert.equal(ready.event, 'check_consent_ready');
+  assert.equal(ready.check_consent.analytics, true);
+  app.window.SubschemaCheck.setConsent({analytics: true, marketing: true});
+  app.window.SubschemaCheck.setConsent({analytics: false});
+  app.window.SubschemaCheck.setConsent({analytics: true});
+  const updates = clean(app.window.dataLayer).filter(entry => entry.event === 'check_consent_update');
+  assert.deepEqual(updates.map(entry => entry.check_consent_newly_granted.analytics), [false, false, false],
+    'an ad consent change, a withdrawal and a second grant never flag analytics');
+  assert.equal(updates[0].check_consent_newly_granted.marketing, true);
+  const pageViews = clean(app.window.dataLayer).filter(entry =>
+    (entry.event === 'check_consent_ready' && entry.check_consent.analytics === true)
+    || (entry.event === 'check_consent_update' && entry.check_consent_newly_granted.analytics === true));
+  assert.equal(pageViews.length, 1);
+});
+
+test('every consent event from one page load carries the same random page view ID, new on each load and never stored', () => {
+  const load = () => {
+    const app = runtime({load: false, config: {}});
+    app.window.dataLayer = [];
+    app.load();
+    app.window.SubschemaCheck.setConsent({analytics: true});
+    app.window.SubschemaCheck.setConsent({analytics: true, marketing: true});
+    return app;
+  };
+  const first = load();
+  const ids = clean(first.window.dataLayer).filter(entry => /^check_consent_/.test(entry.event)).map(entry => entry.check_consent_page_view_id);
+  assert.equal(ids.length, 3);
+  assert.match(ids[0], /^[0-9a-f]{32}$/);
+  assert.deepEqual(new Set(ids).size, 1, 'one ID for the ready event and every update');
+  assert.notEqual(clean(load().window.dataLayer)[0].check_consent_page_view_id, ids[0], 'a new ID on the next load');
+  assert.equal([...first.shared.values.values(), ...first.session.values()].some(value => String(value).includes(ids[0])), false, 'never stored');
+  assert.equal([...first.cookies.values()].some(value => String(value).includes(ids[0])), false);
+  const random = runtime({load: false, config: {}});
+  random.window.dataLayer = [];
+  random.window.crypto = {getRandomValues: bytes => { bytes.fill(171); return bytes; }};
+  random.load();
+  assert.equal(random.window.dataLayer[0].check_consent_page_view_id, 'ab'.repeat(16), 'uses the browser random source when it has one');
+});
+
+test('a dataLayer made after the banner starts still gets check_consent_ready once', () => {
+  const app = runtime({config: {}});
+  assert.equal(app.window.dataLayer, undefined);
+  app.window.dataLayer = [];
+  app.window.dispatchEvent({type: 'load'});
+  app.window.dispatchEvent({type: 'load'});
+  assert.deepEqual(clean(app.window.dataLayer).map(entry => entry.event), ['check_consent_ready']);
+});
+
+test('a GTM config that changes the state after the fallback is an update with reason config, not a second ready', () => {
+  const shared = {values: new Map([['check_consent_v1', saved()]]), tabs: [], queue: []};
+  const app = runtime({mode: 'gtm', load: false, shared, config: {gtmWaitMs: 750}});
+  app.window.dataLayer = [];
+  app.load();
+  app.fire(750);
+  app.window.subschemaCheckQueue.push(['config', {name: 'GTM Site', revision: '2'}, {source: 'gtm'}]);
+  const events = clean(app.window.dataLayer).filter(entry => /^check_consent_/.test(entry.event));
+  assert.deepEqual(events.map(entry => entry.event), ['check_consent_ready', 'check_consent_update']);
+  assert.equal(events[1].check_consent_reason, 'config');
+  assert.equal(events[1].check_consent.analytics, false);
+});
+
+const gtmConfig = (extra = {}) => ['config', {name: 'GTM Site', ...extra}, {source: 'gtm'}];
+const roots = app => app.live(node => node.className === 'mc-root');
+const titleOf = app => app.live(node => node.id === 'mc-banner-title')[0]?.textContent;
+
+test('without the mode attribute the banner starts at once; an unknown mode warns and does the same', () => {
+  const plain = runtime({config: {name: 'Page Site'}});
+  assert.equal(roots(plain).length, 1); assert.equal(plain.timers.size, 0); assert.deepEqual(plain.logs, []);
+  const odd = runtime({mode: 'GTM', config: {name: 'Page Site'}});
+  assert.equal(roots(odd).length, 1);
+  assert.match(odd.logs[0][1], /^CHECK by Subschema: Unknown data-subschema-check-mode "GTM"; running standalone/);
+  const older = runtime({mode: 'gtm', modeAttribute: 'data-micro-consent-mode', config: {}});
+  assert.equal(roots(older).length, 0, 'the older attribute spelling still waits for GTM');
+  assert.equal(older.window.SubschemaCheck, older.window.MicroConsent, 'MicroConsent stays as the older API name');
+});
+
+test('GTM mode paints and grants nothing until the template config arrives, then starts with it', () => {
+  const app = runtime({mode: 'gtm', load: false}); app.window.dataLayer = []; app.load();
+  assert.equal(roots(app).length, 0); assert.equal(app.window.dataLayer.length, 0);
+  assert.deepEqual(app.state(), {analytics: false, functional: false, marketing: false, doNotSell: false, gpc: false});
+  app.window.MicroConsent.setConsent({analytics: true});
+  assert.equal(app.state().analytics, false); assert.equal(app.operations.length, 0);
+  assert.deepEqual([...app.timers.values()].map(timer => timer.delay), [5000]);
+  app.fire(5000);
+  assert.match(app.logs.at(-1)[1], /Still waiting for the GTM template config/);
+  app.window.subschemaCheckQueue.push(gtmConfig());
+  assert.equal(roots(app).length, 1); assert.equal(titleOf(app), 'GTM Site: privacy choices');
+  assert.deepEqual(app.window.dataLayer.map(entry => entry.event), ['check_consent_ready'], 'connected tools hear once, when the banner starts');
+  app.window.MicroConsent.setConsent({analytics: true}); assert.equal(app.state().analytics, true);
+});
+
+test('GTM mode falls back to the page config after gtmWaitMs, and GTM still wins in place afterwards', () => {
+  const app = runtime({mode: 'gtm', config: {name: 'Page Site', gtmWaitMs: 750}});
+  assert.equal(roots(app).length, 0);
+  assert.deepEqual([...app.timers.values()].map(timer => timer.delay), [750]);
+  app.fire(750);
+  assert.equal(roots(app).length, 1); assert.equal(titleOf(app), 'Page Site: privacy choices');
+  app.window.subschemaCheckQueue.push(gtmConfig());
+  assert.equal(roots(app).length, 1, 'never a second banner');
+  assert.equal(titleOf(app), 'GTM Site: privacy choices');
+  assert.equal(app.all.filter(node => node.className === 'mc-root').length, 1, 'the same root is reused');
+  const quick = runtime({mode: 'gtm', config: {}});
+  assert.deepEqual([...quick.timers.values()].map(timer => timer.delay), [2000]);
+  quick.window.subschemaCheckQueue.push(gtmConfig());
+  assert.equal(quick.timers.size, 0, 'the fallback is cancelled once GTM answers');
+  assert.equal(titleOf(quick), 'GTM Site: privacy choices');
+});
+
+test('a GTM config queued before load wins over the page config, which is never painted', () => {
+  const app = runtime({queue: [gtmConfig()], config: {name: 'Page Site'}});
+  assert.equal(titleOf(app), 'GTM Site: privacy choices');
+  assert.equal(app.all.some(node => /Page Site/.test(node.textContent)), false);
+  assert.match(app.logs[0][1], /add it so the banner waits for GTM/);
+  const gtm = runtime({mode: 'gtm', queue: [gtmConfig()], config: {name: 'Page Site'}});
+  assert.equal(titleOf(gtm), 'GTM Site: privacy choices'); assert.equal(gtm.timers.size, 0); assert.deepEqual(gtm.logs, []);
+});
+
+test('switching to the GTM config keeps a matching saved choice and withdraws what it no longer allows', () => {
+  const app = runtime({config: {name: 'Page Site'}}); const seen = [];
+  app.window.MicroConsent.setConsent({analytics: true, functional: true, marketing: true});
+  app.window.MicroConsent.subscribe(state => seen.push(clean(state)));
+  app.window.subschemaCheckQueue.push(gtmConfig({categories: ['analytics', 'marketing']}));
+  assert.deepEqual(app.state(), {analytics: true, marketing: true, doNotSell: false, gpc: false});
+  assert.deepEqual(seen, [{analytics: true, marketing: true, doNotSell: false, gpc: false}], 'one update, without the category GTM left out');
+  assert.equal(app.live(node => node.className === 'mc-banner')[0].hidden, true, 'a saved choice keeps the banner closed');
+  const revised = runtime({config: {}});
+  revised.window.MicroConsent.setConsent({analytics: true});
+  revised.window.subschemaCheckQueue.push(gtmConfig({revision: '2'}));
+  assert.equal(revised.state().analytics, false, 'a new revision asks again');
+  assert.equal(revised.live(node => node.className === 'mc-banner')[0].hidden, false);
+});
+
+test('a GTM config that arrives while the preferences are open waits until they close', () => {
+  const app = runtime({config: {name: 'Page Site'}});
+  app.window.MicroConsent.open(); const dialog = app.live(node => node.id === 'mc-dialog')[0];
+  app.window.subschemaCheckQueue.push(gtmConfig());
+  assert.equal(titleOf(app), 'Page Site: privacy choices'); assert.equal(app.live(node => node.id === 'mc-dialog')[0], dialog);
+  dialog.dispatchEvent({type: 'keydown', key: 'Escape'});
+  assert.equal(titleOf(app), 'GTM Site: privacy choices'); assert.equal(roots(app).length, 1);
+});
+
+test('second, invalid and unmarked config commands are ignored with a console message', () => {
+  const app = runtime({config: {name: 'Page Site'}});
+  app.window.subschemaCheckQueue.push(['config', {name: 'Unmarked'}]);
+  assert.equal(titleOf(app), 'Page Site: privacy choices'); assert.match(app.logs.at(-1)[1], /without \{source: "gtm"\}/);
+  app.window.subschemaCheckQueue.push(gtmConfig({respectGpc: 'yes'}));
+  assert.equal(titleOf(app), 'Page Site: privacy choices'); assert.equal(app.logs.at(-1)[0], 'error');
+  app.window.subschemaCheckQueue.push(gtmConfig(), gtmConfig({name: 'Later'}));
+  assert.equal(titleOf(app), 'GTM Site: privacy choices'); assert.match(app.logs.at(-1)[1], /Ignored a second GTM config/);
+  const waiting = runtime({mode: 'gtm', config: {name: 'Page Site'}});
+  waiting.window.subschemaCheckQueue.push(gtmConfig({consentLifetimeDays: 0}));
+  assert.equal(titleOf(waiting), 'Page Site: privacy choices', 'an invalid GTM config starts the page config now');
+  assert.equal(waiting.timers.size, 0);
+  const bare = runtime({mode: 'gtm'});
+  bare.window.subschemaCheckQueue.push(gtmConfig({consentLifetimeDays: 0}));
+  assert.ok(bare.live(node => node.className === 'mc-error').length, 'without a page config the denied error banner shows');
+  bare.window.MicroConsent.setConsent({analytics: true}); assert.equal(bare.state().analytics, false);
+});
+
+test('the queue keeps its array, replays in order, then runs pushes at once', () => {
+  const order = [], queue = [['onChange', state => order.push(['first', state.analytics])], ['alias', 'SiteConsent'], ['onChange', () => order.push(['second'])], 'junk'];
+  const app = runtime({queue});
+  assert.equal(app.window.subschemaCheckQueue, queue); assert.equal(queue.length, 0);
+  assert.deepEqual(order, [['first', false], ['second']], 'subscribers queued before the start hear its first update once');
+  const late = []; queue.push(['onChange', state => late.push(state.analytics)]);
+  assert.deepEqual(late, [false], 'after the start, onChange is called at once');
+  assert.equal(app.window.SiteConsent, app.window.MicroConsent);
+  assert.match(app.logs.at(-1)[1], /not a command array/);
+  app.window.MicroConsent.setConsent({analytics: true});
+  assert.deepEqual(order.slice(2), [['first', true], ['second']]); assert.deepEqual(late, [false, true]);
+  queue.push(['open']);
+  assert.equal(app.live(node => node.id === 'mc-dialog')[0].open, true);
+  queue.push(['launch']); assert.match(app.logs.at(-1)[1], /unknown command/);
+});
+
+test('alias never overwrites a global and accepts only plain identifiers', () => {
+  const app = runtime({load: false}); app.window.Taken = 'page value'; app.load();
+  const push = name => { const before = app.logs.length; app.window.subschemaCheckQueue.push(['alias', name]); return app.logs.slice(before); };
+  assert.match(push('Taken')[0][1], /already exists/); assert.equal(app.window.Taken, 'page value');
+  for (const name of ['1bad', 'class', 'a.b', 'x'.repeat(65), 7]) assert.match(push(name)[0][1], /not a usable global name/, String(name));
+  assert.deepEqual(push('MicroConsent'), []);
+  assert.deepEqual(push('Consent_1'), []); assert.equal(app.window.Consent_1, app.window.MicroConsent);
+  assert.deepEqual(push('Consent_1'), [], 'repeating an alias is quiet');
+});
+
+const declaration = [
+  {name: '_ga', provider: 'Google', category: 'analytics', purpose: 'Distinguishes visitors.', duration: '2 years'},
+  {name: 'check_consent_v1', provider: 'This website', category: 'necessary', purpose: 'Keeps your privacy choices.', duration: '1 year'},
+  {name: '<b>chat</b>', provider: 'Chat Co', category: 'functional', purpose: 'Keeps the chat open.', duration: 'Session'}
+];
+
+test('the cookie declaration is in the tracker list and fills declaration elements as text', () => {
+  const app = runtime({load: false, config: {declaration}});
+  const holder = app.document.createElement('div'); holder.appendChild(app.document.createElement('p'));
+  const empty = app.document.createElement('div');
+  app.document.querySelectorAll = selector => { assert.equal(selector, '[data-consent-declaration]'); return [holder]; };
+  app.load();
+  assert.equal(app.all.some(node => /^Cookies and storage: /.test(node.textContent)), false, 'no cookie list under the checkboxes');
+  assert.ok(app.text('_ga (Google, 2 years): Distinguishes visitors.'));
+  assert.ok(app.text('<b>chat</b> (Chat Co, Session): Keeps the chat open.'));
+  assert.ok(app.text('check_consent_v1 (This website, 1 year): Keeps your privacy choices.'), 'necessary storage is listed without a choice');
+  assert.equal(holder.children.length, 1);
+  const wrap = holder.children[0]; assert.equal(wrap.className, 'mc-declaration-wrap'); assert.equal(wrap.attributes.role, 'region');
+  const table = wrap.children[0];
+  assert.equal(table.children[0].textContent, 'Cookies and similar storage');
+  assert.deepEqual(table.children[1].children[0].children.map(cell => [cell.textContent, cell.attributes.scope]), [['Name', 'col'], ['Provider', 'col'], ['Category', 'col'], ['Purpose', 'col'], ['Duration', 'col']]);
+  assert.deepEqual(table.children[2].children.map(row => row.children[0].textContent), ['check_consent_v1', '_ga', '<b>chat</b>'], 'necessary first, then category order');
+  assert.equal(table.children[2].children[0].children[2].textContent, 'Necessary');
+  assert.equal(empty.children.length, 0);
+  app.window.subschemaCheckQueue.push(gtmConfig({declaration: declaration.slice(0, 1), text: {declarationCaption: 'Storage we use'}}));
+  assert.equal(holder.children.length, 1); assert.equal(holder.children[0].children[0].children[0].textContent, 'Storage we use');
+  assert.equal(holder.children[0].children[0].children[2].children.length, 1);
+  app.window.MicroConsent.subscribe(() => {});
+  const none = runtime({load: false, config: {}}); const untouched = none.document.createElement('div'); untouched.appendChild(none.document.createElement('p'));
+  none.document.querySelectorAll = () => [untouched]; none.load();
+  assert.equal(untouched.children.length, 1, 'no declaration leaves the element alone');
+});
+
+test('a malformed declaration fails closed like any other invalid setting', () => {
+  const row = declaration[0];
+  for (const config of [
+    {declaration: {}},
+    {declaration: [{...row, category: 'social'}]},
+    {declaration: [{...row, category: 'none'}]},
+    {declaration: [{...row, extra: 'x'}]},
+    {declaration: [{name: '_ga', provider: 'Google', category: 'analytics', purpose: 'x'}]},
+    {declaration: [{...row, name: 'x'.repeat(121)}]},
+    {declaration: [{...row, purpose: 'x'.repeat(1001)}]},
+    {declaration: Array(101).fill(row)},
+    {declaration: [row], categories: ['marketing']},
+    {gtmWaitMs: 30001},
+    {gtmWaitMs: 1.5},
+    {declaration: [row], text: {categoryCookies: 'No list'}}
+  ]) {
+    const app = runtime({config});
+    assert.ok(app.all.some(node => node.className === 'mc-error'), JSON.stringify(config).slice(0, 80));
+    assert.equal(app.all.some(node => node.className === 'mc-category-cookies'), false);
+    app.window.MicroConsent.setConsent({analytics: true}); assert.equal(app.state().analytics, false);
+  }
+});
+
+test('a config shaped like the GTM template sends, declaration included, starts without errors', () => {
+  const config = {
+    name: 'Site', respectGpc: true, categories: ['analytics', 'functional', 'marketing'], layout: 'bar',
+    regions: [{id: 'gtm-implicit-us', name: 'Opt-out region', consentType: 'implicit_us', defaultGranted: ['analytics']}], defaultRegion: 'gtm-implicit-us',
+    declaration: [{name: '_ga', provider: 'Google', category: 'analytics', purpose: 'Counts visits', duration: '2 years'}]
+  };
+  const calls = [];
+  const app = runtime({mode: 'gtm', queue: [['onChange', state => calls.push(clean(state))], ['config', config, {source: 'gtm'}], ['alias', 'SiteConsent']]});
+  assert.deepEqual(app.logs, []); assert.equal(app.live(node => node.className === 'mc-error').length, 0);
+  assert.deepEqual(calls, [{analytics: true, functional: false, marketing: false, doNotSell: false, gpc: false}]);
+  assert.ok(app.text('_ga (Google, 2 years): Counts visits'));
+  assert.equal(app.window.SiteConsent, app.window.MicroConsent);
+});
+
+test('the older MicroConsent names still work beside the CHECK by Subschema names', () => {
+  const older = runtime({configName: 'MicroConsentConfig', config: {name: 'Old Site'}});
+  assert.equal(titleOf(older), 'Old Site: privacy choices'); assert.deepEqual(older.logs, []);
+  assert.equal(older.window.microConsentQueue, older.window.subschemaCheckQueue, 'one queue under both names');
+  older.window.microConsentQueue.push(gtmConfig());
+  assert.equal(titleOf(older), 'GTM Site: privacy choices');
+  const both = runtime({load: false, config: {name: 'New Site'}}); both.window.MicroConsentConfig = {name: 'Old Site'}; both.load();
+  assert.equal(titleOf(both), 'New Site: privacy choices');
+  assert.match(both.logs[0][1], /window.MicroConsentConfig is ignored/);
+  const order = [];
+  const queued = runtime({mode: 'gtm', queue: [['onChange', () => order.push('new')]], oldQueue: [['onChange', () => order.push('old')], gtmConfig()]});
+  assert.equal(titleOf(queued), 'GTM Site: privacy choices'); assert.deepEqual(order, ['new', 'old']);
+  assert.notEqual(queued.window.microConsentQueue, queued.window.subschemaCheckQueue);
+  queued.window.subschemaCheckQueue.push(['onChange', () => order.push('later')]);
+  queued.window.microConsentQueue.push(['open']);
+  assert.deepEqual(order, ['new', 'old', 'later']); assert.equal(queued.live(node => node.id === 'mc-dialog')[0].open, true);
+  // The bridge reads aggregateNamespace from the new name first: a reserved one stops it.
+  const bridged = runtime({config: {aggregateNamespace: 'constructor'}}); bridged.bridge();
+  assert.equal(bridged.window.AggregateConsent, undefined);
+  const plain = runtime({config: {}}); plain.bridge(); assert.ok(plain.window.AggregateConsent);
+});
+
+test('an invalid GTM config logs each failing setting and the rule it broke, once', () => {
+  const app = runtime({config: {name: 'Page Site'}});
+  app.window.subschemaCheckQueue.push(gtmConfig({
+    categories: ['functional'], storageKey: 5,
+    grantUrl: 'https://grant.example/api', colour: 'red'
+  }));
+  const errors = app.logs.filter(entry => entry[0] === 'error');
+  assert.equal(errors.length, 1, 'one message for the whole config');
+  const message = errors[0][1];
+  assert.match(message, /^CHECK by Subschema: Ignored the GTM config because these settings are not valid:/);
+  assert.match(message, /"colour" is not a setting/);
+  assert.match(message, /storageKey: must be plain text up to 191 bytes/);
+  assert.match(message, /categories: .*include analytics/);
+  assert.match(message, /grantUrl and grantSiteKey: set both or neither/);
+  assert.match(message, /Check them in the CHECK by Subschema tag\.$/);
+  assert.equal(titleOf(app), 'Page Site: privacy choices', 'the page config stays');
+});
+
+test('rows in tag and cookie lists are named by number with the category they used', () => {
+  const app = runtime({config: {}});
+  app.window.subschemaCheckQueue.push(gtmConfig({externalTags: [{id: 'chat', name: 'Chat', category: 'functional'}, {id: 'px', name: 'Pixel', category: 'social'}]}));
+  const message = app.logs.filter(entry => entry[0] === 'error').at(-1)[1];
+  assert.match(message, /externalTags: row 2/);
+});
+
+test('an invalid page config now says why in the console, and names the older global when that was used', () => {
+  const app = runtime({config: {respectGpc: 'yes'}});
+  assert.ok(app.all.some(node => node.className === 'mc-error'));
+  const errors = app.logs.filter(entry => entry[0] === 'error');
+  assert.equal(errors.length, 1);
+  assert.match(errors[0][1], /window\.SubschemaCheckConfig is not valid, so every optional category stays denied: respectGpc: /);
+  const older = runtime({configName: 'MicroConsentConfig', config: {consentLifetimeDays: 0}});
+  assert.match(older.logs.filter(entry => entry[0] === 'error')[0][1], /window\.MicroConsentConfig is not valid.*consentLifetimeDays: /);
+  const notObject = runtime({config: 'nope'});
+  assert.match(notObject.logs.filter(entry => entry[0] === 'error')[0][1], /the settings must be an object/);
+});
+
+test('in GTM mode an invalid template config says what the banner does instead', () => {
+  const fallback = runtime({mode: 'gtm', config: {name: 'Page Site'}});
+  fallback.window.subschemaCheckQueue.push(gtmConfig({respectGpc: 'yes'}));
+  assert.match(fallback.logs.at(-1)[1], /Using window\.SubschemaCheckConfig instead\./);
+  const none = runtime({mode: 'gtm'});
+  none.window.subschemaCheckQueue.push(gtmConfig({respectGpc: 'yes'}));
+  assert.ok(none.logs.some(entry => /No window\.SubschemaCheckConfig to fall back on/.test(entry[1])));
+  assert.ok(none.all.some(node => node.className === 'mc-error'));
+});
+
+test('with a settings error, the close button and Reject hide the banner for this browser session', () => {
+  const app = runtime({config: {respectGpc: 'yes'}});
+  const banner = app.live(node => node.className === 'mc-banner')[0];
+  assert.equal(banner.hidden, false);
+  app.live(node => node.className === 'mc-close')[0].dispatchEvent({type: 'click'});
+  assert.equal(banner.hidden, true, 'the close button works in the error state');
+  assert.deepEqual(app.state(), {analytics: false, functional: false, marketing: false, doNotSell: false, gpc: false});
+  const again = runtime({config: {respectGpc: 'yes'}, session: app.session});
+  assert.equal(again.live(node => node.className === 'mc-banner')[0].hidden, true, 'stays closed on the next page');
+  const reject = runtime({config: {respectGpc: 'yes'}});
+  reject.text('Reject optional categories').dispatchEvent({type: 'click'});
+  assert.equal(reject.live(node => node.className === 'mc-banner')[0].hidden, true);
+});
+
+test('the privacy notice link sits in a footer row after the choice buttons, as in the built-in banner', () => {
+  const app = runtime({config: {privacyPolicyUrl: 'https://site.example/privacy'}});
+  const banner = app.live(node => node.className === 'mc-banner')[0];
+  const names = banner.children.map(node => node.className);
+  assert.ok(names.indexOf('mc-links') > names.indexOf('mc-actions'), 'the link comes after the buttons');
+  const links = banner.children.find(node => node.className === 'mc-links');
+  assert.equal(links.tagName, 'DIV'); assert.equal(links.children[0].tagName, 'A');
+});
+
+test('the stylesheet keeps the built-in banner look: same default colors, card corner and reopen pill', () => {
+  const css = fs.readFileSync(path.join(base, 'micro-consent-dropins/css/consent-ui.css'), 'utf8');
+  const builtin = fs.readFileSync(path.join(base, 'public/consent.css'), 'utf8');
+  for (const [name, value] of [['background', '#FFFFFF'], ['text', '#202124'], ['accent', '#2459B8'], ['border', '#202124']]) {
+    assert.match(css, new RegExp('--mc-' + name + ':\\s*' + value + ';'));
+    assert.match(builtin, new RegExp('--ac-' + name + ':\\s*' + value), 'the built-in banner uses ' + value + ' for ' + name);
+  }
+  assert.match(css, /border-radius: 12px/); assert.match(css, /\.mc-button\.mc-open--right/);
+  assert.doesNotMatch(css, /mc-open--left/);
+});
+
+// The tracker list, as in Aggregate's built-in banner: a dialog tab grouped by
+// category, reached from the banner footer, each category, page hooks and the API.
+const listed = {
+  categories: ['analytics', 'functional', 'marketing'],
+  trackers: [{name: 'Google Analytics 4', category: 'analytics'}, {name: 'Error monitor', category: 'necessary'}, {name: 'Meta Pixel', category: 'marketing'}],
+  externalTags: [{id: 'px', name: 'Meta Pixel', category: 'marketing'}],
+  declaration: [{name: '_ga', provider: 'Google', category: 'analytics', purpose: 'Distinguishes visitors.', duration: '2 years'}]
+};
+// The list re-renders with each change, so look up nodes still on the page.
+const current = (app, id) => app.live(node => node.id === id)[0];
+
+test('the tracker list groups trackers, tags and cookies by category with whether each is allowed now', () => {
+  const app = runtime({config: listed});
+  assert.equal(current(app, 'mc-trackers-tab').textContent, 'Trackers');
+  assert.equal(app.byId('mc-trackers').hidden, true, 'preferences show first');
+  const groups = app.byId('mc-trackers').children[1];
+  const headings = groups.children.filter(node => node.tagName === 'H3').map(node => node.textContent + (node.children[0] ? node.children[0].textContent : ''));
+  assert.deepEqual(headings, ['Runs without a consent choice', 'Analytics (enhanced details when connected to the analytics tracker) Not allowed now', 'Functional Not allowed now', 'Marketing Not allowed now']);
+  const lists = groups.children.filter(node => node.tagName === 'UL').map(list => list.children.map(item => item.textContent));
+  assert.deepEqual(lists, [['Error monitor'], ['Google Analytics 4'], ['_ga (Google, 2 years): Distinguishes visitors.'], ['Nothing is listed in this category.'], ['Meta Pixel']], 'the tag and the tracker named alike are listed once');
+  app.window.SubschemaCheck.setConsent({analytics: true});
+  assert.equal(current(app, 'mc-trackers-analytics').children[0].textContent, ' Allowed now');
+  assert.equal(current(app, 'mc-trackers-marketing').children[0].textContent, ' Not allowed now');
+  assert.equal(app.requests.length, 0, 'the list sends nothing');
+});
+
+test('each listed category links to its group in the tracker list, instead of listing cookies under the checkbox', () => {
+  const app = runtime({config: listed});
+  const more = app.live(node => /mc-category-more/.test(node.className));
+  assert.deepEqual(more.map(node => node.attributes['aria-label']), [
+    'Trackers and cookies: Analytics (enhanced details when connected to the analytics tracker)', 'Trackers and cookies: Marketing'
+  ], 'functional lists nothing, so it has no link');
+  assert.equal(more[0].parentElement.tagName, 'FIELDSET', 'outside the label, so not part of the checkbox name');
+  assert.equal(app.all.some(node => /^Cookies and storage: /.test(node.textContent)), false);
+  app.window.SubschemaCheck.open();
+  more[1].dispatchEvent({type: 'click'});
+  assert.equal(app.byId('mc-trackers').hidden, false); assert.equal(app.byId('mc-preferences').hidden, true);
+  assert.equal(current(app, 'mc-trackers-tab').attributes['aria-selected'], 'true');
+  assert.equal(app.document.activeElement, current(app, 'mc-trackers-marketing'), 'focus goes to that category');
+});
+
+test('the banner footer opens the privacy request form and the tracker list, as in the built-in banner', () => {
+  const app = runtime({config: {...listed, privacyPolicyUrl: 'https://site.example/privacy', formspreeEndpoint: 'https://formspree.io/f/abc123'}});
+  const links = app.live(node => node.className === 'mc-banner')[0].children.find(node => node.className === 'mc-links');
+  assert.deepEqual(links.children.map(node => node.tagName + ':' + node.textContent), ['A:Read this website’s privacy notice', 'BUTTON:Make a privacy request', 'BUTTON:Trackers on this website']);
+  links.children[1].dispatchEvent({type: 'click'});
+  assert.equal(app.byId('mc-dialog').open, true); assert.equal(app.byId('mc-requests').hidden, false);
+  links.children[2].dispatchEvent({type: 'click'});
+  assert.equal(app.byId('mc-trackers').hidden, false); assert.equal(app.byId('mc-requests').hidden, true);
+  assert.equal(app.document.activeElement, app.byId('mc-dialog-title'));
+  const dialogLinks = app.byId('mc-preferences').children.find(node => node.className === 'mc-links');
+  assert.deepEqual(dialogLinks.children.map(node => node.tagName), ['A'], 'the dialog has tabs for them');
+  const bare = runtime({config: {}});
+  assert.equal(bare.live(node => node.className === 'mc-links').length, 0, 'nothing to link, no row');
+  assert.equal(bare.byId('mc-trackers-tab'), undefined);
+});
+
+test('arrow keys move across all three dialog tabs', () => {
+  const app = runtime({config: {...listed, formspreeEndpoint: 'https://formspree.io/f/abc123'}});
+  app.window.SubschemaCheck.open();
+  const tabs = app.byId('mc-preferences-tab').parentElement;
+  app.byId('mc-preferences-tab').focus();
+  tabs.dispatchEvent({type: 'keydown', key: 'ArrowRight'}); assert.equal(app.document.activeElement, app.byId('mc-requests-tab'));
+  tabs.dispatchEvent({type: 'keydown', key: 'ArrowRight'}); assert.equal(app.document.activeElement, current(app, 'mc-trackers-tab'));
+  assert.equal(app.byId('mc-trackers').hidden, false);
+  tabs.dispatchEvent({type: 'keydown', key: 'ArrowRight'}); assert.equal(app.document.activeElement, app.byId('mc-preferences-tab'));
+  tabs.dispatchEvent({type: 'keydown', key: 'ArrowLeft'}); assert.equal(app.document.activeElement, current(app, 'mc-trackers-tab'));
+  tabs.dispatchEvent({type: 'keydown', key: 'Home'}); assert.equal(app.document.activeElement, app.byId('mc-preferences-tab'));
+  tabs.dispatchEvent({type: 'keydown', key: 'End'}); assert.equal(app.document.activeElement, current(app, 'mc-trackers-tab'));
+});
+
+test('page links, the page address, the API and the queue open the tracker list and the request form', () => {
+  const linkTo = (attributes, href) => ({closest: selector => {
+    for (const [name, value] of Object.entries(attributes)) if (selector.includes('[' + name + ']')) return {getAttribute: key => key === name ? value : null};
+    return href && selector.includes('a[href="' + href + '"]') ? {getAttribute: () => null} : null;
+  }});
+  const app = runtime({config: {...listed, formspreeEndpoint: 'https://formspree.io/f/abc123'}});
+  const click = target => { const event = {type: 'click', target}; app.document.dispatchEvent(event); return event; };
+  assert.equal(click(linkTo({'data-subschema-check-tracker-list': 'analytics'})).defaultPrevented, true);
+  assert.equal(app.byId('mc-trackers').hidden, false); assert.equal(app.document.activeElement, current(app, 'mc-trackers-analytics'));
+  click(linkTo({'data-subschema-check-privacy-request': ''})); assert.equal(app.byId('mc-requests').hidden, false);
+  click(linkTo({}, '#subschema-check-tracker-list')); assert.equal(app.byId('mc-trackers').hidden, false);
+  assert.equal(click(linkTo({})).defaultPrevented, undefined, 'other links are left alone');
+  app.window.location.hash = '#subschema-check-privacy-request'; app.window.dispatchEvent({type: 'hashchange'});
+  assert.equal(app.byId('mc-requests').hidden, false);
+  app.window.SubschemaCheck.openTrackerList('marketing'); assert.equal(app.document.activeElement, current(app, 'mc-trackers-marketing'));
+  app.window.SubschemaCheck.openPrivacyRequest(); assert.equal(app.byId('mc-requests').hidden, false);
+  app.window.subschemaCheckQueue.push(['open', 'trackers', 'functional']); assert.equal(app.document.activeElement, current(app, 'mc-trackers-functional'));
+  app.window.subschemaCheckQueue.push(['open']); assert.equal(app.byId('mc-preferences').hidden, false);
+  // A page address with the fragment opens the list once the banner starts.
+  const early = runtime({load: false, config: listed}); early.window.location.hash = '#subschema-check-tracker-list'; early.load();
+  assert.equal(early.byId('mc-dialog').open, true); assert.equal(early.byId('mc-trackers').hidden, false);
+  // Without a list or a request provider, the hooks leave the links to do what they would.
+  const bare = runtime({config: {}});
+  const event = {type: 'click', target: linkTo({'data-subschema-check-tracker-list': ''})}; bare.document.dispatchEvent(event);
+  assert.equal(event.defaultPrevented, undefined); assert.equal(bare.byId('mc-dialog').open, undefined);
+  bare.window.SubschemaCheck.openTrackerList(); assert.equal(bare.byId('mc-preferences').hidden, false, 'falls back to preferences');
+});
+
+test('a malformed tracker list fails closed and names the row', () => {
+  for (const [trackers, reason] of [
+    [{}, /trackers: must be a list of up to 100 trackers/],
+    [Array(101).fill({name: 'x', category: 'analytics'}), /up to 100/],
+    [[{name: 'ok', category: 'analytics'}, {name: 'x', category: 'analytics', id: 'y'}], /trackers: row 2: takes only vendor, name, category and url/],
+    [[{category: 'analytics'}], /row 1: needs a name, or a vendor/],
+    [[{name: 'x'}], /row 1: needs a category/],
+    [[{vendor: 'not-a-vendor', category: 'analytics'}], /row 1: vendor not-a-vendor is not a built-in vendor, so the row needs a name and a category/],
+    [[{vendor: 'Google Analytics'}], /row 1: vendor must be a vendor id such as google-analytics/],
+    [[{vendor: 'google-analytics', url: 'http://example.com/cookies'}], /row 1: url must be an https:\/\/ address/],
+    [[{vendor: 'google-analytics', url: ''}], /row 1: url must be/],
+    [[{vendor: 'meta-pixel'}], /trackers: row 1: category marketing \(vendor meta-pixel’s default; set category on the row to use another\) is not necessary or one of the categories \(analytics\)/],
+    [[{name: '', category: 'analytics'}], /row 1: name must be plain text up to 120 bytes/],
+    [[{name: 'x'.repeat(121), category: 'analytics'}], /row 1: name/],
+    [[{name: 'x', category: 'Social'}], /row 1: category must be a lowercase category name/],
+    [[{name: 'x', category: 'social'}], /trackers: row 1: category social is not necessary or one of the categories/]
+  ]) {
+    const app = runtime({config: {trackers, ...(trackers[0] && trackers[0].vendor === 'meta-pixel' ? {categories: ['analytics']} : {})}});
+    assert.ok(app.all.some(node => node.className === 'mc-error'));
+    assert.match(app.logs.find(entry => entry[0] === 'error')[1], reason);
+    assert.equal(current(app, 'mc-trackers-tab'), undefined, 'nothing is listed from invalid settings');
+  }
+});
+
+// Built-in vendors: a row names one by id and gets its name, category and
+// cookie policy link; what the row types wins.
+const vendorRows = (app, category) => {
+  const heading = current(app, 'mc-trackers-' + category);
+  const groups = heading.parentElement.children;
+  return groups[groups.indexOf(heading) + 1].children.map(item => ({
+    text: item.textContent,
+    link: item.children[0] ? {href: item.children[0].href, text: item.children[0].textContent, label: item.children[0].attributes['aria-label'],
+      target: item.children[0].target, rel: item.children[0].rel} : null
+  }));
+};
+
+test('a tracker row can name a built-in vendor and gets its name, category and cookie policy link', () => {
+  const app = runtime({config: {trackers: [
+    {vendor: 'google-analytics'},
+    {vendor: 'google-tag-manager'},
+    {vendor: 'meta-pixel', name: 'Facebook ads'},
+    {vendor: 'hubspot', category: 'marketing'},
+    {vendor: 'linkedin-insight-tag', url: 'https://www.example.com/our-cookies'},
+    {name: 'Chat widget', category: 'functional', url: 'https://chat.example/cookies'},
+    {name: 'Error monitor', category: 'necessary'}
+  ]}});
+  assert.equal(app.all.some(node => node.className === 'mc-error'), false);
+  app.window.SubschemaCheck.openTrackerList();
+  assert.deepEqual(vendorRows(app, 'necessary'), [
+    {text: 'Google Tag Manager', link: {href: 'https://policies.google.com/privacy', text: 'Cookies and privacy',
+      label: 'Google Tag Manager: Cookies and privacy', target: '_blank', rel: 'noopener noreferrer'}},
+    {text: 'Error monitor', link: null}
+  ]);
+  assert.deepEqual(vendorRows(app, 'analytics').map(row => [row.text, row.link && row.link.href]), [
+    ['Google Analytics', 'https://policies.google.com/technologies/cookies']
+  ]);
+  assert.deepEqual(vendorRows(app, 'functional').map(row => [row.text, row.link && row.link.href]), [
+    ['Chat widget', 'https://chat.example/cookies']
+  ]);
+  assert.deepEqual(vendorRows(app, 'marketing').map(row => [row.text, row.link && row.link.href]), [
+    ['Facebook ads', 'https://www.facebook.com/privacy/policies/cookies/'],
+    ['HubSpot tracking code', 'https://knowledge.hubspot.com/privacy-and-consent/what-cookies-does-hubspot-set-in-a-visitor-s-browser'],
+    ['LinkedIn Insight Tag', 'https://www.example.com/our-cookies']
+  ], 'the row\'s own name, category and url win over the vendor\'s');
+  assert.equal(app.requests.length, 0, 'the links are only links; nothing is fetched');
+});
+
+test('an unknown vendor id with its own name and category still lists, and the link text can be changed', () => {
+  const app = runtime({config: {
+    trackers: [{vendor: 'acme-pixel', name: 'Acme Pixel', category: 'marketing', url: 'https://acme.example/cookies'}, {vendor: 'x-pixel'}, {name: 'X Pixel', category: 'marketing', url: 'https://other.example/'}],
+    text: {trackerListPolicy: 'Cookie policy'}
+  }});
+  assert.equal(app.all.some(node => node.className === 'mc-error'), false);
+  app.window.SubschemaCheck.openTrackerList('marketing');
+  assert.deepEqual(vendorRows(app, 'marketing').map(row => [row.text, row.link.href]), [
+    ['Acme Pixel', 'https://acme.example/cookies'],
+    ['X Pixel', 'https://help.x.com/en/rules-and-policies/x-cookies']
+  ], 'a name listed twice keeps the first link');
+});
+
+test('vendors.json passes its rules and matches the banner copy', () => {
+  const {sync, validate} = require('../../scripts/sync-check-vendors.cjs');
+  assert.deepEqual(sync({check: true}).problems, []);
+  const list = JSON.parse(fs.readFileSync(path.join(base, 'micro-consent-dropins/vendors.json'), 'utf8'));
+  for (const vendor of list.vendors) assert.match(vendor.policyUrl, /^https:\/\//);
+  assert.match(validate({version: 1, vendors: [list.vendors[0], list.vendors[0]]}).join(), /is used twice/);
+  assert.match(validate({version: 1, vendors: [{...list.vendors[0], policyUrl: 'http://example.com'}]}).join(), /policyUrl must be an https/);
+  assert.match(validate({version: 1, vendors: [{...list.vendors[0], policyUrl: 'https://example.com/?ref=x'}]}).join(), /query string/);
+  assert.match(validate({version: 1, vendors: [{...list.vendors[0], extra: 'x'}]}).join(), /unknown keys: extra/);
+  assert.match(validate({version: 1, vendors: [{...list.vendors[0], category: 'Ads'}]}).join(), /category must be/);
+});
+
+test('the region choice shows in the banner and the dialog with the detected region preselected', () => {
+  const regions = [
+    {id: 'gtm-explicit-eu', name: 'Europe, UK and similar', consentType: 'explicit_eu'},
+    {id: 'gtm-implicit-us', name: 'United States', consentType: 'implicit_us', defaultGranted: ['analytics']},
+    {id: 'gtm-explicit-us', name: 'US states with opt-in', consentType: 'explicit_us'}
+  ];
+  const app = runtime({mode: 'gtm', queue: [gtmConfig({regions, defaultRegion: 'gtm-implicit-us', text: {regionLabel: 'Where you are'}})]});
+  const banner = app.byId('mc-region-select'), inDialog = app.byId('mc-dialog-region-select');
+  assert.ok(app.byId('mc-preferences').contains(inDialog), 'the dialog has its own region choice');
+  assert.equal(banner.children.find(node => node.selected).value, 'gtm-implicit-us');
+  assert.equal(inDialog.children.find(node => node.selected).value, 'gtm-implicit-us');
+  assert.ok(app.text('Where you are'));
+  assert.equal(app.state().analytics, true, 'the detected opt-out region applies its default grant');
+  assert.equal(app.shared.values.get('check_consent_v1:region'), undefined, 'a detected region is not saved');
+  inDialog.value = 'gtm-explicit-eu'; inDialog.dispatchEvent({type: 'change'});
+  assert.equal(app.window.SubschemaCheck.getRegion(), 'gtm-explicit-eu');
+  assert.equal(app.state().analytics, false, 'a correction to an opt-in region withdraws the default grant');
+  assert.equal(banner.value, 'gtm-explicit-eu', 'both choices agree');
+  assert.equal(app.shared.values.get('check_consent_v1:region'), 'gtm-explicit-eu', 'the visitor’s own pick is kept');
+  const next = runtime({mode: 'gtm', shared: app.shared, queue: [gtmConfig({regions, defaultRegion: 'gtm-implicit-us'})]});
+  assert.equal(next.window.SubschemaCheck.getRegion(), 'gtm-explicit-eu', 'and wins over the location guess on later pages');
+  const one = runtime({config: {regions: regions.slice(0, 1)}});
+  assert.equal(one.byId('mc-region-select'), undefined); assert.equal(one.byId('mc-dialog-region-select'), undefined);
 });

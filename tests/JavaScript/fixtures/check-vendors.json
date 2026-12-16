@@ -1,0 +1,60 @@
+{
+  "$comment": "Made-up vendor list for tests/JavaScript/check-gtm-trackers.test.js, in the shape of micro-consent-dropins/vendors.json.",
+  "version": 1,
+  "vendors": [
+    {
+      "id": "google-tag-manager",
+      "name": "Google Tag Manager",
+      "category": "necessary",
+      "policyUrl": "https://example.com/google-tag-manager"
+    },
+    {
+      "id": "google-analytics",
+      "name": "Google Analytics 4",
+      "category": "analytics",
+      "policyUrl": "https://example.com/google-analytics"
+    },
+    {
+      "id": "google-ads",
+      "name": "Google Ads",
+      "category": "marketing",
+      "policyUrl": "https://example.com/google-ads"
+    },
+    {
+      "id": "meta-pixel",
+      "name": "Meta Pixel",
+      "category": "marketing",
+      "policyUrl": "https://example.com/meta-pixel"
+    },
+    {
+      "id": "tiktok-pixel",
+      "name": "TikTok Pixel",
+      "category": "marketing",
+      "policyUrl": "https://example.com/tiktok-pixel"
+    },
+    {
+      "id": "linkedin-insight-tag",
+      "name": "LinkedIn Insight Tag",
+      "category": "marketing",
+      "policyUrl": "https://example.com/linkedin-insight"
+    },
+    {
+      "id": "microsoft-clarity",
+      "name": "Microsoft Clarity",
+      "category": "analytics",
+      "policyUrl": "https://example.com/microsoft-clarity"
+    },
+    {
+      "id": "hotjar",
+      "name": "Hotjar",
+      "category": "analytics",
+      "policyUrl": "https://example.com/hotjar"
+    },
+    {
+      "id": "microsoft-advertising",
+      "name": "Microsoft Advertising",
+      "category": "marketing",
+      "policyUrl": "https://example.com/microsoft-advertising"
+    }
+  ]
+}

@@ -1,0 +1,424 @@
+{
+  "exportFormatVersion": 2,
+  "exportTime": "2026-12-16 00:00:00",
+  "containerVersion": {
+    "path": "accounts/1000/containers/2000/versions/0",
+    "accountId": "1000",
+    "containerId": "2000",
+    "containerVersionId": "0",
+    "container": {
+      "accountId": "1000",
+      "containerId": "2000",
+      "name": "Sample",
+      "publicId": "GTM-SAMPLE1",
+      "usageContext": [
+        "WEB"
+      ]
+    },
+    "tag": [
+      {
+        "accountId": "1000",
+        "containerId": "2000",
+        "tagId": "1",
+        "name": "CHECK by Subschema",
+        "type": "cvt_2000_10",
+        "parameter": [
+          {
+            "type": "template",
+            "key": "categories",
+            "value": "analytics, functional, marketing"
+          },
+          {
+            "type": "list",
+            "key": "trackers",
+            "list": [
+              {
+                "type": "map",
+                "map": [
+                  {
+                    "type": "template",
+                    "key": "name",
+                    "value": "Meta Pixel"
+                  },
+                  {
+                    "type": "template",
+                    "key": "category",
+                    "value": "marketing"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "fingerprint": "1",
+        "tagFiringOption": "ONCE_PER_EVENT",
+        "firingTriggerId": [
+          "2147479572"
+        ]
+      },
+      {
+        "accountId": "1000",
+        "containerId": "2000",
+        "tagId": "2",
+        "name": "Google tag - GA4",
+        "type": "googtag",
+        "parameter": [
+          {
+            "type": "template",
+            "key": "tagId",
+            "value": "G-TEST000001"
+          }
+        ],
+        "fingerprint": "1",
+        "tagFiringOption": "ONCE_PER_EVENT",
+        "firingTriggerId": [
+          "2147479553"
+        ]
+      },
+      {
+        "accountId": "1000",
+        "containerId": "2000",
+        "tagId": "3",
+        "name": "GA4 - purchase event",
+        "type": "gaawe",
+        "parameter": [
+          {
+            "type": "template",
+            "key": "eventName",
+            "value": "purchase"
+          }
+        ],
+        "fingerprint": "1",
+        "tagFiringOption": "ONCE_PER_EVENT",
+        "firingTriggerId": [
+          "7"
+        ]
+      },
+      {
+        "accountId": "1000",
+        "containerId": "2000",
+        "tagId": "4",
+        "name": "Google tag - Ads",
+        "type": "googtag",
+        "parameter": [
+          {
+            "type": "template",
+            "key": "tagId",
+            "value": "{{Ads ID}}"
+          }
+        ],
+        "fingerprint": "1",
+        "tagFiringOption": "ONCE_PER_EVENT",
+        "firingTriggerId": [
+          "2147479553"
+        ]
+      },
+      {
+        "accountId": "1000",
+        "containerId": "2000",
+        "tagId": "5",
+        "name": "Conversion Linker",
+        "type": "gclidw",
+        "parameter": [],
+        "fingerprint": "1",
+        "tagFiringOption": "ONCE_PER_EVENT",
+        "firingTriggerId": [
+          "2147479553"
+        ]
+      },
+      {
+        "accountId": "1000",
+        "containerId": "2000",
+        "tagId": "6",
+        "name": "Meta Pixel - base",
+        "type": "html",
+        "parameter": [
+          {
+            "type": "template",
+            "key": "html",
+            "value": "<script>!function(f,b,e,v,n,t,s){}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','0');</script>"
+          }
+        ],
+        "fingerprint": "1",
+        "tagFiringOption": "ONCE_PER_EVENT",
+        "firingTriggerId": [
+          "2147479553"
+        ],
+        "consentSettings": {
+          "consentStatus": "needed",
+          "consentType": {
+            "type": "list",
+            "list": [
+              {
+                "type": "template",
+                "value": "ad_storage"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "accountId": "1000",
+        "containerId": "2000",
+        "tagId": "7",
+        "name": "TikTok + Pinterest",
+        "type": "html",
+        "parameter": [
+          {
+            "type": "template",
+            "key": "html",
+            "value": "<script src=\"https://analytics.tiktok.com/i18n/pixel/events.js\"></script><script>pintrk('load','0');</script>"
+          }
+        ],
+        "fingerprint": "1",
+        "tagFiringOption": "ONCE_PER_EVENT",
+        "firingTriggerId": [
+          "2147479553"
+        ]
+      },
+      {
+        "accountId": "1000",
+        "containerId": "2000",
+        "tagId": "8",
+        "name": "dataLayer helper",
+        "type": "html",
+        "parameter": [
+          {
+            "type": "template",
+            "key": "html",
+            "value": "<script>window.dataLayer.push({event:'ready'});</script>"
+          }
+        ],
+        "fingerprint": "1",
+        "tagFiringOption": "ONCE_PER_EVENT",
+        "firingTriggerId": [
+          "2147479553"
+        ]
+      },
+      {
+        "accountId": "1000",
+        "containerId": "2000",
+        "tagId": "9",
+        "name": "LinkedIn Insight",
+        "type": "bzi",
+        "parameter": [
+          {
+            "type": "template",
+            "key": "id",
+            "value": "000"
+          }
+        ],
+        "fingerprint": "1",
+        "tagFiringOption": "ONCE_PER_EVENT",
+        "firingTriggerId": [
+          "2147479553"
+        ]
+      },
+      {
+        "accountId": "1000",
+        "containerId": "2000",
+        "tagId": "10",
+        "name": "Hotjar",
+        "type": "hjtc",
+        "parameter": [
+          {
+            "type": "template",
+            "key": "hotjar_site_id",
+            "value": "0"
+          }
+        ],
+        "fingerprint": "1",
+        "tagFiringOption": "ONCE_PER_EVENT",
+        "firingTriggerId": [
+          "2147479553"
+        ],
+        "paused": true
+      },
+      {
+        "accountId": "1000",
+        "containerId": "2000",
+        "tagId": "11",
+        "name": "Clarity",
+        "type": "cvt_2000_11",
+        "parameter": [
+          {
+            "type": "template",
+            "key": "projectId",
+            "value": "test"
+          }
+        ],
+        "fingerprint": "1",
+        "tagFiringOption": "ONCE_PER_EVENT",
+        "firingTriggerId": [
+          "2147479553"
+        ]
+      },
+      {
+        "accountId": "1000",
+        "containerId": "2000",
+        "tagId": "12",
+        "name": "GA4 with ads consent",
+        "type": "gaawe",
+        "parameter": [
+          {
+            "type": "template",
+            "key": "eventName",
+            "value": "sign_up"
+          }
+        ],
+        "fingerprint": "1",
+        "tagFiringOption": "ONCE_PER_EVENT",
+        "firingTriggerId": [
+          "2147479553"
+        ],
+        "consentSettings": {
+          "consentStatus": "needed",
+          "consentType": {
+            "type": "list",
+            "list": [
+              {
+                "type": "template",
+                "value": "analytics_storage"
+              },
+              {
+                "type": "template",
+                "value": "ad_user_data"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "accountId": "1000",
+        "containerId": "2000",
+        "tagId": "13",
+        "name": "Old unused tag",
+        "type": "html",
+        "parameter": [
+          {
+            "type": "template",
+            "key": "html",
+            "value": "<script src=\"https://bat.bing.com/bat.js\"></script>"
+          }
+        ],
+        "fingerprint": "1",
+        "tagFiringOption": "ONCE_PER_EVENT"
+      },
+      {
+        "accountId": "1000",
+        "containerId": "2000",
+        "tagId": "14",
+        "name": "Sequenced Bing",
+        "type": "baut",
+        "parameter": [
+          {
+            "type": "template",
+            "key": "tagId",
+            "value": "0"
+          }
+        ],
+        "fingerprint": "1",
+        "tagFiringOption": "ONCE_PER_EVENT"
+      },
+      {
+        "accountId": "1000",
+        "containerId": "2000",
+        "tagId": "15",
+        "name": "Mystery vendor",
+        "type": "cvt_2000_99",
+        "parameter": [],
+        "fingerprint": "1",
+        "tagFiringOption": "ONCE_PER_EVENT",
+        "firingTriggerId": [
+          "2147479553"
+        ]
+      },
+      {
+        "accountId": "1000",
+        "containerId": "2000",
+        "tagId": "16",
+        "name": "GT tag",
+        "type": "googtag",
+        "parameter": [
+          {
+            "type": "template",
+            "key": "tagId",
+            "value": "GT-ABCDEF"
+          }
+        ],
+        "fingerprint": "1",
+        "tagFiringOption": "ONCE_PER_EVENT",
+        "firingTriggerId": [
+          "2147479553"
+        ]
+      },
+      {
+        "accountId": "1000",
+        "containerId": "2000",
+        "tagId": "17",
+        "name": "Runs Bing first",
+        "type": "html",
+        "parameter": [
+          {
+            "type": "template",
+            "key": "html",
+            "value": "<script></script>"
+          }
+        ],
+        "fingerprint": "1",
+        "tagFiringOption": "ONCE_PER_EVENT",
+        "firingTriggerId": [
+          "2147479553"
+        ],
+        "setupTag": [
+          {
+            "tagName": "Sequenced Bing",
+            "stopOnSetupFailure": false
+          }
+        ]
+      }
+    ],
+    "variable": [
+      {
+        "accountId": "1000",
+        "containerId": "2000",
+        "variableId": "1",
+        "name": "Ads ID",
+        "type": "c",
+        "parameter": [
+          {
+            "type": "template",
+            "key": "value",
+            "value": "AW-000000001"
+          }
+        ]
+      }
+    ],
+    "customTemplate": [
+      {
+        "accountId": "1000",
+        "containerId": "2000",
+        "templateId": "10",
+        "name": "CHECK by Subschema",
+        "fingerprint": "1",
+        "templateData": "___INFO___\n{\"displayName\": \"CHECK by Subschema\"}\n\n___TEMPLATE_PARAMETERS___\n[{\"help\": \"Example rows: Meta Pixel, marketing\"}]\n\n___SANDBOXED_JS_FOR_WEB_TEMPLATE___\nconst callInWindow = require('callInWindow');\ncallInWindow('subschemaCheckQueue.push', {});\n\n___WEB_PERMISSIONS___\n[]\n"
+      },
+      {
+        "accountId": "1000",
+        "containerId": "2000",
+        "templateId": "11",
+        "name": "Clarity helper",
+        "fingerprint": "1",
+        "templateData": "___INFO___\n{\"displayName\": \"Clarity helper\"}\n\n___TEMPLATE_PARAMETERS___\n[{\"help\": \"Not the Meta pixel or connect.facebook.net\"}]\n\n___SANDBOXED_JS_FOR_WEB_TEMPLATE___\nconst injectScript = require('injectScript');\ninjectScript('https://www.clarity.ms/tag/' + data.projectId);\n\n___WEB_PERMISSIONS___\n[]\n"
+      },
+      {
+        "accountId": "1000",
+        "containerId": "2000",
+        "templateId": "99",
+        "name": "Mystery",
+        "fingerprint": "1",
+        "templateData": "___SANDBOXED_JS_FOR_WEB_TEMPLATE___\ndata.gtmOnSuccess();\n"
+      }
+    ]
+  }
+}

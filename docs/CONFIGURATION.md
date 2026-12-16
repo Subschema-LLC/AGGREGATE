@@ -1085,7 +1085,7 @@ Text is trimmed and rejects control characters. The built-in banner's
 equivalent settings are `consent_manager` in the same file, edited on the
 **Consent manager lite** page; see the [consent manager guide](CONSENT-MANAGER.md).
 The browser receives camelCase keys through `window.MicroConsentConfig`; its site-specific storage key is
-`micro_consent_v2:<site-id>`. The configured script uses the deployment's tracker
+`check_consent_v1:<site-id>`. The configured script uses the deployment's tracker
 namespace in its optional adapter. No application secret or sharing token is
 included. Downloaded scripts are configuration snapshots.
 

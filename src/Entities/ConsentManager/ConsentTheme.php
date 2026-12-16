@@ -16,9 +16,9 @@ final class ConsentTheme
             'button_text' => '#202124', 'button_border' => '#202124',
         ],
         'standalone' => [
-            'background' => '#FFFFFF', 'text' => '#17212D', 'accent' => '#174F85',
-            'border' => '#B7C1CE', 'button_background' => '#FFFFFF',
-            'button_text' => '#174F85', 'button_border' => '#174F85',
+            'background' => '#FFFFFF', 'text' => '#202124', 'accent' => '#2459B8',
+            'border' => '#202124', 'button_background' => '#FFFFFF',
+            'button_text' => '#202124', 'button_border' => '#202124',
         ],
     ];
 
