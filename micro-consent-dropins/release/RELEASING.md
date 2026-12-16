@@ -19,7 +19,12 @@ workflow and update checker only look at `v*` tags, so the two never mix.
    Node. Neither touches GitHub, so GitHub's rate limits don't apply.
 2. **jsDelivr and unpkg** (automatic). Both mirror every npm version, so
    `https://cdn.jsdelivr.net/npm/<name>@<version>/dist/subschema-check.min.js`
-   works as soon as npm has the version. Nothing to set up.
+   and `https://unpkg.com/<name>@<version>/dist/subschema-check.min.js` work as
+   soon as npm has the version. Nothing to set up. The `jsdelivr`, `unpkg` and
+   `main` fields in `release/package.json` point at the same file, so the
+   address with no file path serves it too. The copy-paste script tags, with
+   the integrity (SRI) hash filled in, are in the package README and the
+   GitHub release notes; see "Script tags and integrity hashes" below.
 3. **GitHub release** (always). Files, the install zip and `SHA256SUMS`, for
    people downloading by hand. Created as not-latest so Aggregate's own release
    stays the latest one.
@@ -65,6 +70,43 @@ version (and `npm deprecate` the bad one).
 3. The workflow checks the tag matches the version, runs the tests, builds,
    publishes to npm, creates the GitHub release and uploads to R2 if set up. A
    rerun skips anything already published after checking it is the same file.
+
+4. Check the CDN copies (see below).
+
+## Script tags and integrity hashes
+
+The build fills the package README's jsDelivr and unpkg script tags, standalone
+and GTM mode (`data-subschema-check-mode="gtm"`), with the version and the
+`sha256-` integrity hash of `dist/subschema-check.min.js`. The same tags and
+hashes are in `RELEASE_NOTES.md`, which becomes the GitHub release body, and
+the workflow prints them in the run summary of every pull request and tag. A
+pull request's summary shows the hash a tag of that commit would publish, as
+long as nothing else merges first.
+
+After a release, check that the CDNs serve the published file:
+
+```sh
+v=0.1.0
+curl -fsSL "https://cdn.jsdelivr.net/npm/@subschema/check@$v/dist/subschema-check.min.js" \
+  | openssl dgst -sha256 -binary | openssl base64 -A; echo
+curl -fsSL "https://unpkg.com/@subschema/check@$v/dist/subschema-check.min.js" \
+  | openssl dgst -sha256 -binary | openssl base64 -A; echo
+```
+
+Both should print the hash in the release notes, without the `sha256-`.
+jsDelivr's API gives the same value as `hash` in
+`https://data.jsdelivr.com/v1/packages/npm/@subschema/check@$v?structure=flat`.
+A brand-new version can take a few minutes to appear on either CDN.
+
+**Fallback straight from GitHub.** The repository is public, so jsDelivr also
+serves its files by tag:
+`https://cdn.jsdelivr.net/gh/Subschema-LLC/aggregate@<commit>/micro-consent-dropins/js/consent-ui.js`.
+That is the readable source, not the release file: it isn't minified, has no
+version header, and loads `../css/consent-ui.css` as a second request that an
+integrity hash on the script doesn't cover. Use the full commit hash of the
+release tag rather than the tag name, and never a range such as `@1`: the
+repository's own `v*` tags would match it. It's a fallback for when npm is
+unavailable, not the recommended way to load CHECK.
 
 Build locally with `npm ci --ignore-scripts` and then
 `node scripts/build-check.cjs` (output in `var/check-release/`).
