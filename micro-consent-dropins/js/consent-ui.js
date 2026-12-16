@@ -42,7 +42,7 @@
   }
   // One schema for both sources: window.SubschemaCheckConfig on the page, and the
   // GTM template's ['config', cfg, {source: 'gtm'}] through the queue.
-  var keys = ['name', 'privacyPolicyUrl', 'formspreeEndpoint', 'grantUrl', 'grantSiteKey', 'categories', 'respectGpc', 'consentLifetimeDays', 'revision', 'storageKey', 'aggregateNamespace', 'text', 'theme', 'buttons', 'layout', 'externalTags', 'regions', 'defaultRegion', 'consentType', 'closeButton', 'defaultGranted', 'gtmWaitMs', 'declaration'];
+  var keys = ['name', 'privacyPolicyUrl', 'formspreeEndpoint', 'grantUrl', 'grantSiteKey', 'categories', 'respectGpc', 'consentLifetimeDays', 'revision', 'storageKey', 'aggregateNamespace', 'text', 'theme', 'buttons', 'layout', 'externalTags', 'regions', 'defaultRegion', 'consentType', 'closeButton', 'defaultGranted', 'gtmWaitMs', 'declaration', 'trackers'];
   // Default wording. Keep in step with ConsentAppearance::DEFAULT_TEXT (a test compares them).
   var defaultText = {
     "title": "{name}: privacy choices",
@@ -103,10 +103,21 @@
     "declarationPurpose": "Purpose",
     "declarationDuration": "Duration",
     "declarationNecessary": "Necessary",
-    "categoryCookies": "Cookies and storage: {cookies}"
+    "categoryCookies": "Cookies and storage: {cookies}",
+    "categoryTrackersLink": "Trackers and cookies",
+    "regionLabel": "Region",
+    "trackersTab": "Trackers",
+    "trackerListLink": "Trackers on this website",
+    "requestLink": "Make a privacy request",
+    "trackerListIntro": "These are the trackers and cookies this website’s operator listed in this banner, grouped by consent category. It may not be complete: anything the website loads outside these settings is not listed.",
+    "trackerListNoConsent": "Runs without a consent choice",
+    "trackerListEmpty": "Nothing is listed in this category.",
+    "trackerListAllowed": "Allowed now",
+    "trackerListDenied": "Not allowed now",
+    "trackerListCookies": "Cookies and storage"
   };
   // Labels allow 120 UTF-8 bytes; paragraphs and messages allow 1,000.
-  var labelKeys = ["declarationCaption", "declarationName", "declarationProvider", "declarationCategory", "declarationPurpose", "declarationDuration", "declarationNecessary", "categoryCookies", "title", "privacyLink", "reject", "accept", "manage", "save", "reopen", "close", "dismiss", "dismissReject", "settingsLabel", "preferencesTab", "requestsTab", "categoriesLegend", "categories", "categoryTags", "requestEmail", "requestType", "requestAccess", "requestDelete", "requestCorrect", "requestOptOut", "requestMessage", "requestSubmit"];
+  var labelKeys = ["declarationCaption", "declarationName", "declarationProvider", "declarationCategory", "declarationPurpose", "declarationDuration", "declarationNecessary", "categoryCookies", "categoryTrackersLink", "regionLabel", "trackersTab", "trackerListLink", "requestLink", "trackerListNoConsent", "trackerListAllowed", "trackerListDenied", "trackerListCookies", "title", "privacyLink", "reject", "accept", "manage", "save", "reopen", "close", "dismiss", "dismissReject", "settingsLabel", "preferencesTab", "requestsTab", "categoriesLegend", "categories", "categoryTags", "requestEmail", "requestType", "requestAccess", "requestDelete", "requestCorrect", "requestOptOut", "requestMessage", "requestSubmit"];
   var themeDefaults = {background: '#FFFFFF', text: '#202124', accent: '#2459B8', border: '#202124', buttonBackground: '#FFFFFF', buttonText: '#202124', buttonBorder: '#202124'};
   var buttonNames = ['reject', 'accept', 'manage'];
   var reopenPositions = ['bottom-left', 'bottom-right', 'hidden'];
@@ -228,6 +239,20 @@
         || fail(label + 'category must be a lowercase category name');
     });
   }
+  // Trackers the operator lists by name, such as the other tags in a GTM
+  // container, which the template cannot read for itself. Listed only.
+  function validTrackers(value) {
+    if (!Array.isArray(value) || value.length > 100) return fail('must be a list of up to 100 trackers');
+    return value.every(function (row, index) {
+      var label = 'row ' + (index + 1) + ': ';
+      var entries = record(row) ? names(row) : null;
+      if (!entries || !entries.every(function (key) { return key === 'name' || key === 'category'; })) return fail(label + 'takes only name and category');
+      if (!boundedText(own(row, 'name'), 120, false)) return fail(label + 'name must be plain text up to 120 bytes');
+      var category = own(row, 'category');
+      return (typeof category === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(category) && reserved.indexOf(category) === -1)
+        || fail(label + 'category must be a lowercase category name');
+    });
+  }
   // The first three are current; explicit and implicit are older names.
   var consentTypes = ['implicit_us', 'explicit_us', 'explicit_eu', 'explicit', 'implicit'];
   var closeButtons = ['reject', 'dismiss', 'hidden'];
@@ -295,6 +320,7 @@
   function parse(source) {
     var priorValid = validConfig, priorInput = input;
     var problems = [];
+    var warnings = [];
     function problem(text) { validConfig = false; problems.push(text); }
     validConfig = true;
     input = source === absent || source === undefined ? {} : source;
@@ -333,7 +359,16 @@
       storageKey: option('storageKey', 'micro_consent_v2', function (value) { return boundedText(value, 191, false); }),
       aggregateNamespace: option('aggregateNamespace', 'Aggregate', function (value) { return boundedText(value, 120, false) && reserved.indexOf(value) === -1; }),
       text: option('text', {}, validText),
-      theme: option('theme', {}, validTheme),
+      // Colors are only the look: colors that fail are left out with a warning,
+      // and the rest of the settings still apply.
+      theme: (function () {
+        var value = own(input, 'theme');
+        if (value === absent) return {};
+        why = '';
+        if (validTheme(value)) return value;
+        warnings.push('Left out the theme colors because ' + (why || 'they are not valid') + '; the banner uses its default colors.');
+        return {};
+      })(),
       buttons: option('buttons', {}, validButtons),
       layout: option('layout', 'card', function (value) { return value === 'card' || value === 'bar'; }),
       externalTags: option('externalTags', [], validExternalTags),
@@ -343,7 +378,8 @@
       closeButton: option('closeButton', '', validCloseButton),
       defaultGranted: option('defaultGranted', null, validCategoryList),
       gtmWaitMs: option('gtmWaitMs', 2000, function (value) { return Number.isInteger(value) && value >= 0 && value <= 30000; }),
-      declaration: option('declaration', [], validDeclaration)
+      declaration: option('declaration', [], validDeclaration),
+      trackers: option('trackers', [], validTrackers)
     };
     // The request form sends to one provider: Formspree, or GRANT with both its
     // address and site key. Half a GRANT setting, or both providers, fails closed.
@@ -360,12 +396,17 @@
         problem('declaration: row ' + (index + 1) + ': category ' + row.category + ' is not necessary or one of the categories (' + parsed.categories.join(', ') + ')');
       }
     });
+    parsed.trackers.forEach(function (row, index) {
+      if (row.category !== 'necessary' && parsed.categories.indexOf(row.category) === -1) {
+        problem('trackers: row ' + (index + 1) + ': category ' + row.category + ' is not necessary or one of the categories (' + parsed.categories.join(', ') + ')');
+      }
+    });
     // Invalid settings deny everything, so no tag is listed or started.
-    if (!validConfig) { parsed.externalTags = []; parsed.declaration = []; }
+    if (!validConfig) { parsed.externalTags = []; parsed.declaration = []; parsed.trackers = []; }
     parsed.name = parsed.name.trim();
     parsed.revision = parsed.revision.trim();
     parsed.categories = parsed.categories.slice();
-    var result = {valid: validConfig, config: parsed, input: input, problems: problems};
+    var result = {valid: validConfig, config: parsed, input: input, problems: problems, warnings: warnings};
     validConfig = priorValid; input = priorInput;
     return result;
   }
@@ -499,6 +540,7 @@
   var expiryTimer = null;
   var subscribers = [];
   var root, banner, closeButton, dialog, opener, heading, status, preferences, requests, requestTab, preferenceTab, optOutControl, gpcNotice;
+  var trackers, trackerTab, trackerBody, trackerHeadings = {};
   var checkboxes = Object.create(null);
   var pendingOpen = null;
   var priorFocus;
@@ -672,6 +714,7 @@
     optOutControl.checked = state.doNotSell;
     optOutControl.disabled = !validConfig || state.gpc;
     gpcNotice.hidden = !state.gpc;
+    renderTrackers();
   }
   function setConsent(value) {
     if (!started) { log('warn', 'Ignored a choice made before the settings arrived.'); return; }
@@ -700,26 +743,49 @@
       ? t('statusApplied') + (storageAvailable ? '' : ' ' + t('statusNotSaved'))
       : 'Privacy controls are misconfigured. Optional categories remain denied.';
   }
-  function selectPanel(showRequests) {
-    var showForm = !!(showRequests && requests);
-    preferences.hidden = showForm;
-    if (requests) requests.hidden = !showForm;
-    preferenceTab.setAttribute('aria-selected', showForm ? 'false' : 'true');
-    preferenceTab.tabIndex = showForm ? -1 : 0;
-    if (requestTab) { requestTab.setAttribute('aria-selected', showForm ? 'true' : 'false'); requestTab.tabIndex = showForm ? 0 : -1; }
+  // The dialog's tabs: preferences, the privacy request form when a provider is
+  // set, and the tracker list when anything is listed. true is the older way
+  // to ask for the request form.
+  function panelName(value) {
+    if (value === true) return 'requests';
+    return value === 'requests' || value === 'trackers' ? value : 'preferences';
   }
-  function open(showRequests) {
-    if (!dialog) { pendingOpen = showRequests ? 'requests' : 'preferences'; return; }
-    getState(); renderState(); selectPanel(showRequests);
+  function tabList() {
+    return [['preferences', preferenceTab, preferences], ['requests', requestTab, requests], ['trackers', trackerTab, trackers]]
+      .filter(function (entry) { return !!entry[1]; });
+  }
+  function selectPanel(which) {
+    var name = panelName(which);
+    var list = tabList();
+    if (!list.some(function (entry) { return entry[0] === name; })) name = 'preferences';
+    list.forEach(function (entry) {
+      var selected = entry[0] === name;
+      entry[2].hidden = !selected;
+      entry[1].setAttribute('aria-selected', selected ? 'true' : 'false');
+      entry[1].tabIndex = selected ? 0 : -1;
+    });
+    return name;
+  }
+  // category, with the tracker list, moves focus to that category's group.
+  function open(which, category) {
+    if (!dialog) { pendingOpen = {panel: which, category: category}; return; }
+    getState(); renderState();
+    var name = selectPanel(which);
     if (!openPanel) priorFocus = document.activeElement;
     openPanel = true;
     dialog.hidden = false;
     if (typeof dialog.showModal === 'function') { if (!dialog.open) dialog.showModal(); }
     else dialog.setAttribute('open', '');
     opener.setAttribute('aria-expanded', 'true');
-    heading.focus();
+    var group = name === 'trackers' && typeof category === 'string' && Object.prototype.hasOwnProperty.call(trackerHeadings, category)
+      ? trackerHeadings[category] : null;
+    if (group) {
+      group.focus();
+      if (typeof group.scrollIntoView === 'function') try { group.scrollIntoView({block: 'start'}); } catch (error) {}
+    } else heading.focus();
   }
-  var bannerTitle, bannerDescription, regionSelect;
+  function openTrackerList(category) { open('trackers', category); }
+  var bannerTitle, bannerDescription, regionSelects = [];
   var bannerButtons = {};
 
   function dismiss() {
@@ -752,7 +818,7 @@
     if (bannerButtons.manage) bannerButtons.manage.textContent = t('manage');
     if (opener) opener.textContent = t('reopen');
     if (heading) heading.textContent = t('title');
-    if (regionSelect && currentRegion) regionSelect.value = currentRegion.id;
+    regionSelects.forEach(function (select) { if (currentRegion) select.value = currentRegion.id; });
   }
 
   function setRegion(id) {
@@ -781,7 +847,9 @@
     setRegion: setRegion,
     subscribe: subscribe,
     open: function () { open(false); },
-    openRequests: function () { open(true); }
+    openRequests: function () { open(true); },
+    openPrivacyRequest: function () { open('requests'); },
+    openTrackerList: function (category) { openTrackerList(category); }
   };
   // CHECK by Subschema's API. MicroConsent is its older name, kept so existing
   // pages and the bridges keep working.
@@ -803,6 +871,40 @@
   });
   window.addEventListener('focus', function () { if (!started) return; getState(); enforceSignals(); notify(); renderState(); });
 
+  // A website's own links open the tracker list or the request form without a
+  // script of their own, as in Aggregate's built-in banner: any element with the
+  // hook's attribute (on the tracker list, its value may name a category), a
+  // link whose address is just the hook's fragment, and a page address ending
+  // in that fragment, on load and when it changes. A hook whose tab is off
+  // leaves the link to do what it would without this script.
+  var viewHooks = [
+    {panel: 'trackers', attribute: 'data-subschema-check-tracker-list', hash: '#subschema-check-tracker-list'},
+    {panel: 'requests', attribute: 'data-subschema-check-privacy-request', hash: '#subschema-check-privacy-request'}
+  ];
+  function hookAvailable(hook) { return hook.panel === 'trackers' ? hasTrackerList() : !!requestProvider; }
+  document.addEventListener('click', function (event) {
+    if (!started) return;
+    viewHooks.forEach(function (hook) {
+      var node = null;
+      try {
+        var clicked = event && event.target;
+        if (clicked && typeof clicked.closest === 'function') node = clicked.closest('[' + hook.attribute + '], a[href="' + hook.hash + '"]');
+      } catch (error) { node = null; }
+      if (!node || !hookAvailable(hook)) return;
+      if (typeof event.preventDefault === 'function') event.preventDefault();
+      var category = null;
+      try { category = node.getAttribute(hook.attribute); } catch (error) {}
+      open(hook.panel, category || undefined);
+    });
+  });
+  function openFromHash() {
+    if (!started) return;
+    var hash = '';
+    try { hash = String(window.location.hash || ''); } catch (error) { return; }
+    viewHooks.forEach(function (hook) { if (hash === hook.hash && hookAvailable(hook)) open(hook.panel); });
+  }
+  window.addEventListener('hashchange', openFromHash);
+
   function element(tag, text, className) {
     var node = document.createElement(tag);
     if (text) node.textContent = text;
@@ -814,13 +916,43 @@
     node.type = 'button'; node.addEventListener('click', action);
     return node;
   }
-  // The privacy notice link sits in a quieter row under the choice buttons, as in
+  // A button that reads as a link: it opens a tab of the dialog, not a choice.
+  function linkButton(label, controls, action) {
+    var node = element('button', label, 'mc-link'); node.type = 'button';
+    node.setAttribute('aria-controls', controls); node.addEventListener('click', action);
+    return node;
+  }
+  // The privacy notice link, and in the banner the openers of the request form
+  // and the tracker list, sit in a quieter row under the choice buttons, as in
   // Aggregate's built-in banner, so the choices lead.
-  function policyLink(parent) {
-    if (!config.privacyPolicyUrl) return;
-    var row = element('p', null, 'mc-links');
-    var link = element('a', t('privacyLink'));
-    link.href = config.privacyPolicyUrl; link.referrerPolicy = 'no-referrer'; row.appendChild(link); parent.appendChild(row);
+  function footerLinks(parent, withOpeners) {
+    var row = element('div', null, 'mc-links');
+    if (config.privacyPolicyUrl) {
+      var link = element('a', t('privacyLink'));
+      link.href = config.privacyPolicyUrl; link.referrerPolicy = 'no-referrer'; row.appendChild(link);
+    }
+    if (withOpeners && requestProvider) row.appendChild(linkButton(t('requestLink'), 'mc-dialog', function () { open('requests'); }));
+    if (withOpeners && hasTrackerList()) row.appendChild(linkButton(t('trackerListLink'), 'mc-dialog', function () { openTrackerList(); }));
+    if (row.children.length) parent.appendChild(row);
+  }
+  // A region choice, so a visitor can correct a location guess. The detected or
+  // default region comes preselected; only a visitor's own pick is saved.
+  function regionPicker(parent, id) {
+    if (regions.length < 2) return;
+    var row = element('div', null, 'mc-region');
+    var label = element('label', t('regionLabel'), 'mc-region-label'); label.setAttribute('for', id);
+    var select = element('select', null, 'mc-region-select'); select.id = id;
+    regions.forEach(function (r) {
+      var option = element('option', r.name);
+      option.value = r.id;
+      if (currentRegion && currentRegion.id === r.id) option.selected = true;
+      select.appendChild(option);
+    });
+    select.addEventListener('change', function (event) {
+      setRegion((event && event.target && event.target.value) || (this && this.value) || select.value);
+    });
+    regionSelects.push(select);
+    row.appendChild(label); row.appendChild(select); parent.appendChild(row);
   }
   function accept() {
     var selected = {};
@@ -973,14 +1105,15 @@
     root = element('div', null, 'mc-root');
     build();
     document.body.appendChild(root);
-    if (pendingOpen) { var requested = pendingOpen; pendingOpen = null; open(requested === 'requests'); }
+    if (pendingOpen) { var requested = pendingOpen; pendingOpen = null; open(requested.panel, requested.category); }
+    else openFromHash();
   }
   // Builds the banner, reopen button, dialog and status inside the one root. A
   // GTM config that arrives later rebuilds them here, so there is never a second banner.
   function build() {
     while (root.lastChild) root.removeChild(root.lastChild);
     bannerButtons = {}; checkboxes = Object.create(null);
-    regionSelect = null; requestTab = null; requests = null;
+    regionSelects = []; requestTab = null; requests = null; trackerTab = null; trackers = null; trackerBody = null; trackerHeadings = {};
     // Validated #RRGGBB colors reach the stylesheet through CSSOM, which CSP allows.
     names(themeDefaults).forEach(function (key) {
       var property = '--mc-' + key.replace(/[A-Z]/g, function (letter) { return '-' + letter.toLowerCase(); });
@@ -994,31 +1127,13 @@
     closeButton = element('button', '\u00D7', 'mc-close'); closeButton.type = 'button';
     closeButton.addEventListener('click', dismiss); labelCloseButton(); banner.appendChild(closeButton);
 
-    if (regions.length >= 2) {
-      var regionRow = element('div', null, 'mc-region');
-      var regLabel = element('label', 'Region', 'mc-region-label');
-      regLabel.setAttribute('for', 'mc-region-select');
-      regionSelect = element('select', null, 'mc-region-select');
-      regionSelect.id = 'mc-region-select';
-      regions.forEach(function (r) {
-        var opt = element('option', r.name);
-        opt.value = r.id;
-        if (currentRegion && currentRegion.id === r.id) opt.selected = true;
-        regionSelect.appendChild(opt);
-      });
-      regionSelect.addEventListener('change', function (event) {
-        setRegion((event && event.target && event.target.value) || (this && this.value) || (regionSelect && regionSelect.value));
-      });
-      regionRow.appendChild(regLabel);
-      regionRow.appendChild(regionSelect);
-      banner.appendChild(regionRow);
-    }
+    regionPicker(banner, 'mc-region-select');
 
     bannerTitle = element('h2', t('title')); bannerTitle.id = 'mc-banner-title'; banner.appendChild(bannerTitle);
     bannerDescription = element('p', t('description')); banner.appendChild(bannerDescription);
     details().forEach(function (paragraph) { banner.appendChild(element('p', paragraph)); });
     if (!validConfig) banner.appendChild(element('p', 'Privacy controls are misconfigured. Optional categories remain denied. Contact this website’s operator.', 'mc-error'));
-    actions(banner, false); policyLink(banner);
+    actions(banner, false); footerLinks(banner, true);
     opener = button(t('reopen'), function () { open(false); }); opener.className += ' mc-open' + (reopenPosition === 'bottom-right' ? ' mc-open--right' : '');
     // A hidden button needs the website's own link to SubschemaCheck.open().
     opener.hidden = reopenPosition === 'hidden';
@@ -1030,17 +1145,27 @@
     preferenceTab = button(t('preferencesTab'), function () { selectPanel(false); }); preferenceTab.id = 'mc-preferences-tab';
     preferenceTab.setAttribute('role', 'tab'); preferenceTab.setAttribute('aria-controls', 'mc-preferences'); tabs.appendChild(preferenceTab);
     if (requestProvider) {
-      requestTab = button(t('requestsTab'), function () { selectPanel(true); }); requestTab.id = 'mc-requests-tab';
+      requestTab = button(t('requestsTab'), function () { selectPanel('requests'); }); requestTab.id = 'mc-requests-tab';
       requestTab.setAttribute('role', 'tab'); requestTab.setAttribute('aria-controls', 'mc-requests'); tabs.appendChild(requestTab);
     }
+    if (hasTrackerList()) {
+      trackerTab = button(t('trackersTab'), function () { selectPanel('trackers'); renderTrackers(); }); trackerTab.id = 'mc-trackers-tab';
+      trackerTab.setAttribute('role', 'tab'); trackerTab.setAttribute('aria-controls', 'mc-trackers'); tabs.appendChild(trackerTab);
+    }
+    // Arrow keys move between tabs, Home and End to the first and last.
     tabs.addEventListener('keydown', function (event) {
-      if (!requestTab || ['ArrowLeft', 'ArrowRight', 'Home', 'End'].indexOf(event.key) === -1) return;
+      var list = tabList();
+      if (list.length < 2 || ['ArrowLeft', 'ArrowRight', 'Home', 'End'].indexOf(event.key) === -1) return;
       event.preventDefault();
-      var next = event.key === 'Home' ? preferenceTab : event.key === 'End' ? requestTab : document.activeElement === preferenceTab ? requestTab : preferenceTab;
-      selectPanel(next === requestTab); next.focus();
+      var at = 0;
+      list.forEach(function (entry, index) { if (entry[1] === document.activeElement) at = index; });
+      var next = event.key === 'Home' ? 0 : event.key === 'End' ? list.length - 1
+        : (at + (event.key === 'ArrowRight' ? 1 : list.length - 1)) % list.length;
+      selectPanel(list[next][0]); list[next][1].focus();
     });
     dialog.appendChild(tabs);
     preferences = element('section'); preferences.id = 'mc-preferences'; preferences.setAttribute('role', 'tabpanel'); preferences.setAttribute('aria-labelledby', preferenceTab.id);
+    regionPicker(preferences, 'mc-dialog-region-select');
     preferences.appendChild(element('p', t('preferencesIntro')));
     var fields = element('fieldset'); fields.appendChild(element('legend', t('categoriesLegend')));
     config.categories.forEach(function (category) {
@@ -1049,9 +1174,16 @@
       row.appendChild(element('span', categoryLabel(category)));
       var tagList = tagNames(category);
       if (tagList.length) row.appendChild(element('span', t('categoryTags').split('{tags}').join(tagList.join(', ')), 'mc-category-tags'));
-      var cookies = declaredIn(category).map(function (entry) { return entry.name.trim() + ' (' + entry.provider.trim() + ', ' + entry.duration.trim() + ')'; });
-      if (cookies.length) row.appendChild(element('span', t('categoryCookies').split('{cookies}').join(cookies.join('; ')), 'mc-category-cookies'));
       fields.appendChild(row);
+      // The category's trackers and cookies are one link away, in the tracker
+      // list, so a long cookie list never crowds the choices. The link sits
+      // outside the label, so it is not part of the checkbox's name.
+      if (trackerTab && listedIn(category)) {
+        var more = linkButton(t('categoryTrackersLink'), 'mc-trackers', function () { openTrackerList(category); });
+        more.className += ' mc-category-more';
+        more.setAttribute('aria-label', t('categoryTrackersLink') + ': ' + categoryLabel(category));
+        fields.appendChild(more);
+      }
     });
     preferences.appendChild(fields);
     var optOutLabel = element('label', null, 'mc-category'); optOutControl = element('input'); optOutControl.type = 'checkbox';
@@ -1067,10 +1199,16 @@
     preferences.appendChild(element('p', t('optOutHelp')));
     gpcNotice = element('p', t('gpcNotice'), 'mc-notice'); preferences.appendChild(gpcNotice);
     preferences.appendChild(element('p', t('storageNotice')));
-    actions(preferences, true); policyLink(preferences); dialog.appendChild(preferences);
+    actions(preferences, true); footerLinks(preferences, false); dialog.appendChild(preferences);
     if (requestTab) {
       requests = element('section'); requests.id = 'mc-requests'; requests.setAttribute('role', 'tabpanel'); requests.setAttribute('aria-labelledby', requestTab.id);
       requestForm(requests); dialog.appendChild(requests);
+    }
+    if (trackerTab) {
+      trackers = element('section'); trackers.id = 'mc-trackers'; trackers.setAttribute('role', 'tabpanel'); trackers.setAttribute('aria-labelledby', trackerTab.id);
+      trackers.appendChild(element('p', t('trackerListIntro')));
+      trackerBody = element('div', null, 'mc-tracker-groups'); trackers.appendChild(trackerBody);
+      dialog.appendChild(trackers);
     }
     dialog.appendChild(button(t('close'), closePanel));
     dialog.addEventListener('cancel', function (event) { event.preventDefault(); closePanel(); });
@@ -1096,6 +1234,48 @@
   var declarationTargets = [];
   function declaredIn(category) {
     return config.declaration.filter(function (row) { return row.category === category; });
+  }
+  // The tracker list: what this website's own settings name, grouped by consent
+  // category, as in Aggregate's built-in banner. It reads only the settings, so
+  // it sends nothing, and shows nothing about the visitor except whether each
+  // category is allowed now.
+  function hasTrackerList() {
+    return validConfig && (config.trackers.length > 0 || config.externalTags.length > 0 || config.declaration.length > 0);
+  }
+  function trackerNames(category) {
+    var list = [];
+    config.trackers.concat(config.externalTags).forEach(function (row) {
+      var name = row.name.trim();
+      if (row.category === category && list.indexOf(name) === -1) list.push(name);
+    });
+    return list;
+  }
+  function listedIn(category) { return trackerNames(category).length > 0 || declaredIn(category).length > 0; }
+  function renderTrackers() {
+    if (!trackerBody) return;
+    while (trackerBody.lastChild) trackerBody.removeChild(trackerBody.lastChild);
+    trackerHeadings = {};
+    var state = snapshot();
+    ['necessary'].concat(config.categories).forEach(function (category) {
+      var title = element('h3', category === 'necessary' ? t('trackerListNoConsent') : categoryLabel(category));
+      title.id = 'mc-trackers-' + category; title.tabIndex = -1;
+      if (category !== 'necessary') title.appendChild(element('span', ' ' + t(state[category] === true ? 'trackerListAllowed' : 'trackerListDenied'), 'mc-tracker-state'));
+      trackerHeadings[category] = title; trackerBody.appendChild(title);
+      var names = trackerNames(category), cookies = declaredIn(category);
+      if (names.length || !cookies.length) {
+        var list = element('ul');
+        (names.length ? names : [t('trackerListEmpty')]).forEach(function (name) { list.appendChild(element('li', name)); });
+        trackerBody.appendChild(list);
+      }
+      if (cookies.length) {
+        trackerBody.appendChild(element('p', t('trackerListCookies'), 'mc-tracker-cookies'));
+        var stored = element('ul');
+        cookies.forEach(function (entry) {
+          stored.appendChild(element('li', entry.name.trim() + ' (' + entry.provider.trim() + ', ' + entry.duration.trim() + '): ' + entry.purpose.trim()));
+        });
+        trackerBody.appendChild(stored);
+      }
+    });
   }
   function declarationLabel(category) {
     return category === 'necessary' ? t('declarationNecessary') : categoryLabel(category);
@@ -1142,8 +1322,12 @@
   // Names every setting that failed, once per configuration, so the operator
   // knows which field to fix. Values are not repeated in the console.
   function report(result) {
-    if (result.valid || result.reported) return;
+    if (result.reported) return;
     result.reported = true;
+    (result.warnings || []).forEach(function (warning) {
+      log('warn', (result.label === 'gtm' ? 'GTM config: ' : 'window.' + pageName + ': ') + warning);
+    });
+    if (result.valid) return;
     var list = result.problems.slice(0, 12);
     if (result.problems.length > list.length) list.push((result.problems.length - list.length) + ' more');
     log('error', (result.label === 'gtm'
@@ -1251,8 +1435,8 @@
     if (mode !== 'gtm') log('warn', 'GTM sent settings, but the script tag has no data-subschema-check-mode="gtm"; add it so the banner waits for GTM.');
     var result = parse(source === undefined ? absent : source);
     result.label = 'gtm';
+    report(result);
     if (!result.valid) {
-      report(result);
       // In GTM mode, the page config (or, without one, the denied error banner) starts now.
       if (!started && mode === 'gtm') {
         if (pageSource === absent) log('warn', 'No window.SubschemaCheckConfig to fall back on, so the banner shows a settings error and denies every optional category.');
@@ -1274,7 +1458,8 @@
       // Before the banner starts, its first update reaches the new subscriber.
       if (started) try { entry[1](getState()); } catch (error) {}
     }
-    else if (entry[0] === 'open') open(false);
+    // ['open'], ['open', 'requests'] or ['open', 'trackers', category].
+    else if (entry[0] === 'open') open(entry[1], typeof entry[2] === 'string' ? entry[2] : undefined);
     else if (entry[0] === 'alias') alias(entry[1]);
     else log('warn', 'Ignored an unknown command.');
   }

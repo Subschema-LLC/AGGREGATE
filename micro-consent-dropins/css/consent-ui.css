@@ -103,6 +103,50 @@
 }
 .mc-root .mc-links > a:hover { opacity: 1; text-decoration-thickness: 2px; }
 .mc-root .mc-links > a:hover::after { transform: translateX(2px) rotate(45deg); }
+/* Opens a tab of the dialog in place: a button that reads as a link, not a choice. */
+.mc-root .mc-link {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    border-radius: 2px;
+    color: var(--mc-accent);
+    cursor: pointer;
+    display: inline-flex;
+    font: inherit;
+    font-weight: 600;
+    gap: 0.35em;
+    padding: 0;
+    text-align: left;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+}
+.mc-root .mc-link::after {
+    border-right: 1.5px solid currentColor;
+    border-top: 1.5px solid currentColor;
+    content: "";
+    display: inline-block;
+    flex-shrink: 0;
+    height: 0.4em;
+    transform: rotate(45deg);
+    transition: transform 0.15s ease;
+    width: 0.4em;
+}
+.mc-root .mc-link:hover { text-decoration-thickness: 2px; }
+.mc-root .mc-link:hover::after { transform: translateX(2px) rotate(45deg); }
+.mc-root .mc-link:focus-visible { outline: 2px solid var(--mc-accent); outline-offset: 3px; }
+/* A category's trackers and cookies: one link under its label, into the tracker list. */
+.mc-root .mc-category-more { font-size: 0.8125rem; margin: -0.2rem 0 0.35rem 2.1rem; }
+
+/* The tracker list: a heading per consent category, then its trackers and cookies. */
+.mc-tracker-groups h3 { font-size: 0.875rem; font-weight: 600; margin: 0.85rem 0 0.25rem; }
+.mc-tracker-groups h3:focus-visible { outline: 2px solid var(--mc-accent); outline-offset: 3px; }
+.mc-tracker-groups ul { font-size: 0.8125rem; margin: 0; padding-left: 1.1rem; }
+.mc-tracker-groups li { margin: 0.15rem 0; }
+.mc-tracker-state { font-weight: 400; opacity: 0.8; }
+.mc-root .mc-tracker-cookies { font-size: 0.8125rem; font-weight: 600; margin: 0.4rem 0 0.15rem; }
+/* In the dialog the region choice sits above the intro, clear of nothing. */
+.mc-dialog .mc-region { justify-content: flex-start; padding-right: 0; }
 
 /* Every action button shares one style, so no choice is visually favored. */
 .mc-button {
@@ -258,7 +302,7 @@
 @media (max-width: 36rem) { .mc-actions { flex-direction: column; } .mc-actions .mc-button { width: 100%; } }
 @media (prefers-reduced-motion: reduce) {
     .mc-banner, .mc-dialog[open] { animation: none !important; transition: none !important; }
-    .mc-button, .mc-root .mc-links > a::after { transition: none !important; }
+    .mc-button, .mc-root .mc-links > a::after, .mc-root .mc-link::after { transition: none !important; }
     .mc-button { transform: none !important; }
     .mc-root .mc-links > a::after { transform: rotate(45deg) !important; }
     .mc-root * { scroll-behavior: auto; }

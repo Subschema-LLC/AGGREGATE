@@ -48,8 +48,14 @@ window.SubschemaCheckConfig = {
   // and list it here, with a category from categories above:
   //   {id: 'meta-pixel', name: 'Meta Pixel', category: 'marketing'}
   // externalTags: [],
+  // Trackers to list by name in the banner's tracker list, such as the other
+  // tags in your tag manager, which the banner cannot find by itself. Listing
+  // one does not load or block it. category is one from categories above, or
+  // 'necessary' for ones that run without a choice. Up to 100:
+  //   {name: 'Google Analytics 4', category: 'analytics'}
+  // trackers: [],
   // Cookies and similar storage, for your cookie policy. Each row is listed
-  // under its category in the preferences, and the full table appears in any
+  // under its category in the tracker list, and the full table appears in any
   // element with the data-consent-declaration attribute, for example
   //   <div data-consent-declaration></div>
   // Every field is required. category is one from categories above, or
@@ -145,6 +151,18 @@ window.SubschemaCheckConfig = {
     // declarationDuration: 'Duration',
     // declarationNecessary: 'Necessary',
     // categoryCookies: 'Cookies and storage: {cookies}',
+    // Tracker list wording, and the region choice's label.
+    // categoryTrackersLink: 'Trackers and cookies',
+    // regionLabel: 'Region',
+    // trackersTab: 'Trackers',
+    // trackerListLink: 'Trackers on this website',
+    // requestLink: 'Make a privacy request',
+    // trackerListIntro: 'These are the trackers and cookies this website’s operator listed in this banner, grouped by consent category. It may not be complete: anything the website loads outside these settings is not listed.',
+    // trackerListNoConsent: 'Runs without a consent choice',
+    // trackerListEmpty: 'Nothing is listed in this category.',
+    // trackerListAllowed: 'Allowed now',
+    // trackerListDenied: 'Not allowed now',
+    // trackerListCookies: 'Cookies and storage',
   },
 
   // Colors as '#RRGGBB'. Text, links and button labels need 4.5:1 contrast

@@ -472,18 +472,35 @@ test('configured wording, colors, button order and reopen position are applied a
   assert.equal(minimal.byId('mc-dialog').open, true, 'the API still opens preferences');
 });
 
-test('invalid wording, colors or buttons fail closed like any other invalid setting', () => {
+test('colors that fail are left out with a warning, and the rest of the settings still apply', () => {
+  for (const theme of [{accent: 'red'}, {shadow: '#000000'}, {text: '#999999'}, {buttonBorder: '#FFFFFF'}, {background: '#000; display:none'}, ['#000000']]) {
+    const app = runtime({config: {name: 'Shop', theme}});
+    assert.equal(app.all.some(node => node.className === 'mc-error'), false, JSON.stringify(theme));
+    assert.equal(app.live(node => node.id === 'mc-banner-title')[0].textContent, 'Shop: privacy choices');
+    assert.equal(app.all.find(node => node.className === 'mc-root').style.properties['--mc-background'], undefined, 'no partial theme');
+    const warning = app.logs.find(entry => entry[0] === 'warn');
+    assert.match(warning[1], /^CHECK by Subschema: window\.SubschemaCheckConfig: Left out the theme colors because .*; the banner uses its default colors\.$/);
+    app.window.MicroConsent.setConsent({analytics: true});
+    assert.equal(app.state().analytics, true, 'the choice still saves');
+  }
+  // From GTM, the rest of the tag's settings replace the page config; only the colors stay at their defaults.
+  const gtm = runtime({mode: 'gtm', config: {name: 'Page Site'}});
+  gtm.window.subschemaCheckQueue.push(gtmConfig({theme: {background: '#102030', text: '#14202F'}}));
+  assert.equal(gtm.live(node => node.id === 'mc-banner-title')[0].textContent, 'GTM Site: privacy choices');
+  assert.match(gtm.logs.find(entry => entry[0] === 'warn')[1], /GTM config: Left out the theme colors because text on background has 1(\.\d)?:1 contrast; it needs 4\.5:1/);
+  assert.equal(gtm.logs.some(entry => entry[0] === 'error'), false);
+});
+
+test('invalid wording or buttons fail closed like any other invalid setting', () => {
   for (const config of [
     {text: {footer: 'x'}}, {text: {accept: ''}}, {text: {accept: 'Line\nbreak'}}, {text: {accept: 'é'.repeat(61)}}, {text: {description: 'x'.repeat(1001)}},
     {text: {details: ['a', 'b', 'c', 'd', 'e']}}, {text: {details: 'one'}}, {text: {categories: {Analytics: 'x'}}}, {text: {categories: {none: 'x'}}}, {text: ['x']},
-    {theme: {accent: 'red'}}, {theme: {shadow: '#000000'}}, {theme: {text: '#999999'}}, {theme: {buttonBorder: '#FFFFFF'}}, {theme: {background: '#000; display:none'}},
     {buttons: {show: ['accept', 'manage']}}, {buttons: {show: ['reject']}}, {buttons: {show: ['reject', 'reject', 'accept']}}, {buttons: {show: ['reject', 'save']}},
     {buttons: {reopen: 'top'}}, {buttons: {other: true}}, {buttons: ['reject']}
   ]) {
     const app = runtime({config});
     assert.ok(app.all.some(node => node.className === 'mc-error'), JSON.stringify(config));
     app.text('Accept optional categories') && assert.equal(app.text('Accept optional categories').disabled, true);
-    assert.equal(app.all.find(node => node.className === 'mc-root').style.properties['--mc-background'], undefined, 'no partial theme');
     app.window.MicroConsent.setConsent({analytics: true});
     assert.equal(app.state().analytics, false, JSON.stringify(config));
   }
@@ -877,15 +894,16 @@ const declaration = [
   {name: '<b>chat</b>', provider: 'Chat Co', category: 'functional', purpose: 'Keeps the chat open.', duration: 'Session'}
 ];
 
-test('the cookie declaration lists storage under each category and fills declaration elements as text', () => {
+test('the cookie declaration is in the tracker list and fills declaration elements as text', () => {
   const app = runtime({load: false, config: {declaration}});
   const holder = app.document.createElement('div'); holder.appendChild(app.document.createElement('p'));
   const empty = app.document.createElement('div');
   app.document.querySelectorAll = selector => { assert.equal(selector, '[data-consent-declaration]'); return [holder]; };
   app.load();
-  assert.ok(app.text('Cookies and storage: _ga (Google, 2 years)'));
-  assert.ok(app.text('Cookies and storage: <b>chat</b> (Chat Co, Session)'));
-  assert.equal(app.all.some(node => /micro_consent_v2 \(/.test(node.textContent)), false, 'necessary storage is in the table only');
+  assert.equal(app.all.some(node => /^Cookies and storage: /.test(node.textContent)), false, 'no cookie list under the checkboxes');
+  assert.ok(app.text('_ga (Google, 2 years): Distinguishes visitors.'));
+  assert.ok(app.text('<b>chat</b> (Chat Co, Session): Keeps the chat open.'));
+  assert.ok(app.text('micro_consent_v2 (This website, 1 year): Keeps your privacy choices.'), 'necessary storage is listed without a choice');
   assert.equal(holder.children.length, 1);
   const wrap = holder.children[0]; assert.equal(wrap.className, 'mc-declaration-wrap'); assert.equal(wrap.attributes.role, 'region');
   const table = wrap.children[0];
@@ -936,7 +954,7 @@ test('a config shaped like the GTM template sends, declaration included, starts 
   const app = runtime({mode: 'gtm', queue: [['onChange', state => calls.push(clean(state))], ['config', config, {source: 'gtm'}], ['alias', 'SiteConsent']]});
   assert.deepEqual(app.logs, []); assert.equal(app.live(node => node.className === 'mc-error').length, 0);
   assert.deepEqual(calls, [{analytics: true, functional: false, marketing: false, doNotSell: false, gpc: false}]);
-  assert.ok(app.text('Cookies and storage: _ga (Google, 2 years)'));
+  assert.ok(app.text('_ga (Google, 2 years): Counts visits'));
   assert.equal(app.window.SiteConsent, app.window.MicroConsent);
 });
 
@@ -965,7 +983,7 @@ test('the older MicroConsent names still work beside the CHECK by Subschema name
 test('an invalid GTM config logs each failing setting and the rule it broke, once', () => {
   const app = runtime({config: {name: 'Page Site'}});
   app.window.subschemaCheckQueue.push(gtmConfig({
-    theme: {text: '#EEEEEE'}, categories: ['functional'], storageKey: 5,
+    categories: ['functional'], storageKey: 5,
     grantUrl: 'https://grant.example/api', colour: 'red'
   }));
   const errors = app.logs.filter(entry => entry[0] === 'error');
@@ -973,7 +991,6 @@ test('an invalid GTM config logs each failing setting and the rule it broke, onc
   const message = errors[0][1];
   assert.match(message, /^CHECK by Subschema: Ignored the GTM config because these settings are not valid:/);
   assert.match(message, /"colour" is not a setting/);
-  assert.match(message, /theme: .*contrast.*4\.5:1/);
   assert.match(message, /storageKey: must be plain text up to 191 bytes/);
   assert.match(message, /categories: .*include analytics/);
   assert.match(message, /grantUrl and grantSiteKey: set both or neither/);
@@ -1030,7 +1047,7 @@ test('the privacy notice link sits in a footer row after the choice buttons, as 
   const names = banner.children.map(node => node.className);
   assert.ok(names.indexOf('mc-links') > names.indexOf('mc-actions'), 'the link comes after the buttons');
   const links = banner.children.find(node => node.className === 'mc-links');
-  assert.equal(links.tagName, 'P'); assert.equal(links.children[0].tagName, 'A');
+  assert.equal(links.tagName, 'DIV'); assert.equal(links.children[0].tagName, 'A');
 });
 
 test('the stylesheet keeps the built-in banner look: same default colors, card corner and reopen pill', () => {
@@ -1042,4 +1059,145 @@ test('the stylesheet keeps the built-in banner look: same default colors, card c
   }
   assert.match(css, /border-radius: 12px/); assert.match(css, /\.mc-button\.mc-open--right/);
   assert.doesNotMatch(css, /mc-open--left/);
+});
+
+// The tracker list, as in Aggregate's built-in banner: a dialog tab grouped by
+// category, reached from the banner footer, each category, page hooks and the API.
+const listed = {
+  categories: ['analytics', 'functional', 'marketing'],
+  trackers: [{name: 'Google Analytics 4', category: 'analytics'}, {name: 'Error monitor', category: 'necessary'}, {name: 'Meta Pixel', category: 'marketing'}],
+  externalTags: [{id: 'px', name: 'Meta Pixel', category: 'marketing'}],
+  declaration: [{name: '_ga', provider: 'Google', category: 'analytics', purpose: 'Distinguishes visitors.', duration: '2 years'}]
+};
+// The list re-renders with each change, so look up nodes still on the page.
+const current = (app, id) => app.live(node => node.id === id)[0];
+
+test('the tracker list groups trackers, tags and cookies by category with whether each is allowed now', () => {
+  const app = runtime({config: listed});
+  assert.equal(current(app, 'mc-trackers-tab').textContent, 'Trackers');
+  assert.equal(app.byId('mc-trackers').hidden, true, 'preferences show first');
+  const groups = app.byId('mc-trackers').children[1];
+  const headings = groups.children.filter(node => node.tagName === 'H3').map(node => node.textContent + (node.children[0] ? node.children[0].textContent : ''));
+  assert.deepEqual(headings, ['Runs without a consent choice', 'Analytics (enhanced details when connected to the analytics tracker) Not allowed now', 'Functional Not allowed now', 'Marketing Not allowed now']);
+  const lists = groups.children.filter(node => node.tagName === 'UL').map(list => list.children.map(item => item.textContent));
+  assert.deepEqual(lists, [['Error monitor'], ['Google Analytics 4'], ['_ga (Google, 2 years): Distinguishes visitors.'], ['Nothing is listed in this category.'], ['Meta Pixel']], 'the tag and the tracker named alike are listed once');
+  app.window.SubschemaCheck.setConsent({analytics: true});
+  assert.equal(current(app, 'mc-trackers-analytics').children[0].textContent, ' Allowed now');
+  assert.equal(current(app, 'mc-trackers-marketing').children[0].textContent, ' Not allowed now');
+  assert.equal(app.requests.length, 0, 'the list sends nothing');
+});
+
+test('each listed category links to its group in the tracker list, instead of listing cookies under the checkbox', () => {
+  const app = runtime({config: listed});
+  const more = app.live(node => /mc-category-more/.test(node.className));
+  assert.deepEqual(more.map(node => node.attributes['aria-label']), [
+    'Trackers and cookies: Analytics (enhanced details when connected to the analytics tracker)', 'Trackers and cookies: Marketing'
+  ], 'functional lists nothing, so it has no link');
+  assert.equal(more[0].parentElement.tagName, 'FIELDSET', 'outside the label, so not part of the checkbox name');
+  assert.equal(app.all.some(node => /^Cookies and storage: /.test(node.textContent)), false);
+  app.window.SubschemaCheck.open();
+  more[1].dispatchEvent({type: 'click'});
+  assert.equal(app.byId('mc-trackers').hidden, false); assert.equal(app.byId('mc-preferences').hidden, true);
+  assert.equal(current(app, 'mc-trackers-tab').attributes['aria-selected'], 'true');
+  assert.equal(app.document.activeElement, current(app, 'mc-trackers-marketing'), 'focus goes to that category');
+});
+
+test('the banner footer opens the privacy request form and the tracker list, as in the built-in banner', () => {
+  const app = runtime({config: {...listed, privacyPolicyUrl: 'https://site.example/privacy', formspreeEndpoint: 'https://formspree.io/f/abc123'}});
+  const links = app.live(node => node.className === 'mc-banner')[0].children.find(node => node.className === 'mc-links');
+  assert.deepEqual(links.children.map(node => node.tagName + ':' + node.textContent), ['A:Read this website’s privacy notice', 'BUTTON:Make a privacy request', 'BUTTON:Trackers on this website']);
+  links.children[1].dispatchEvent({type: 'click'});
+  assert.equal(app.byId('mc-dialog').open, true); assert.equal(app.byId('mc-requests').hidden, false);
+  links.children[2].dispatchEvent({type: 'click'});
+  assert.equal(app.byId('mc-trackers').hidden, false); assert.equal(app.byId('mc-requests').hidden, true);
+  assert.equal(app.document.activeElement, app.byId('mc-dialog-title'));
+  const dialogLinks = app.byId('mc-preferences').children.find(node => node.className === 'mc-links');
+  assert.deepEqual(dialogLinks.children.map(node => node.tagName), ['A'], 'the dialog has tabs for them');
+  const bare = runtime({config: {}});
+  assert.equal(bare.live(node => node.className === 'mc-links').length, 0, 'nothing to link, no row');
+  assert.equal(bare.byId('mc-trackers-tab'), undefined);
+});
+
+test('arrow keys move across all three dialog tabs', () => {
+  const app = runtime({config: {...listed, formspreeEndpoint: 'https://formspree.io/f/abc123'}});
+  app.window.SubschemaCheck.open();
+  const tabs = app.byId('mc-preferences-tab').parentElement;
+  app.byId('mc-preferences-tab').focus();
+  tabs.dispatchEvent({type: 'keydown', key: 'ArrowRight'}); assert.equal(app.document.activeElement, app.byId('mc-requests-tab'));
+  tabs.dispatchEvent({type: 'keydown', key: 'ArrowRight'}); assert.equal(app.document.activeElement, current(app, 'mc-trackers-tab'));
+  assert.equal(app.byId('mc-trackers').hidden, false);
+  tabs.dispatchEvent({type: 'keydown', key: 'ArrowRight'}); assert.equal(app.document.activeElement, app.byId('mc-preferences-tab'));
+  tabs.dispatchEvent({type: 'keydown', key: 'ArrowLeft'}); assert.equal(app.document.activeElement, current(app, 'mc-trackers-tab'));
+  tabs.dispatchEvent({type: 'keydown', key: 'Home'}); assert.equal(app.document.activeElement, app.byId('mc-preferences-tab'));
+  tabs.dispatchEvent({type: 'keydown', key: 'End'}); assert.equal(app.document.activeElement, current(app, 'mc-trackers-tab'));
+});
+
+test('page links, the page address, the API and the queue open the tracker list and the request form', () => {
+  const linkTo = (attributes, href) => ({closest: selector => {
+    for (const [name, value] of Object.entries(attributes)) if (selector.includes('[' + name + ']')) return {getAttribute: key => key === name ? value : null};
+    return href && selector.includes('a[href="' + href + '"]') ? {getAttribute: () => null} : null;
+  }});
+  const app = runtime({config: {...listed, formspreeEndpoint: 'https://formspree.io/f/abc123'}});
+  const click = target => { const event = {type: 'click', target}; app.document.dispatchEvent(event); return event; };
+  assert.equal(click(linkTo({'data-subschema-check-tracker-list': 'analytics'})).defaultPrevented, true);
+  assert.equal(app.byId('mc-trackers').hidden, false); assert.equal(app.document.activeElement, current(app, 'mc-trackers-analytics'));
+  click(linkTo({'data-subschema-check-privacy-request': ''})); assert.equal(app.byId('mc-requests').hidden, false);
+  click(linkTo({}, '#subschema-check-tracker-list')); assert.equal(app.byId('mc-trackers').hidden, false);
+  assert.equal(click(linkTo({})).defaultPrevented, undefined, 'other links are left alone');
+  app.window.location.hash = '#subschema-check-privacy-request'; app.window.dispatchEvent({type: 'hashchange'});
+  assert.equal(app.byId('mc-requests').hidden, false);
+  app.window.SubschemaCheck.openTrackerList('marketing'); assert.equal(app.document.activeElement, current(app, 'mc-trackers-marketing'));
+  app.window.SubschemaCheck.openPrivacyRequest(); assert.equal(app.byId('mc-requests').hidden, false);
+  app.window.subschemaCheckQueue.push(['open', 'trackers', 'functional']); assert.equal(app.document.activeElement, current(app, 'mc-trackers-functional'));
+  app.window.subschemaCheckQueue.push(['open']); assert.equal(app.byId('mc-preferences').hidden, false);
+  // A page address with the fragment opens the list once the banner starts.
+  const early = runtime({load: false, config: listed}); early.window.location.hash = '#subschema-check-tracker-list'; early.load();
+  assert.equal(early.byId('mc-dialog').open, true); assert.equal(early.byId('mc-trackers').hidden, false);
+  // Without a list or a request provider, the hooks leave the links to do what they would.
+  const bare = runtime({config: {}});
+  const event = {type: 'click', target: linkTo({'data-subschema-check-tracker-list': ''})}; bare.document.dispatchEvent(event);
+  assert.equal(event.defaultPrevented, undefined); assert.equal(bare.byId('mc-dialog').open, undefined);
+  bare.window.SubschemaCheck.openTrackerList(); assert.equal(bare.byId('mc-preferences').hidden, false, 'falls back to preferences');
+});
+
+test('a malformed tracker list fails closed and names the row', () => {
+  for (const [trackers, reason] of [
+    [{}, /trackers: must be a list of up to 100 trackers/],
+    [Array(101).fill({name: 'x', category: 'analytics'}), /up to 100/],
+    [[{name: 'ok', category: 'analytics'}, {name: 'x', category: 'analytics', id: 'y'}], /trackers: row 2: takes only name and category/],
+    [[{name: '', category: 'analytics'}], /row 1: name must be plain text up to 120 bytes/],
+    [[{name: 'x'.repeat(121), category: 'analytics'}], /row 1: name/],
+    [[{name: 'x', category: 'Social'}], /row 1: category must be a lowercase category name/],
+    [[{name: 'x', category: 'social'}], /trackers: row 1: category social is not necessary or one of the categories/]
+  ]) {
+    const app = runtime({config: {trackers}});
+    assert.ok(app.all.some(node => node.className === 'mc-error'));
+    assert.match(app.logs.find(entry => entry[0] === 'error')[1], reason);
+    assert.equal(current(app, 'mc-trackers-tab'), undefined, 'nothing is listed from invalid settings');
+  }
+});
+
+test('the region choice shows in the banner and the dialog with the detected region preselected', () => {
+  const regions = [
+    {id: 'gtm-explicit-eu', name: 'Europe, UK and similar', consentType: 'explicit_eu'},
+    {id: 'gtm-implicit-us', name: 'United States', consentType: 'implicit_us', defaultGranted: ['analytics']},
+    {id: 'gtm-explicit-us', name: 'US states with opt-in', consentType: 'explicit_us'}
+  ];
+  const app = runtime({mode: 'gtm', queue: [gtmConfig({regions, defaultRegion: 'gtm-implicit-us', text: {regionLabel: 'Where you are'}})]});
+  const banner = app.byId('mc-region-select'), inDialog = app.byId('mc-dialog-region-select');
+  assert.ok(app.byId('mc-preferences').contains(inDialog), 'the dialog has its own region choice');
+  assert.equal(banner.children.find(node => node.selected).value, 'gtm-implicit-us');
+  assert.equal(inDialog.children.find(node => node.selected).value, 'gtm-implicit-us');
+  assert.ok(app.text('Where you are'));
+  assert.equal(app.state().analytics, true, 'the detected opt-out region applies its default grant');
+  assert.equal(app.shared.values.get('micro_consent_v2:region'), undefined, 'a detected region is not saved');
+  inDialog.value = 'gtm-explicit-eu'; inDialog.dispatchEvent({type: 'change'});
+  assert.equal(app.window.SubschemaCheck.getRegion(), 'gtm-explicit-eu');
+  assert.equal(app.state().analytics, false, 'a correction to an opt-in region withdraws the default grant');
+  assert.equal(banner.value, 'gtm-explicit-eu', 'both choices agree');
+  assert.equal(app.shared.values.get('micro_consent_v2:region'), 'gtm-explicit-eu', 'the visitor’s own pick is kept');
+  const next = runtime({mode: 'gtm', shared: app.shared, queue: [gtmConfig({regions, defaultRegion: 'gtm-implicit-us'})]});
+  assert.equal(next.window.SubschemaCheck.getRegion(), 'gtm-explicit-eu', 'and wins over the location guess on later pages');
+  const one = runtime({config: {regions: regions.slice(0, 1)}});
+  assert.equal(one.byId('mc-region-select'), undefined); assert.equal(one.byId('mc-dialog-region-select'), undefined);
 });
