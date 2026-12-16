@@ -1304,8 +1304,6 @@
       row.appendChild(element('span', categoryLabel(category)));
       var tagList = tagNames(category);
       if (tagList.length) row.appendChild(element('span', t('categoryTags').split('{tags}').join(tagList.join(', ')), 'mc-category-tags'));
-      var cookies = declaredIn(category).map(function (entry) { return entry.name.trim() + ' (' + entry.provider.trim() + ', ' + entry.duration.trim() + ')'; });
-      if (cookies.length) row.appendChild(element('span', t('categoryCookies').split('{cookies}').join(cookies.join('; ')), 'mc-category-cookies'));
       fields.appendChild(row);
       // The category's trackers and cookies are one link away, in the tracker
       // list, so a long cookie list never crowds the choices. The link sits
