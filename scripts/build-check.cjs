@@ -231,13 +231,39 @@ async function build({projectDir = path.resolve(__dirname, '..'), outDir, expect
   // Body of the GitHub release. The release workflow adds the npm tarball's
   // checksum once `npm pack` has made it.
   const hostedName = minifier ? 'subschema-check.min.js' : 'subschema-check.js';
-  const sri = 'sha256-' + crypto.createHash('sha256').update(dist.get(hostedName)).digest('base64');
+  const sriOf = (name) => 'sha256-' + crypto.createHash('sha256').update(dist.get(name)).digest('base64');
+  const sri = sriOf(hostedName);
+  const cdnPath = manifest.name + '@' + version + '/dist/' + hostedName;
+  const scriptTag = (base, attributes) => '<script src="' + base + cdnPath + '" integrity="' + sri
+    + '" crossorigin="anonymous" referrerpolicy="no-referrer" ' + attributes + '></script>';
+  const adapterName = minifier ? 'gtm-consent-mode.min.js' : 'gtm-consent-mode.js';
   write('RELEASE_NOTES.md', [
     'CHECK by Subschema ' + version + ', the drop-in consent banner, packaged on its own. This is not an Aggregate release.',
     '',
     '- **npm:** `npm install --save-exact ' + manifest.name + '@' + version + '`',
-    '- **Hosted script:** `https://cdn.jsdelivr.net/npm/' + manifest.name + '@' + version + '/dist/' + hostedName + '` (also on unpkg), integrity `' + sri + '`',
+    '- **Hosted script:** `https://cdn.jsdelivr.net/npm/' + cdnPath + '` (also `https://unpkg.com/' + cdnPath + '`), integrity `' + sri + '`',
     '- **Manual download:** `' + zipName + '` below: the file, its checksum, the README with the standalone and GTM install snippets, the license, the no-compliance-guarantee notice and an editable config.',
+    '',
+    '### Script tags',
+    '',
+    'Standalone (load `consent-config.js` before it to change settings):',
+    '',
+    '```html',
+    scriptTag('https://cdn.jsdelivr.net/npm/', 'defer'),
+    '```',
+    '',
+    'Google Tag Manager mode (in `<head>`, beside the GTM snippet, with the CHECK GTM template):',
+    '',
+    '```html',
+    scriptTag('https://cdn.jsdelivr.net/npm/', 'async data-subschema-check-mode="gtm"'),
+    '```',
+    '',
+    'For unpkg, use `https://unpkg.com/' + cdnPath + '` with the same integrity value.',
+    '',
+    '| File | Integrity (SRI) |',
+    '| --- | --- |',
+    '| `dist/' + hostedName + '` | `' + sri + '` |',
+    '| `dist/' + adapterName + '` | `' + sriOf(adapterName) + '` |',
     '',
     '| File | SHA-256 |',
     '| --- | --- |',

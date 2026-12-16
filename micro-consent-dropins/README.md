@@ -53,6 +53,33 @@ policy to install a banner.
 The core loads `../css/consent-ui.css` relative to its own script URL and carries
 its nonce. If embedding the JavaScript inline, include the stylesheet explicitly.
 
+### Load it from a CDN
+
+Released versions are on npm as `@subschema/check`, so jsDelivr and unpkg serve
+them with no setup. The release file `dist/subschema-check.min.js` has the
+stylesheet built in, so it is the only file to load. Pin an exact version and
+add its integrity hash:
+
+```html
+<!-- Standalone -->
+<script src="/consent-config.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@subschema/check@<version>/dist/subschema-check.min.js"
+        integrity="sha256-<hash>" crossorigin="anonymous"
+        referrerpolicy="no-referrer" defer></script>
+
+<!-- Google Tag Manager mode, in <head> beside the GTM snippet -->
+<script src="https://cdn.jsdelivr.net/npm/@subschema/check@<version>/dist/subschema-check.min.js"
+        integrity="sha256-<hash>" crossorigin="anonymous"
+        referrerpolicy="no-referrer" async data-subschema-check-mode="gtm"></script>
+```
+
+`https://unpkg.com/@subschema/check@<version>/dist/subschema-check.min.js` is
+the same file with the same hash. Each release's notes on GitHub (tag
+`consent-v<version>`) and its README on npm have these tags filled in with the
+version and hash. A third-party CDN sees your visitors' IP addresses, so
+hosting the file on your own domain is the better choice when you can. See
+[`release/RELEASING.md`](release/RELEASING.md) for how releases are published.
+
 | Setting | Default and rules |
 | --- | --- |
 | `name` | `'Privacy choices'`. Shown in the title; 1–120 bytes. |
