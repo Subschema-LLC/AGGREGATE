@@ -20,6 +20,7 @@ use App\Service\Update\SystemCheck;
 use App\Service\Update\Toolchain;
 use App\Service\Update\UpdateJournal;
 use App\Service\UpdateSettings;
+use App\Tests\Support\NoLatestRelease;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\TestCase;
@@ -597,7 +598,7 @@ final class ApplicationUpdaterTest extends TestCase
         $cache = new ArrayAdapter();
         $clock = new MockClock();
         $installed = new InstalledRelease($this->project);
-        $releases = new ReleaseUpdateService($installed, new MockHttpClient([]), $cache, $clock, $settings, $features);
+        $releases = new ReleaseUpdateService($installed, new MockHttpClient([]), $cache, $clock, $settings, $features, new NoLatestRelease());
         $overrides = new LocalConfigOverrides($this->project);
         $journal = new UpdateJournal($this->project);
         $maintenance = new MaintenanceMode($this->project);

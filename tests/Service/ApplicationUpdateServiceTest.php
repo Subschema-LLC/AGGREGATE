@@ -11,6 +11,7 @@ use App\Service\InstalledRelease;
 use App\Service\ReleaseUpdateService;
 use App\Service\Update\LocalConfigOverrides;
 use App\Service\UpdateSettings;
+use App\Tests\Support\NoLatestRelease;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -750,7 +751,7 @@ final class ApplicationUpdateServiceTest extends TestCase
         $config = $this->createMock(AggregateConfigLoader::class);
         $config->method('all')->willReturn([]);
         $settings = new UpdateSettings($config);
-        $releases = new ReleaseUpdateService(new InstalledRelease($project), $client, $this->cache, $this->clock, $settings, new FeatureFlags($config));
+        $releases = new ReleaseUpdateService(new InstalledRelease($project), $client, $this->cache, $this->clock, $settings, new FeatureFlags($config), new NoLatestRelease());
 
         return new ApplicationUpdateService($project, $client, $this->cache, $this->clock, new FeatureFlags($config), '', $settings, $releases);
     }
