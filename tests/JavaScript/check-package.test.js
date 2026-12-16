@@ -123,7 +123,7 @@ test('the release build makes one self-contained file, the npm package, the zip 
   assert.ok(packageJson.files.includes('DISCLAIMER.md'), 'npm publishes DISCLAIMER.md');
   assert.deepEqual(fs.readFileSync(path.join(out, 'package/DISCLAIMER.md')),
     fs.readFileSync(path.join(projectDir, 'micro-consent-dropins/DISCLAIMER.md')));
-  for (const file of ['README.md', 'LICENSE', 'DISCLAIMER.md', 'src/js/consent-ui.js', 'src/css/consent-ui.css', 'src/consent-config.js', 'tools/fetch-subschema-check.sh']) {
+  for (const file of ['README.md', 'LICENSE', 'DISCLAIMER.md', 'src/js/consent-ui.js', 'src/css/consent-ui.css', 'src/consent-config.js', 'src/vendors.json', 'tools/fetch-subschema-check.sh']) {
     assert.ok(fs.existsSync(path.join(out, 'package', file)), 'package has ' + file);
   }
   const readme = fs.readFileSync(path.join(out, 'package/README.md'), 'utf8');

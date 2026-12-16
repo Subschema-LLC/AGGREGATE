@@ -143,6 +143,7 @@
 .mc-tracker-groups h3:focus-visible { outline: 2px solid var(--mc-accent); outline-offset: 3px; }
 .mc-tracker-groups ul { font-size: 0.8125rem; margin: 0; padding-left: 1.1rem; }
 .mc-tracker-groups li { margin: 0.15rem 0; }
+.mc-tracker-groups .mc-tracker-policy { margin-left: 0.4rem; }
 .mc-tracker-state { font-weight: 400; opacity: 0.8; }
 .mc-root .mc-tracker-cookies { font-size: 0.8125rem; font-weight: 600; margin: 0.4rem 0 0.15rem; }
 /* In the dialog the region choice sits above the intro, clear of nothing. */

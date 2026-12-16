@@ -114,10 +114,30 @@
     "trackerListEmpty": "Nothing is listed in this category.",
     "trackerListAllowed": "Allowed now",
     "trackerListDenied": "Not allowed now",
-    "trackerListCookies": "Cookies and storage"
+    "trackerListCookies": "Cookies and storage",
+    "trackerListPolicy": "Cookies and privacy"
   };
+  // Tracker vendors a trackers row can name by id instead of typing its name,
+  // category and policy link. vendors.json is the source; this is its copy.
+  // BEGIN built-in vendors: generated from vendors.json by scripts/sync-check-vendors.cjs. Edit vendors.json, not this block.
+  var builtInVendors = {
+    "google-tag-manager": {"name":"Google Tag Manager","category":"necessary","policyUrl":"https://policies.google.com/privacy"},
+    "google-analytics": {"name":"Google Analytics","category":"analytics","policyUrl":"https://policies.google.com/technologies/cookies"},
+    "google-ads": {"name":"Google Ads","category":"marketing","policyUrl":"https://policies.google.com/technologies/cookies"},
+    "youtube": {"name":"YouTube embedded videos","category":"marketing","policyUrl":"https://policies.google.com/technologies/cookies"},
+    "meta-pixel": {"name":"Meta Pixel","category":"marketing","policyUrl":"https://www.facebook.com/privacy/policies/cookies/"},
+    "linkedin-insight-tag": {"name":"LinkedIn Insight Tag","category":"marketing","policyUrl":"https://www.linkedin.com/legal/cookie-policy"},
+    "microsoft-clarity": {"name":"Microsoft Clarity","category":"analytics","policyUrl":"https://learn.microsoft.com/en-us/clarity/setup-and-installation/clarity-cookies"},
+    "microsoft-advertising": {"name":"Microsoft Advertising (UET tag)","category":"marketing","policyUrl":"https://www.microsoft.com/en-us/privacy/privacystatement#maincookiessimilartechnologiesmodule"},
+    "hubspot": {"name":"HubSpot tracking code","category":"analytics","policyUrl":"https://knowledge.hubspot.com/privacy-and-consent/what-cookies-does-hubspot-set-in-a-visitor-s-browser"},
+    "tiktok-pixel": {"name":"TikTok Pixel","category":"marketing","policyUrl":"https://www.tiktok.com/legal/page/global/tiktok-website-cookies-policy/en"},
+    "pinterest-tag": {"name":"Pinterest Tag","category":"marketing","policyUrl":"https://policy.pinterest.com/en/cookies"},
+    "snap-pixel": {"name":"Snap Pixel","category":"marketing","policyUrl":"https://www.snap.com/privacy/cookie-information"},
+    "x-pixel": {"name":"X Pixel","category":"marketing","policyUrl":"https://help.x.com/en/rules-and-policies/x-cookies"}
+  };
+  // END built-in vendors
   // Labels allow 120 UTF-8 bytes; paragraphs and messages allow 1,000.
-  var labelKeys = ["declarationCaption", "declarationName", "declarationProvider", "declarationCategory", "declarationPurpose", "declarationDuration", "declarationNecessary", "categoryCookies", "categoryTrackersLink", "regionLabel", "trackersTab", "trackerListLink", "requestLink", "trackerListNoConsent", "trackerListAllowed", "trackerListDenied", "trackerListCookies", "title", "privacyLink", "reject", "accept", "manage", "save", "reopen", "close", "dismiss", "dismissReject", "settingsLabel", "preferencesTab", "requestsTab", "categoriesLegend", "categories", "categoryTags", "requestEmail", "requestType", "requestAccess", "requestDelete", "requestCorrect", "requestOptOut", "requestMessage", "requestSubmit"];
+  var labelKeys = ["declarationCaption", "declarationName", "declarationProvider", "declarationCategory", "declarationPurpose", "declarationDuration", "declarationNecessary", "categoryCookies", "categoryTrackersLink", "regionLabel", "trackersTab", "trackerListLink", "requestLink", "trackerListNoConsent", "trackerListAllowed", "trackerListDenied", "trackerListCookies", "trackerListPolicy", "title", "privacyLink", "reject", "accept", "manage", "save", "reopen", "close", "dismiss", "dismissReject", "settingsLabel", "preferencesTab", "requestsTab", "categoriesLegend", "categories", "categoryTags", "requestEmail", "requestType", "requestAccess", "requestDelete", "requestCorrect", "requestOptOut", "requestMessage", "requestSubmit"];
   var themeDefaults = {background: '#FFFFFF', text: '#202124', accent: '#2459B8', border: '#202124', buttonBackground: '#FFFFFF', buttonText: '#202124', buttonBorder: '#202124'};
   var buttonNames = ['reject', 'accept', 'manage'];
   var reopenPositions = ['bottom-left', 'bottom-right', 'hidden'];
@@ -239,19 +259,46 @@
         || fail(label + 'category must be a lowercase category name');
     });
   }
-  // Trackers the operator lists by name, such as the other tags in a GTM
-  // container, which the template cannot read for itself. Listed only.
+  // Trackers the operator lists, such as the other tags in a GTM container,
+  // which the template cannot read for itself. Listed only. A row names a
+  // built-in vendor, types its own name and category, or both: what the row
+  // types wins over the vendor's name, category and policy link.
+  var trackerKeys = ['vendor', 'name', 'category', 'url'];
+  function builtInVendor(id) {
+    return typeof id === 'string' && Object.prototype.hasOwnProperty.call(builtInVendors, id) ? builtInVendors[id] : null;
+  }
   function validTrackers(value) {
     if (!Array.isArray(value) || value.length > 100) return fail('must be a list of up to 100 trackers');
     return value.every(function (row, index) {
       var label = 'row ' + (index + 1) + ': ';
       var entries = record(row) ? names(row) : null;
-      if (!entries || !entries.every(function (key) { return key === 'name' || key === 'category'; })) return fail(label + 'takes only name and category');
-      if (!boundedText(own(row, 'name'), 120, false)) return fail(label + 'name must be plain text up to 120 bytes');
-      var category = own(row, 'category');
-      return (typeof category === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(category) && reserved.indexOf(category) === -1)
-        || fail(label + 'category must be a lowercase category name');
+      if (!entries || !entries.every(function (key) { return trackerKeys.indexOf(key) !== -1; })) return fail(label + 'takes only vendor, name, category and url');
+      var vendor = own(row, 'vendor'), name = own(row, 'name'), category = own(row, 'category'), url = own(row, 'url');
+      if (vendor !== absent && (typeof vendor !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(vendor))) {
+        return fail(label + 'vendor must be a vendor id such as google-analytics');
+      }
+      var known = builtInVendor(vendor === absent ? null : vendor);
+      if (name === absent && !known) return fail(label + (vendor === absent ? 'needs a name, or a vendor' : 'vendor ' + vendor + ' is not a built-in vendor, so the row needs a name and a category'));
+      if (name !== absent && !boundedText(name, 120, false)) return fail(label + 'name must be plain text up to 120 bytes');
+      if (category === absent && !known) return fail(label + (vendor === absent ? 'needs a category' : 'vendor ' + vendor + ' is not a built-in vendor, so the row needs a name and a category'));
+      if (category !== absent && !(typeof category === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(category) && reserved.indexOf(category) === -1)) {
+        return fail(label + 'category must be a lowercase category name');
+      }
+      return url === absent || (url !== '' && policyUrl(url)) || fail(label + 'url must be an https:// address without a user name or password');
     });
+  }
+  // A valid row with the vendor's values filled in where the row has none.
+  function resolveTracker(row) {
+    var vendorId = own(row, 'vendor'), name = own(row, 'name'), category = own(row, 'category'), url = own(row, 'url');
+    var vendor = builtInVendor(vendorId) || {};
+    var entry = {
+      name: (name !== absent ? name : vendor.name).trim(),
+      category: category !== absent ? category : vendor.category,
+      url: url !== absent ? url : vendor.policyUrl || ''
+    };
+    if (vendorId !== absent) entry.vendor = vendorId;
+    if (category === absent) entry.vendorCategory = true;
+    return entry;
   }
   // The first three are current; explicit and implicit are older names.
   var consentTypes = ['implicit_us', 'explicit_us', 'explicit_eu', 'explicit', 'implicit'];
@@ -396,10 +443,13 @@
         problem('declaration: row ' + (index + 1) + ': category ' + row.category + ' is not necessary or one of the categories (' + parsed.categories.join(', ') + ')');
       }
     });
+    parsed.trackers = parsed.trackers.map(resolveTracker);
     parsed.trackers.forEach(function (row, index) {
       if (row.category !== 'necessary' && parsed.categories.indexOf(row.category) === -1) {
-        problem('trackers: row ' + (index + 1) + ': category ' + row.category + ' is not necessary or one of the categories (' + parsed.categories.join(', ') + ')');
+        problem('trackers: row ' + (index + 1) + ': category ' + row.category + (row.vendorCategory ? ' (vendor ' + row.vendor + '’s default; set category on the row to use another)' : '')
+          + ' is not necessary or one of the categories (' + parsed.categories.join(', ') + ')');
       }
+      delete row.vendorCategory;
     });
     // Invalid settings deny everything, so no tag is listed or started.
     if (!validConfig) { parsed.externalTags = []; parsed.declaration = []; parsed.trackers = []; }
@@ -1322,13 +1372,16 @@
   function hasTrackerList() {
     return validConfig && (config.trackers.length > 0 || config.externalTags.length > 0 || config.declaration.length > 0);
   }
+  // Each name once, with the first policy link a row with that name gives.
   function trackerNames(category) {
-    var list = [];
+    var list = [], links = [];
     config.trackers.concat(config.externalTags).forEach(function (row) {
-      var name = row.name.trim();
-      if (row.category === category && list.indexOf(name) === -1) list.push(name);
+      var name = row.name.trim(), at = list.indexOf(name);
+      if (row.category !== category) return;
+      if (at === -1) { list.push(name); links.push(row.url || ''); }
+      else if (!links[at] && row.url) links[at] = row.url;
     });
-    return list;
+    return list.map(function (name, index) { return {name: name, url: links[index]}; });
   }
   function listedIn(category) { return trackerNames(category).length > 0 || declaredIn(category).length > 0; }
   function renderTrackers() {
@@ -1344,7 +1397,19 @@
       var names = trackerNames(category), cookies = declaredIn(category);
       if (names.length || !cookies.length) {
         var list = element('ul');
-        (names.length ? names : [t('trackerListEmpty')]).forEach(function (name) { list.appendChild(element('li', name)); });
+        if (!names.length) list.appendChild(element('li', t('trackerListEmpty')));
+        names.forEach(function (entry) {
+          var item = element('li', entry.name);
+          // The vendor's own page on its cookies, opened in a new tab so the
+          // dialog and its choices stay put.
+          if (entry.url) {
+            var policy = element('a', t('trackerListPolicy'), 'mc-tracker-policy');
+            policy.href = entry.url; policy.target = '_blank'; policy.rel = 'noopener noreferrer'; policy.referrerPolicy = 'no-referrer';
+            policy.setAttribute('aria-label', entry.name + ': ' + t('trackerListPolicy'));
+            item.appendChild(policy);
+          }
+          list.appendChild(item);
+        });
         trackerBody.appendChild(list);
       }
       if (cookies.length) {
