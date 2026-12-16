@@ -57,15 +57,18 @@ its nonce. If embedding the JavaScript inline, include the stylesheet explicitly
 | `storageKey` | `'micro_consent_v2'`. Use a unique key per website on one origin. |
 | `aggregateNamespace` | `'Aggregate'`. Used by the optional tracker bridge. |
 | `text` | Default wording. Each key replaces one piece of text; see [wording, colors and buttons](#wording-colors-and-buttons). |
-| `theme` | Default colors. |
+| `theme` | Default colors. Colors that fail the contrast check are left out with a console warning; the rest of the settings still apply. |
 | `buttons` | `{show: ['reject', 'accept', 'manage'], reopen: 'bottom-left'}`. |
 | `layout` | `'card'`. Or `'bar'`; see [layout and other tags](#layout-and-other-tags). |
 | `externalTags` | `[]`. Tags your website loads itself; see [layout and other tags](#layout-and-other-tags). |
 | `declaration` | `[]`. Cookies and similar storage, at most 100 rows; see [cookie declaration](#cookie-declaration). |
+| `trackers` | `[]`. Trackers listed by name, at most 100; see [tracker list](#tracker-list). |
 | `gtmWaitMs` | `2000`. Only in [GTM mode](#google-tag-manager-mode): how long to wait for the template before this page config takes over; 0–30000. |
 
 An unknown or invalid setting keeps every optional category denied and shows a
-configuration error in the banner, so check the page after editing.
+configuration error in the banner, so check the page after editing. The one
+exception is `theme`: colors that fail are left out with a console warning, and
+the banner keeps its default colors.
 
 Every optional category starts denied. Visitors can accept, reject, save a
 selection, or reopen preferences. The preference record uses the configured
@@ -117,7 +120,11 @@ is still read.
   page config, or without one the denied error banner, starts at once.
 - **Region comes only from configuration.** The banner never detects location.
   The template passes the region GTM resolved; a standalone page lists its own
-  `regions`. Without them every visitor gets the opt-in banner.
+  `regions`. Without them every visitor gets the opt-in banner. With two or more
+  regions, the banner and the preferences both show a region choice with the
+  configured `defaultRegion` preselected, so a visitor can correct a wrong
+  location guess. Only a visitor's own pick is saved, and it wins over the
+  default on later pages.
 
 The template talks to the banner through `window.subschemaCheckQueue`, an array
 used like `dataLayer`. Anything may push to it before or after the banner loads;
@@ -127,7 +134,8 @@ queued commands run in order, and later pushes run at once:
 (window.subschemaCheckQueue = window.subschemaCheckQueue || []).push(
   ['onChange', function (state) { /* same state as getState() */ }],
   ['alias', 'SiteConsent'], // also expose the API as window.SiteConsent
-  ['open']                  // open the preferences
+  ['open'],                 // open the preferences
+  ['open', 'trackers', 'analytics'] // the tracker list at a category ('requests' for the form)
 );
 ```
 
@@ -151,8 +159,8 @@ or `necessary` for storage that needs no choice; `name`, `provider` and
 `duration` are up to 120 bytes and `purpose` up to 1000. Any other shape is an
 invalid setting.
 
-The preferences list each row under its category ("Cookies and storage: _ga
-(Google, 2 years)"). On a cookie policy page, any element with the
+The [tracker list](#tracker-list) shows each row under its category ("_ga
+(Google, 2 years): Distinguishes visitors…"). On a cookie policy page, any element with the
 `data-consent-declaration` attribute gets the full table, necessary storage
 first, replacing what the element held:
 
@@ -162,9 +170,53 @@ first, replacing what the element held:
 
 The table's wording uses the text keys `declarationCaption`, `declarationName`,
 `declarationProvider`, `declarationCategory`, `declarationPurpose`,
-`declarationDuration`, `declarationNecessary` and `categoryCookies` (which must
-keep `{cookies}`). These keys are set in `SubschemaCheckConfig` or the template;
-the server's wording settings do not include them yet.
+`declarationDuration` and `declarationNecessary`. `categoryCookies` (which must
+keep `{cookies}`) is still accepted but no longer shown: cookies moved from under
+each checkbox to the tracker list. These keys are set in `SubschemaCheckConfig`
+or the template; the server's wording settings do not include them yet.
+
+## Tracker list
+
+As in Aggregate's built-in banner, the preferences dialog has a **Trackers** tab
+whenever `trackers`, `externalTags` or `declaration` lists anything. It groups
+what those settings name by category, "Runs without a consent choice" first,
+and says whether each category is allowed now. It reads only the settings, so it
+sends nothing.
+
+```javascript
+trackers: [
+  {name: 'Google Analytics 4', category: 'analytics'},
+  {name: 'Meta Pixel', category: 'marketing'}
+]
+```
+
+Each row takes exactly `name` (up to 120 bytes) and `category` (a configured
+category, or `necessary`). Listing a tracker does not load or block it; use
+`externalTags` or your tag manager's consent settings for that. A name in both
+`trackers` and `externalTags` is listed once.
+
+The banner cannot see the rest of your page or your GTM container, so the list
+holds only what you type into these settings, and its intro says it may not be
+complete.
+
+Visitors reach it from "Trackers on this website" in the banner's footer (beside
+"Make a privacy request" when a request form is set), and from "Trackers and
+cookies" under each category that lists something, which opens the tab at that
+category. Your own pages can open it, and the request form, without a script:
+
+```html
+<a href="#subschema-check-tracker-list">Trackers on this website</a>
+<button type="button" data-subschema-check-tracker-list="marketing">Advertising trackers</button>
+<a href="#subschema-check-privacy-request">Make a privacy request</a>
+<button type="button" data-subschema-check-privacy-request>Privacy request</button>
+```
+
+A page address ending in either fragment opens it on load and when the fragment
+changes. A hook whose tab is off (nothing listed, or no request provider) leaves
+the link alone. The wording keys are `trackersTab`, `trackerListLink`,
+`requestLink`, `trackerListIntro`, `trackerListNoConsent`, `trackerListEmpty`,
+`trackerListAllowed`, `trackerListDenied`, `trackerListCookies` and
+`categoryTrackersLink`; `regionLabel` labels the region choice.
 
 ## Wording, colors and buttons
 
@@ -181,8 +233,10 @@ same rules:
 - **`theme`** sets `background`, `text`, `accent` (links, focus, checkboxes),
   `border`, `buttonBackground`, `buttonText` and `buttonBorder` as `'#RRGGBB'`.
   Text, links and button labels need 4.5:1 contrast against their background,
-  and buttons need a background or border with 3:1 against the banner. Every
-  button shares these colors, so no choice is styled to look preferred.
+  and buttons need a background or border with 3:1 against the banner; colors
+  left out count at their defaults. Colors that fail are left out as a set, with
+  a console warning that gives the ratio. Every button shares these colors, so no
+  choice is styled to look preferred.
 - **`buttons.show`** lists the banner's buttons in order, from `'reject'`,
   `'accept'` and `'manage'` (which opens the preferences). `reject` is required,
   plus `accept` or `manage`. The preferences dialog shows the same buttons with
@@ -437,6 +491,8 @@ const unsubscribe = window.SubschemaCheck.subscribe(function (choices) {
 });
 window.SubschemaCheck.open();
 window.SubschemaCheck.openRequests(); // Request UI is available only with a valid endpoint.
+window.SubschemaCheck.openPrivacyRequest(); // The same, by the built-in banner's name.
+window.SubschemaCheck.openTrackerList('marketing'); // The tracker list, optionally at a category.
 unsubscribe();
 ```
 
