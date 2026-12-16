@@ -98,6 +98,9 @@ test('the release build makes one self-contained file, the npm package, the zip 
 
   const bundle = fs.readFileSync(path.join(out, 'dist/subschema-check.js'), 'utf8');
   assert.match(bundle.split('\n')[0], new RegExp('^/\\*! ' + escapeRegExp(manifest.name) + ' ' + escapeRegExp(version) + ' .*SPDX-License-Identifier: AGPL-3\\.0-only'));
+  assert.match(bundle.split('\n')[0], /Not legal advice; no guarantee of compliance with any law: see DISCLAIMER\.md \*\/$/);
+  assert.match(bundle, /CHECK by Subschema is not legal advice and does not guarantee compliance with any law; see DISCLAIMER\.md\./,
+    'the core keeps its own notice line');
   const declaration = bundle.match(/^ {2}var microConsentStyles = (".*");$/m);
   assert.ok(declaration, 'the stylesheet is inlined into the declaration the core reads');
   assert.equal(JSON.parse(declaration[1]), fs.readFileSync(path.join(projectDir, 'micro-consent-dropins/css/consent-ui.css'), 'utf8'));
@@ -117,7 +120,10 @@ test('the release build makes one self-contained file, the npm package, the zip 
   const packageJson = JSON.parse(fs.readFileSync(path.join(out, 'package/package.json'), 'utf8'));
   assert.equal(packageJson.name, manifest.name); assert.equal(packageJson.version, version);
   assert.equal(packageJson.license, 'AGPL-3.0-only');
-  for (const file of ['README.md', 'LICENSE', 'src/js/consent-ui.js', 'src/css/consent-ui.css', 'src/consent-config.js', 'tools/fetch-subschema-check.sh']) {
+  assert.ok(packageJson.files.includes('DISCLAIMER.md'), 'npm publishes DISCLAIMER.md');
+  assert.deepEqual(fs.readFileSync(path.join(out, 'package/DISCLAIMER.md')),
+    fs.readFileSync(path.join(projectDir, 'micro-consent-dropins/DISCLAIMER.md')));
+  for (const file of ['README.md', 'LICENSE', 'DISCLAIMER.md', 'src/js/consent-ui.js', 'src/css/consent-ui.css', 'src/consent-config.js', 'tools/fetch-subschema-check.sh']) {
     assert.ok(fs.existsSync(path.join(out, 'package', file)), 'package has ' + file);
   }
   const readme = fs.readFileSync(path.join(out, 'package/README.md'), 'utf8');
@@ -131,7 +137,7 @@ test('the release build makes one self-contained file, the npm package, the zip 
   assert.equal(fs.readFileSync(path.join(out, zipName + '.sha256'), 'utf8'), sha256(archive) + '  ' + zipName + '\n');
   const entries = readZip(archive);
   const folder = 'subschema-check-' + version + '/';
-  for (const file of ['subschema-check.js', 'subschema-check.js.sha256', 'LICENSE', 'README.md', 'consent-config.js', 'consent.lock', 'fetch-subschema-check.sh']) {
+  for (const file of ['subschema-check.js', 'subschema-check.js.sha256', 'LICENSE', 'DISCLAIMER.md', 'README.md', 'consent-config.js', 'consent.lock', 'fetch-subschema-check.sh']) {
     assert.ok(entries.has(folder + file), 'zip has ' + file);
   }
   assert.equal(entries.get(folder + 'subschema-check.js').toString('utf8'), bundle);
@@ -170,6 +176,7 @@ test('the minified release file keeps its license header and still starts', {ski
   const minified = fs.readFileSync(path.join(out, 'dist/subschema-check.min.js'), 'utf8');
   assert.match(minified, /^\/\*! @/);
   assert.match(minified, /SPDX-License-Identifier: AGPL-3\.0-only/);
+  assert.match(minified, /no guarantee of compliance with any law: see DISCLAIMER\.md/);
   assert.ok(minified.length < fs.statSync(path.join(out, 'dist/subschema-check.js')).size);
   assert.equal(api(runBanner(minified)).getState().analytics, false);
   const lock = readZip(fs.readFileSync(path.join(out, 'subschema-check-' + manifest.version + '.zip')))

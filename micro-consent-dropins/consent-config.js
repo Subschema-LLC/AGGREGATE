@@ -1,4 +1,4 @@
-/*! SPDX-License-Identifier: AGPL-3.0-only; see LICENSE in the source repository. */
+/*! SPDX-License-Identifier: AGPL-3.0-only; see LICENSE in the source repository. CHECK by Subschema is not legal advice and does not guarantee compliance with any law; see DISCLAIMER.md. */
 /*
  * CHECK by Subschema (MicroConsent) settings: the one place to configure the
  * standalone banner.

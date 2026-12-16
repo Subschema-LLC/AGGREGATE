@@ -6,6 +6,13 @@ run on a static website without the server, the built-in consent manager, Google
 Formspree or GRANT. Optional adapters connect its choices to the tracker/tag manager or
 to Google Consent Mode signals. Install one consent manager per page.
 
+**No compliance guarantee.** CHECK is a tool built with privacy best practices
+in mind. It is not legal advice and does not guarantee compliance with the GDPR,
+the CCPA/CPRA, CIPA or any other law. The organization that deploys it is
+responsible for its website's compliance, with its own legal counsel reviewing
+its configuration, privacy notice and cookie list. Read
+[DISCLAIMER.md](DISCLAIMER.md) before you deploy.
+
 **These examples are engineering guidance, not legal advice.** Choosing a region
 or installing a banner does not establish compliance. The
 [regional guide](../docs/CONSENT-REGIONS.md) explains conservative configurations,
@@ -21,6 +28,7 @@ reviewed exceptions, and limits. This option is separate from the built-in
 | `css/consent-ui.css` | Standalone presentation; loaded relative to the core script |
 | `js/aggregate-consent.js` | Optional tracker and tag-manager bridge |
 | `js/gtm-consent-mode.js` | Optional Google Consent Mode signal adapter; never loads Google |
+| `DISCLAIMER.md` | No compliance guarantee: what CHECK is and isn't, and who is responsible for compliance |
 
 Host the folder with its relative directories intact. Matching `.min.js` files
 are optional; the readable sources work without a build.

@@ -29,6 +29,7 @@
     "src/",
     "tools/",
     "README.md",
+    "DISCLAIMER.md",
     "LICENSE"
   ],
   "sideEffects": true,
