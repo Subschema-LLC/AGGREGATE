@@ -217,16 +217,23 @@ test('--write-container uses the vendor column when the CHECK template has one',
   const data = exported();
   const template = data.containerVersion.customTemplate.find(item => item.templateId === '10');
   const fields = [{type: 'GROUP', name: 'declarationGroup', subParams: [{type: 'SIMPLE_TABLE', name: 'trackers',
-    simpleTableColumns: [{name: 'vendor'}, {name: 'name'}, {name: 'category'}]}]}];
+    simpleTableColumns: [{name: 'vendor'}, {name: 'name'}, {name: 'category'}, {name: 'url'}]}]}];
   template.templateData = template.templateData.replace(/___TEMPLATE_PARAMETERS___\n[^\n]*\n/, '___TEMPLATE_PARAMETERS___\n' + JSON.stringify(fields) + '\n');
+  const check = data.containerVersion.tag.find(tag => tag.name === 'CHECK by Subschema');
+  check.parameter.find(item => item.key === 'trackers').list.push({type: 'map', map: [
+    {type: 'template', key: 'vendor', value: 'none'}, {type: 'template', key: 'name', value: 'Chat widget'},
+    {type: 'template', key: 'category', value: 'functional'}, {type: 'template', key: 'url', value: ''}]});
   const result = tool.buildRows(tool.readContainer(data), tool.loadVendors(vendorFile));
-  assert.deepEqual(result.columns, ['vendor', 'name', 'category']);
+  assert.deepEqual(result.columns, ['vendor', 'name', 'category', 'url']);
+  assert.ok(result.kept.every(row => row.vendor !== 'none'), '"none" is no vendor id');
   const filled = tool.fillContainer(data, result);
   const table = filled.containerVersion.tag.find(tag => tag.name === 'CHECK by Subschema').parameter.find(item => item.key === 'trackers');
   const rows = table.list.map(item => Object.fromEntries(item.map.map(entry => [entry.key, entry.value])));
   assert.deepEqual(rows[0], {name: 'Meta Pixel', category: 'marketing'}, 'a typed row is written back as it was');
-  assert.deepEqual(rows[1], {vendor: 'google-tag-manager', name: 'Google Tag Manager', category: 'necessary'});
-  assert.ok(rows.some(row => row.vendor === 'google-analytics' && row.category === 'marketing'));
+  assert.deepEqual(rows[1], {vendor: 'none', name: 'Chat widget', category: 'functional', url: ''}, 'a "none" vendor row is kept as typed');
+  assert.deepEqual(rows[2], {vendor: 'google-tag-manager', name: '', category: '', url: ''}, 'blank name, category and link use the vendor\'s');
+  assert.ok(rows.some(row => row.vendor === 'google-analytics' && row.category === 'marketing'), 'a category other than the vendor\'s is typed');
+  assert.ok(rows.some(row => row.vendor === 'google-analytics' && row.category === ''));
 });
 
 test('a typed row with a vendor id keeps that vendor out of the new rows', () => {

@@ -272,7 +272,9 @@ function checkTags(container) {
 function tableRows(tag) {
   const table = parameter(tag, 'trackers');
   const list = table && Array.isArray(table.list) ? table.list : [];
+  // The template's Vendor dropdown stores "none" for a row with no vendor.
   return list.map(item => ({item, values: mapEntries(item)}))
+    .map(({item, values}) => ({item, values: values.vendor === 'none' ? Object.assign({}, values, {vendor: ''}) : values}))
     .filter(({values}) => ['vendor', 'name'].some(key => typeof values[key] === 'string' && values[key].trim()))
     .map(({item, values}) => {
       const row = {};
@@ -450,12 +452,20 @@ function fillContainer(exported, result) {
   const copy = JSON.parse(JSON.stringify(exported));
   const version = copy.containerVersion && typeof copy.containerVersion === 'object' ? copy.containerVersion : copy;
   const tag = version.tag.find(item => item && item.name === result.checkTag);
-  // Every column the table has is filled (vendor id, the vendor's name, the
-  // category), since a template may require name and category; a typed name
-  // and category equal to the vendor's change nothing in the banner.
+  // With a vendor column (template PR 7 and later), a new row names the
+  // vendor and leaves name and url blank, so the banner uses the vendor's own;
+  // category is typed only when it differs from the vendor's default. Without
+  // one, the row gives the vendor's name and category, which that template
+  // requires. Every column the table has gets a value, blank or not.
+  const hasVendor = result.columns.indexOf('vendor') !== -1;
+  const value = (row, column) => {
+    if (!hasVendor) return column === 'name' ? row.name : column === 'category' ? row.category : '';
+    if (column === 'vendor') return row.vendor;
+    if (column === 'category') return row.category === row.vendorCategory ? '' : row.category;
+    return '';
+  };
   const added = result.rows.map(row => ({type: 'map', map: result.columns
-    .filter(column => ['vendor', 'name', 'category'].indexOf(column) !== -1)
-    .map(column => ({type: 'template', key: column, value: row[column]}))}));
+    .map(column => ({type: 'template', key: column, value: value(row, column)}))}));
   const table = {
     type: 'list',
     key: 'trackers',

@@ -316,8 +316,11 @@ your computer, reads local files only and sends nothing.
      table changes: rows already in that table stay first, exactly as typed,
      and new vendors follow. A vendor already in the table, by vendor id or
      name, is not added again, so the table still adds to and overrides the
-     script. New rows give the vendor's name and category, and its vendor id
-     too when the template's table has a vendor column. Import the
+     script. When the template's table has a Vendor column, a new row picks
+     the vendor and leaves Name and Policy link blank, so the banner uses the
+     vendor's own; Category is typed only when it differs from the vendor's
+     default. An older table without that column gets the vendor's name and
+     category instead. Import the
      file with **Admin > Import Container**, into a new workspace, with
      **Merge** and **Overwrite conflicting tags, triggers and variables**, and
      check the change list GTM shows before you publish. If the container has
