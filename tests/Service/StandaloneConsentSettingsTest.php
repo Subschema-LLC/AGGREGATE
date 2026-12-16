@@ -242,7 +242,7 @@ final class StandaloneConsentSettingsTest extends TestCase
         self::assertSame([
             'name' => 'Independent', 'privacyPolicyUrl' => '', 'formspreeEndpoint' => '',
             'categories' => ['analytics', 'functional', 'marketing'], 'respectGpc' => true,
-            'consentLifetimeDays' => 180, 'revision' => '1', 'storageKey' => 'micro_consent_v2:'.$this->firstId,
+            'consentLifetimeDays' => 180, 'revision' => '1', 'storageKey' => 'check_consent_v1:'.$this->firstId,
         ], $this->settings->browserConfig($this->firstId));
         self::assertNotSame($this->settings->browserConfig($this->firstId)['storageKey'], $this->settings->browserConfig($this->secondId)['storageKey']);
     }
