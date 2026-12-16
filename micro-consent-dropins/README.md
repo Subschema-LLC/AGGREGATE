@@ -326,14 +326,16 @@ banner pushes two events to it, after its own Consent Mode update:
 {event: 'check_consent_ready',
  check_consent: {analytics: false, functional: false, marketing: false, doNotSell: false, gpc: false},
  check_consent_mode: {analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
-   functionality_storage: 'denied', personalization_storage: 'denied', security_storage: 'granted'}}
+   functionality_storage: 'denied', personalization_storage: 'denied', security_storage: 'granted'},
+ check_consent_page_view_id: '3f9c0b1e7a5d4c2b8e6f0a1d2c3b4a59'}
 
 {event: 'check_consent_update',
  check_consent: {analytics: true, functional: false, marketing: false, doNotSell: false, gpc: false},
  check_consent_previous: {analytics: false, functional: false, marketing: false, doNotSell: false, gpc: false},
  check_consent_newly_granted: {analytics: true, functional: false, marketing: false},
  check_consent_reason: 'choice', // choice, other_tab, region, config, expired or browser_signal
- check_consent_mode: {analytics_storage: 'granted', /* … */}}
+ check_consent_mode: {analytics_storage: 'granted', /* … */},
+ check_consent_page_view_id: '3f9c0b1e7a5d4c2b8e6f0a1d2c3b4a59'}
 ```
 
 `check_consent_newly_granted` is true for a category only the first time it goes
@@ -341,6 +343,11 @@ from denied to granted on this page. A category granted in the ready event, or
 granted earlier on the page, is never flagged again, so a visitor who grants,
 withdraws and grants again sets it once. `check_consent_mode` uses the same
 mapping as the GTM template's Consent Mode updates.
+
+`check_consent_page_view_id` is 32 random hex digits, the same on the ready
+event and every update from one page load and new on the next. It is never
+stored and identifies no visitor or device. Send it with page views to spot
+duplicates (see below).
 
 No `dataLayer` is created when the page has none. If GTM's snippet comes after the
 banner's script, the ready event is pushed once the page is parsed, or at the
@@ -368,6 +375,30 @@ Which trigger you need depends on how the GA4 tag treats consent:
   A visitor who already allowed analytics gets the page view from the first
   trigger; one who allows it later on the page gets it once from the second.
   The two can't both fire on one page view.
+
+### Find duplicate page views with the page view ID
+
+1. In GTM, add a Data Layer Variable named `check_consent_page_view_id` (version 2).
+2. In the GA4 tag that sends the page view, add an event parameter
+   `page_view_id` set to that variable.
+3. In GA4, go to Admin, then Data display, then Custom definitions, and create a
+   custom dimension with the Event scope and the event parameter `page_view_id`.
+   GA4 starts filling it from the day you create it, not for earlier data.
+4. In the BigQuery export, any `page_view_id` with more than one `page_view` is a
+   duplicate:
+
+```sql
+SELECT (SELECT value.string_value FROM UNNEST(event_params) WHERE key = 'page_view_id') AS page_view_id,
+       COUNT(*) AS page_views
+FROM `project.analytics_123456789.events_*`
+WHERE event_name = 'page_view'
+GROUP BY page_view_id
+HAVING page_view_id IS NOT NULL AND COUNT(*) > 1
+```
+
+Each page load has its own ID, so GA4's standard reports group it under
+"(other)" on busy sites. Use it in BigQuery or in explorations, not as a report
+dimension.
 
 Don't also trigger page views on `micro_consent_update` or on a plain
 `check_consent_update` without the `newly_granted` condition: each can repeat on

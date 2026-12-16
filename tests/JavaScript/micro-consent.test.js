@@ -759,8 +759,9 @@ test('standalone pushes the ready event once and deduplicated changes to an exis
   const denied = {analytics: false, functional: false, marketing: false, doNotSell: false, gpc: false};
   const deniedMode = {analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
     functionality_storage: 'denied', personalization_storage: 'denied', security_storage: 'granted'};
+  const pageViewId = app.window.dataLayer[0].check_consent_page_view_id;
   assert.deepEqual(clean(app.window.dataLayer), [
-    {event: 'check_consent_ready', check_consent: denied, check_consent_mode: deniedMode},
+    {event: 'check_consent_ready', check_consent: denied, check_consent_mode: deniedMode, check_consent_page_view_id: pageViewId},
     {event: 'micro_consent_update', micro_consent: denied}
   ]);
   app.window.dispatchEvent({type: 'focus'});
@@ -821,6 +822,30 @@ test('a grant in the ready event is never flagged as newly granted, after an ad 
     (entry.event === 'check_consent_ready' && entry.check_consent.analytics === true)
     || (entry.event === 'check_consent_update' && entry.check_consent_newly_granted.analytics === true));
   assert.equal(pageViews.length, 1);
+});
+
+test('every consent event from one page load carries the same random page view ID, new on each load and never stored', () => {
+  const load = () => {
+    const app = runtime({load: false, config: {}});
+    app.window.dataLayer = [];
+    app.load();
+    app.window.SubschemaCheck.setConsent({analytics: true});
+    app.window.SubschemaCheck.setConsent({analytics: true, marketing: true});
+    return app;
+  };
+  const first = load();
+  const ids = clean(first.window.dataLayer).filter(entry => /^check_consent_/.test(entry.event)).map(entry => entry.check_consent_page_view_id);
+  assert.equal(ids.length, 3);
+  assert.match(ids[0], /^[0-9a-f]{32}$/);
+  assert.deepEqual(new Set(ids).size, 1, 'one ID for the ready event and every update');
+  assert.notEqual(clean(load().window.dataLayer)[0].check_consent_page_view_id, ids[0], 'a new ID on the next load');
+  assert.equal([...first.shared.values.values(), ...first.session.values()].some(value => String(value).includes(ids[0])), false, 'never stored');
+  assert.equal([...first.cookies.values()].some(value => String(value).includes(ids[0])), false);
+  const random = runtime({load: false, config: {}});
+  random.window.dataLayer = [];
+  random.window.crypto = {getRandomValues: bytes => { bytes.fill(171); return bytes; }};
+  random.load();
+  assert.equal(random.window.dataLayer[0].check_consent_page_view_id, 'ab'.repeat(16), 'uses the browser random source when it has one');
 });
 
 test('a dataLayer made after the banner starts still gets check_consent_ready once', () => {

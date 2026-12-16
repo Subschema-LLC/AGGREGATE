@@ -607,6 +607,18 @@
   //     time this page that category goes from denied to granted.
   //   micro_consent_update: the older event, kept as is (deprecated): pushed
   //     with the first state and each change.
+  // One random ID per page load, sent with both events so duplicate page views
+  // can be found later. It is never stored, is new on every load and identifies
+  // no visitor or device.
+  var pageViewId = (function () {
+    var bytes = [];
+    try {
+      var source = window.crypto;
+      if (source && typeof source.getRandomValues === 'function') bytes = Array.prototype.slice.call(source.getRandomValues(new Uint8Array(16)));
+    } catch (error) { bytes = []; }
+    if (bytes.length !== 16) { bytes = []; for (var i = 0; i < 16; i++) bytes.push(Math.floor(Math.random() * 256)); }
+    return bytes.map(function (value) { return (value < 16 ? '0' : '') + value.toString(16); }).join('');
+  })();
   var lastPushed = null;
   var readyPushed = false;
   var checkPushed = null;
@@ -633,7 +645,10 @@
       readyPushed = true;
       checkPushed = serialized;
       config.categories.forEach(function (category) { if (current[category] === true) everGranted[category] = true; });
-      try { layer.push({event: 'check_consent_ready', check_consent: current, check_consent_mode: consentModeOf(current)}); } catch (error) {}
+      try {
+        layer.push({event: 'check_consent_ready', check_consent: current, check_consent_mode: consentModeOf(current),
+          check_consent_page_view_id: pageViewId});
+      } catch (error) {}
     } else if (serialized !== checkPushed) {
       var previous = JSON.parse(checkPushed);
       checkPushed = serialized;
@@ -645,7 +660,8 @@
       try {
         layer.push({
           event: 'check_consent_update', check_consent: current, check_consent_previous: previous,
-          check_consent_newly_granted: newlyGranted, check_consent_reason: reason, check_consent_mode: consentModeOf(current)
+          check_consent_newly_granted: newlyGranted, check_consent_reason: reason, check_consent_mode: consentModeOf(current),
+          check_consent_page_view_id: pageViewId
         });
       } catch (error) {}
     }
