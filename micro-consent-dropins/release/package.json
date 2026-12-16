@@ -1,5 +1,5 @@
 {
-  "name": "@subschema/check",
+  "name": "@subschema-llc/check",
   "version": "0.1.0",
   "description": "CHECK by Subschema: a dependency-free cookie consent banner that runs standalone or configured from a Google Tag Manager template.",
   "license": "AGPL-3.0-only",

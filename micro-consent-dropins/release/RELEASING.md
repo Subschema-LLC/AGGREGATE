@@ -38,12 +38,18 @@ version (and `npm deprecate` the bad one).
 ## One-time setup
 
 1. **npm account and scope.** Sign in to npm with two-factor authentication on.
-   The package is `@subschema/check`, published under the `subschema` npm
-   organization. The account that creates `NPM_TOKEN` needs publish rights in
-   that organization.
+   The package is `@subschema-llc/check`, published under the `subschema-llc`
+   npm organization. (The `@subschema` scope on npm belongs to an unrelated
+   project, so it can't be used.) The account that creates `NPM_TOKEN` needs
+   publish rights in that organization: an owner or admin, or a member of a
+   team with write access to its packages.
 2. **`NPM_TOKEN` secret.** Create a granular access token with read and write
-   access to the `subschema` organization's packages, and save it as the
+   access to the `@subschema-llc` scope's packages, and save it as the
    repository secret `NPM_TOKEN` (Settings > Secrets and variables > Actions).
+   The first publish creates the package, so the token must cover the whole
+   scope, not a list of existing packages. If your account requires two-factor
+   authentication for writes, the token needs npm's "bypass two-factor
+   authentication" option to publish from a workflow.
    After the first publish you can switch the package to npm's trusted
    publishing for this workflow and remove the token; the workflow's token
    check would then need to come out.
@@ -87,15 +93,15 @@ After a release, check that the CDNs serve the published file:
 
 ```sh
 v=0.1.0
-curl -fsSL "https://cdn.jsdelivr.net/npm/@subschema/check@$v/dist/subschema-check.min.js" \
+curl -fsSL "https://cdn.jsdelivr.net/npm/@subschema-llc/check@$v/dist/subschema-check.min.js" \
   | openssl dgst -sha256 -binary | openssl base64 -A; echo
-curl -fsSL "https://unpkg.com/@subschema/check@$v/dist/subschema-check.min.js" \
+curl -fsSL "https://unpkg.com/@subschema-llc/check@$v/dist/subschema-check.min.js" \
   | openssl dgst -sha256 -binary | openssl base64 -A; echo
 ```
 
 Both should print the hash in the release notes, without the `sha256-`.
 jsDelivr's API gives the same value as `hash` in
-`https://data.jsdelivr.com/v1/packages/npm/@subschema/check@$v?structure=flat`.
+`https://data.jsdelivr.com/v1/packages/npm/@subschema-llc/check@$v?structure=flat`.
 A brand-new version can take a few minutes to appear on either CDN.
 
 **Fallback straight from GitHub.** The repository is public, so jsDelivr also

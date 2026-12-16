@@ -207,7 +207,7 @@ test('the minified release file keeps its license header and still starts', {ski
 test('the fetch script installs only a file that matches the lock and keeps the old copy when downloads fail',
   {skip: !['sh', 'curl', 'tar'].every(hasTool) && 'needs sh, curl and tar'}, async (t) => {
     const work = temporary(t, 'check-fetch-');
-    const name = '@subschema/check', version = '1.2.3', basename = 'check';
+    const name = '@subschema-llc/check', version = '1.2.3', basename = 'check';
     const good = '/*! good */ window.SubschemaCheck = {};\n';
     const bad = '/*! changed */ window.SubschemaCheck = {};\n';
     fs.mkdirSync(path.join(work, 'tarball/package/dist'), {recursive: true});
