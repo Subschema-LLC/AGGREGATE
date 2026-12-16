@@ -33,12 +33,9 @@ version (and `npm deprecate` the bad one).
 ## One-time setup
 
 1. **npm account and scope.** Sign in to npm with two-factor authentication on.
-   The package name is `@subschema/check`, which needs you to control the npm
-   organization `subschema`. On Dec 15, 2026 an npm organization with that name
-   already existed and held older `subschema` and `subschema-*` packages that
-   are not ours. If you don't control it, pick a scope you can own (for example
-   `@subschema-llc/check`) and change `name` in `release/package.json`.
-   `@subschema/check` itself was not published yet.
+   The package is `@subschema/check`, published under the `subschema` npm
+   organization. The account that creates `NPM_TOKEN` needs publish rights in
+   that organization.
 2. **`NPM_TOKEN` secret.** Create a granular access token with read and write
    access to the `subschema` organization's packages, and save it as the
    repository secret `NPM_TOKEN` (Settings > Secrets and variables > Actions).
