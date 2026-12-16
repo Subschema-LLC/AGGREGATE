@@ -1,6 +1,7 @@
-/*! SPDX-License-Identifier: AGPL-3.0-only; see LICENSE in the source repository. */
+/*! SPDX-License-Identifier: AGPL-3.0-only; see LICENSE in the source repository. CHECK by Subschema is not legal advice and does not guarantee compliance with any law; see DISCLAIMER.md. */
 /*
- * MicroConsent settings: the one place to configure the standalone banner.
+ * CHECK by Subschema (MicroConsent) settings: the one place to configure the
+ * standalone banner.
  *
  * Load this file before the banner script:
  *
@@ -12,7 +13,7 @@
  * and shows a configuration error in the banner, so check the page after
  * editing. Keep your edited copy when you update the other drop-in files.
  */
-window.MicroConsentConfig = {
+window.SubschemaCheckConfig = {
   // Shown in the title wherever it contains {name}. Up to 120 bytes.
   name: 'Example website',
   // An absolute HTTPS link to your privacy notice, or '' for no link.
@@ -34,7 +35,7 @@ window.MicroConsentConfig = {
   // Change this when your purposes or notice change, to ask everyone again.
   revision: '1',
   // Browser storage key. Use a different key for each website on one domain.
-  storageKey: 'micro_consent_v2',
+  storageKey: 'check_consent_v1',
   // The tracker namespace used by the optional js/aggregate-consent.js bridge.
   aggregateNamespace: 'Aggregate',
   // 'card' (a panel above the reopen button) or 'bar' (a full-width bar across
@@ -47,6 +48,25 @@ window.MicroConsentConfig = {
   // and list it here, with a category from categories above:
   //   {id: 'meta-pixel', name: 'Meta Pixel', category: 'marketing'}
   // externalTags: [],
+  // Trackers to list by name in the banner's tracker list, such as the other
+  // tags in your tag manager, which the banner cannot find by itself. Listing
+  // one does not load or block it. category is one from categories above, or
+  // 'necessary' for ones that run without a choice. Up to 100:
+  //   {name: 'Google Analytics 4', category: 'analytics'}
+  // trackers: [],
+  // Cookies and similar storage, for your cookie policy. Each row is listed
+  // under its category in the tracker list, and the full table appears in any
+  // element with the data-consent-declaration attribute, for example
+  //   <div data-consent-declaration></div>
+  // Every field is required. category is one from categories above, or
+  // 'necessary' for storage that needs no choice. Up to 100 rows, kept by hand:
+  //   {name: '_ga', provider: 'Google', category: 'analytics',
+  //    purpose: 'Distinguishes visitors for Google Analytics.', duration: '2 years'}
+  // declaration: [],
+  // Only with data-subschema-check-mode="gtm" on the banner's script tag: how
+  // many milliseconds (0-30000) to wait for the GTM template's settings before
+  // these page settings take over, for example when a blocker stopped GTM.
+  // gtmWaitMs: 2000,
 
   // Consent behavior. Choose these with your legal team; see the consent
   // manager guide's "Consent behavior" section. The consent type is
@@ -122,6 +142,27 @@ window.MicroConsentConfig = {
     // requestGrantDisclosure: 'Submitting this form sends your email address, request type, and optional message to this website’s GRANT install, the service its operator uses for privacy requests. GRANT emails you a link to confirm the request, and nothing is acted on until you open it. Nothing is sent until you submit. No visitor identifier or page address is added. Do not include sensitive information.',
     // requestGrantSending: 'Sending your request to this website’s GRANT install…',
     // requestGrantSent: 'Check your email: this website’s GRANT install sent you a link to confirm this request. Nothing is acted on until you open it, and confirming it does not erase stored data.',
+    // Cookie declaration wording; categoryCookies must keep {cookies}.
+    // declarationCaption: 'Cookies and similar storage',
+    // declarationName: 'Name',
+    // declarationProvider: 'Provider',
+    // declarationCategory: 'Category',
+    // declarationPurpose: 'Purpose',
+    // declarationDuration: 'Duration',
+    // declarationNecessary: 'Necessary',
+    // categoryCookies: 'Cookies and storage: {cookies}',
+    // Tracker list wording, and the region choice's label.
+    // categoryTrackersLink: 'Trackers and cookies',
+    // regionLabel: 'Region',
+    // trackersTab: 'Trackers',
+    // trackerListLink: 'Trackers on this website',
+    // requestLink: 'Make a privacy request',
+    // trackerListIntro: 'These are the trackers and cookies this website’s operator listed in this banner, grouped by consent category. It may not be complete: anything the website loads outside these settings is not listed.',
+    // trackerListNoConsent: 'Runs without a consent choice',
+    // trackerListEmpty: 'Nothing is listed in this category.',
+    // trackerListAllowed: 'Allowed now',
+    // trackerListDenied: 'Not allowed now',
+    // trackerListCookies: 'Cookies and storage',
   },
 
   // Colors as '#RRGGBB'. Text, links and button labels need 4.5:1 contrast
@@ -129,12 +170,12 @@ window.MicroConsentConfig = {
   // against the banner. Every button shares these colors, so no choice looks preferred.
   theme: {
     // background: '#FFFFFF',  /* banner and dialog background */
-    // text: '#17212D',  /* headings and paragraphs */
-    // accent: '#174F85',  /* links, focus outlines and checkboxes */
-    // border: '#B7C1CE',  /* banner, dialog and field borders */
+    // text: '#202124',  /* headings and paragraphs */
+    // accent: '#2459B8',  /* links, focus outlines and checkboxes */
+    // border: '#202124',  /* banner, dialog and field borders */
     // buttonBackground: '#FFFFFF',  /* every button */
-    // buttonText: '#174F85',  /* button labels */
-    // buttonBorder: '#174F85',  /* button borders */
+    // buttonText: '#202124',  /* button labels */
+    // buttonBorder: '#202124',  /* button borders */
   },
 
   buttons: {
@@ -142,7 +183,7 @@ window.MicroConsentConfig = {
     // (manage opens the preferences). reject is required, plus accept or manage.
     // show: ['reject', 'accept', 'manage'],
     // The button that reopens the banner later: 'bottom-right', 'bottom-left',
-    // or 'hidden' if every page links to MicroConsent.open() instead.
-    // reopen: 'bottom-right'
+    // or 'hidden' if every page links to SubschemaCheck.open() instead.
+    // reopen: 'bottom-left'
   }
 };

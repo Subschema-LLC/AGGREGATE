@@ -79,7 +79,7 @@ class StandaloneConsentSettings
             'respectGpc' => $settings['respect_gpc'],
             'consentLifetimeDays' => $settings['consent_lifetime_days'],
             'revision' => $settings['revision'],
-            'storageKey' => 'micro_consent_v2:'.$siteId,
+            'storageKey' => 'check_consent_v1:'.$siteId,
         ] + ConsentAppearance::browser($settings);
     }
 

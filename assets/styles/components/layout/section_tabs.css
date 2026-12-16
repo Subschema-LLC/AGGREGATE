@@ -5,6 +5,74 @@
     -webkit-overflow-scrolling: touch;
 }
 
+/*
+ * Tab bars that don't fit show no scrollbar (ALIAS by Subschema's tab rule).
+ * Once the section-tabs controller runs, the tab row scrolls without one, its
+ * clipped edge fades and an arrow sits on that edge. Without the controller
+ * the plain scrollbar stays, so every tab is reachable. The mask is alpha,
+ * not a color.
+ */
+.section-tabs-nav.is-scroll-managed {
+    overflow: visible;
+    position: relative;
+}
+
+.section-tabs-nav.is-scroll-managed .section-underline-tabs {
+    scrollbar-width: none;
+}
+
+.section-tabs-nav.is-scroll-managed .section-underline-tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.section-underline-tabs[data-clipped="end"] {
+    mask-image: linear-gradient(to right, black calc(100% - 4rem), transparent);
+}
+
+.section-underline-tabs[data-clipped="start"] {
+    mask-image: linear-gradient(to left, black calc(100% - 4rem), transparent);
+}
+
+.section-underline-tabs[data-clipped="start end"] {
+    mask-image: linear-gradient(to right, transparent, black 4rem, black calc(100% - 4rem), transparent);
+}
+
+.section-tabs-scroll {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    border-radius: var(--bulma-radius);
+    bottom: 1px;
+    color: var(--app-brand-text);
+    cursor: pointer;
+    display: flex;
+    font-size: 1.5rem;
+    justify-content: center;
+    line-height: 1;
+    padding: 0;
+    position: absolute;
+    top: 0;
+    width: 2rem;
+    z-index: 1;
+}
+
+.section-tabs-scroll[hidden] {
+    display: none;
+}
+
+.section-tabs-scroll:hover {
+    background: color-mix(in srgb, var(--app-brand-text) 8%, transparent);
+    color: var(--app-brand-primary-text);
+}
+
+.section-tabs-scroll.is-previous {
+    left: 0;
+}
+
+.section-tabs-scroll.is-next {
+    right: 0;
+}
+
 .section-underline-tabs ul {
     border-bottom: 1px solid var(--app-brand-border);
     display: flex;
