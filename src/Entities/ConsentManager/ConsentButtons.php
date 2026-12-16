@@ -15,7 +15,7 @@ final class ConsentButtons
 
     public const BUTTON_DEFAULTS = [
         'builtin' => ['show' => ['reject', 'accept', 'save'], 'reopen' => 'bottom-left'],
-        'standalone' => ['show' => ['reject', 'accept', 'manage'], 'reopen' => 'bottom-right'],
+        'standalone' => ['show' => ['reject', 'accept', 'manage'], 'reopen' => 'bottom-left'],
     ];
 
     /**
