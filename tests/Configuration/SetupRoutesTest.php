@@ -352,7 +352,7 @@ final class SetupRoutesTest extends TestCase
         $browser->request('GET', $path);
         self::assertSame(200, $browser->getResponse()->getStatusCode());
         self::assertFalse($browser->getResponse()->headers->has('Set-Cookie'));
-        self::assertStringContainsString('micro_consent_v2:'.$site, (string) $browser->getResponse()->getContent());
+        self::assertStringContainsString('check_consent_v1:'.$site, (string) $browser->getResponse()->getContent());
         $file = $this->directory.'/config/tag-manager/sites/'.$site.'.yaml';
         $settings = Yaml::parseFile($file);
         $settings['standalone_consent'] = ['respect_gpc' => 'false'];

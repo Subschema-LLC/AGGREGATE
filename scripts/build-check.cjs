@@ -3,14 +3,14 @@
 
 // SPDX-License-Identifier: AGPL-3.0-only
 //
-// Builds the MicroConsent drop-in (micro-consent-dropins/) as its own package,
+// Builds CHECK by Subschema (the drop-in in micro-consent-dropins/) as its own package,
 // separate from Aggregate's releases:
 //
-//   <out>/dist/        micro-consent.js and micro-consent.min.js (CSS inlined,
+//   <out>/dist/        subschema-check.js and subschema-check.min.js (CSS inlined,
 //                      one file to host), gtm-consent-mode(.min).js, and a
 //                      .sha256 file beside each script
 //   <out>/package/     the npm package, ready for `npm pack` / `npm publish`
-//   <out>/micro-consent-<version>.zip and .zip.sha256
+//   <out>/subschema-check-<version>.zip and .zip.sha256
 //                      the manual download attached to the GitHub release
 //   <out>/SHA256SUMS   every file above, for anyone checking a download
 //
@@ -18,8 +18,8 @@
 // Releases are tagged consent-v<version>, so Aggregate's own release workflow
 // (vYYYY.MM.NN tags) and its update checker never pick them up.
 //
-// Usage: node scripts/build-micro-consent.cjs [--out DIR] [--expect-tag consent-vX.Y.Z] [--no-minify]
-//   --no-minify  skip micro-consent.min.js (for a quick local check without
+// Usage: node scripts/build-check.cjs [--out DIR] [--expect-tag consent-vX.Y.Z] [--no-minify]
+//   --no-minify  skip subschema-check.min.js (for a quick local check without
 //                the pinned Terser installed); release builds never pass it.
 
 const fs = require('node:fs');
@@ -85,8 +85,9 @@ function fill(template, values) {
 }
 
 function header(manifest) {
-  return '/*! ' + manifest.name + ' ' + manifest.version + ' (MicroConsent) | SPDX-License-Identifier: '
-    + manifest.license + ' | https://github.com/Subschema-LLC/aggregate/tree/' + TAG_PREFIX + manifest.version + '/micro-consent-dropins */\n';
+  return '/*! ' + manifest.name + ' ' + manifest.version + ' (CHECK by Subschema) | SPDX-License-Identifier: '
+    + manifest.license + ' | https://github.com/Subschema-LLC/aggregate/tree/' + TAG_PREFIX + manifest.version + '/micro-consent-dropins'
+    + ' | Not legal advice; no guarantee of compliance with any law: see DISCLAIMER.md */\n';
 }
 
 function singleFileSource(projectDir, manifest) {
@@ -156,25 +157,27 @@ async function build({projectDir = path.resolve(__dirname, '..'), outDir, expect
     throw new Error('Tag ' + expectTag + ' does not match micro-consent-dropins/release/package.json version ' + version
       + '. Tag ' + TAG_PREFIX + version + ', or change the version first.');
   }
-  outDir = path.resolve(outDir || path.join(projectDir, 'var', 'micro-consent-release'));
+  outDir = path.resolve(outDir || path.join(projectDir, 'var', 'check-release'));
   fs.rmSync(outDir, {recursive: true, force: true});
 
   const minifier = minify ? terserMinify(projectDir) : null;
   const license = fs.readFileSync(path.join(projectDir, 'LICENSE'));
+  // The no-compliance-guarantee notice ships beside the license everywhere.
+  const disclaimer = fs.readFileSync(path.join(projectDir, SOURCE_DIR, 'DISCLAIMER.md'));
   const config = fs.readFileSync(path.join(projectDir, SOURCE_DIR, 'consent-config.js'));
 
   // dist: one self-contained banner file, plus the optional Google Consent Mode
   // adapter for sites that use gtag.js without GTM.
   const dist = new Map();
-  dist.set('micro-consent.js', singleFileSource(projectDir, manifest));
+  dist.set('subschema-check.js', singleFileSource(projectDir, manifest));
   const adapter = fs.readFileSync(path.join(projectDir, SOURCE_DIR, 'js', 'gtm-consent-mode.js'), 'utf8');
   dist.set('gtm-consent-mode.js', adapter);
   if (minifier) {
-    dist.set('micro-consent.min.js', await minifier.minify(dist.get('micro-consent.js')));
+    dist.set('subschema-check.min.js', await minifier.minify(dist.get('subschema-check.js')));
     dist.set('gtm-consent-mode.min.js', await minifier.minify(adapter));
   }
   for (const [name, content] of [...dist]) dist.set(name + '.sha256', sha256(content) + '  ' + name + '\n');
-  const hosted = dist.get(minifier ? 'micro-consent.min.js' : 'micro-consent.js');
+  const hosted = dist.get(minifier ? 'subschema-check.min.js' : 'subschema-check.js');
   const readme = fill(fs.readFileSync(path.join(projectDir, RELEASE_DIR, 'README.md'), 'utf8'), {
     version, name: manifest.name, basename: manifest.name.replace(/^@[^/]+\//, ''), sha256: sha256(hosted),
     sri: 'sha256-' + crypto.createHash('sha256').update(hosted).digest('base64')
@@ -194,26 +197,29 @@ async function build({projectDir = path.resolve(__dirname, '..'), outDir, expect
   write('package/package.json', JSON.stringify(packageJson, null, 2) + '\n');
   write('package/README.md', readme);
   write('package/LICENSE', license);
+  write('package/DISCLAIMER.md', disclaimer);
   for (const [name, content] of dist) write(path.join('package', 'dist', name), content);
-  const fetchScript = fs.readFileSync(path.join(projectDir, RELEASE_DIR, 'fetch-micro-consent.sh'));
-  write('package/tools/fetch-micro-consent.sh', fetchScript);
-  for (const relative of ['consent-config.js', 'css/consent-ui.css', 'js/consent-ui.js', 'js/gtm-consent-mode.js', 'js/aggregate-consent.js']) {
+  const fetchScript = fs.readFileSync(path.join(projectDir, RELEASE_DIR, 'fetch-subschema-check.sh'));
+  write('package/tools/fetch-subschema-check.sh', fetchScript);
+  // vendors.json: the built-in tracker vendors, for scripts that map tags to them.
+  for (const relative of ['consent-config.js', 'vendors.json', 'css/consent-ui.css', 'js/consent-ui.js', 'js/gtm-consent-mode.js', 'js/aggregate-consent.js']) {
     write(path.join('package', 'src', relative), fs.readFileSync(path.join(projectDir, SOURCE_DIR, relative)));
   }
 
   // zip for manual downloads: the file to host, its checksum, the license, the
-  // README with both install snippets, and an editable config.
-  const folder = 'micro-consent-' + version + '/';
+  // no-compliance-guarantee notice, the README with both install snippets, and
+  // an editable config.
+  const folder = 'subschema-check-' + version + '/';
   const zipEntries = [];
-  for (const name of ['micro-consent.min.js', 'micro-consent.js', 'gtm-consent-mode.min.js', 'gtm-consent-mode.js']) {
+  for (const name of ['subschema-check.min.js', 'subschema-check.js', 'gtm-consent-mode.min.js', 'gtm-consent-mode.js']) {
     if (dist.has(name)) zipEntries.push([folder + name, dist.get(name)], [folder + name + '.sha256', dist.get(name + '.sha256')]);
   }
-  // consent.lock: what the fetch-micro-consent.sh example reads, pre-filled.
-  const lockedFile = minifier ? 'micro-consent.min.js' : 'micro-consent.js';
+  // consent.lock: what the fetch-subschema-check.sh example reads, pre-filled.
+  const lockedFile = minifier ? 'subschema-check.min.js' : 'subschema-check.js';
   const lock = 'name=' + manifest.name + '\nversion=' + version + '\nfile=' + lockedFile + '\nsha256=' + sha256(dist.get(lockedFile)) + '\n';
-  zipEntries.push([folder + 'consent-config.js', config], [folder + 'consent.lock', lock], [folder + 'fetch-micro-consent.sh', fetchScript],
-    [folder + 'LICENSE', license], [folder + 'README.md', readme]);
-  const zipName = 'micro-consent-' + version + '.zip';
+  zipEntries.push([folder + 'consent-config.js', config], [folder + 'consent.lock', lock], [folder + 'fetch-subschema-check.sh', fetchScript],
+    [folder + 'LICENSE', license], [folder + 'DISCLAIMER.md', disclaimer], [folder + 'README.md', readme]);
+  const zipName = 'subschema-check-' + version + '.zip';
   const archive = zip(zipEntries);
   write(zipName, archive);
   write(zipName + '.sha256', sha256(archive) + '  ' + zipName + '\n');
@@ -224,14 +230,40 @@ async function build({projectDir = path.resolve(__dirname, '..'), outDir, expect
 
   // Body of the GitHub release. The release workflow adds the npm tarball's
   // checksum once `npm pack` has made it.
-  const hostedName = minifier ? 'micro-consent.min.js' : 'micro-consent.js';
-  const sri = 'sha256-' + crypto.createHash('sha256').update(dist.get(hostedName)).digest('base64');
+  const hostedName = minifier ? 'subschema-check.min.js' : 'subschema-check.js';
+  const sriOf = (name) => 'sha256-' + crypto.createHash('sha256').update(dist.get(name)).digest('base64');
+  const sri = sriOf(hostedName);
+  const cdnPath = manifest.name + '@' + version + '/dist/' + hostedName;
+  const scriptTag = (base, attributes) => '<script src="' + base + cdnPath + '" integrity="' + sri
+    + '" crossorigin="anonymous" referrerpolicy="no-referrer" ' + attributes + '></script>';
+  const adapterName = minifier ? 'gtm-consent-mode.min.js' : 'gtm-consent-mode.js';
   write('RELEASE_NOTES.md', [
-    'MicroConsent ' + version + ', the drop-in consent banner, packaged on its own. This is not an Aggregate release.',
+    'CHECK by Subschema ' + version + ', the drop-in consent banner, packaged on its own. This is not an Aggregate release.',
     '',
     '- **npm:** `npm install --save-exact ' + manifest.name + '@' + version + '`',
-    '- **Hosted script:** `https://cdn.jsdelivr.net/npm/' + manifest.name + '@' + version + '/dist/' + hostedName + '` (also on unpkg), integrity `' + sri + '`',
-    '- **Manual download:** `' + zipName + '` below: the file, its checksum, the README with the standalone and GTM install snippets, the license and an editable config.',
+    '- **Hosted script:** `https://cdn.jsdelivr.net/npm/' + cdnPath + '` (also `https://unpkg.com/' + cdnPath + '`), integrity `' + sri + '`',
+    '- **Manual download:** `' + zipName + '` below: the file, its checksum, the README with the standalone and GTM install snippets, the license, the no-compliance-guarantee notice and an editable config.',
+    '',
+    '### Script tags',
+    '',
+    'Standalone (load `consent-config.js` before it to change settings):',
+    '',
+    '```html',
+    scriptTag('https://cdn.jsdelivr.net/npm/', 'defer'),
+    '```',
+    '',
+    'Google Tag Manager mode (in `<head>`, beside the GTM snippet, with the CHECK GTM template):',
+    '',
+    '```html',
+    scriptTag('https://cdn.jsdelivr.net/npm/', 'async data-subschema-check-mode="gtm"'),
+    '```',
+    '',
+    'For unpkg, use `https://unpkg.com/' + cdnPath + '` with the same integrity value.',
+    '',
+    '| File | Integrity (SRI) |',
+    '| --- | --- |',
+    '| `dist/' + hostedName + '` | `' + sri + '` |',
+    '| `dist/' + adapterName + '` | `' + sriOf(adapterName) + '` |',
     '',
     '| File | SHA-256 |',
     '| --- | --- |',
@@ -251,7 +283,7 @@ if (require.main === module) {
     else if (args[i] === '--expect-tag' && args[i + 1]) options.expectTag = args[++i];
     else if (args[i] === '--no-minify') options.minify = false;
     else {
-      console.error('Usage: node scripts/build-micro-consent.cjs [--out DIR] [--expect-tag consent-vX.Y.Z] [--no-minify]');
+      console.error('Usage: node scripts/build-check.cjs [--out DIR] [--expect-tag consent-vX.Y.Z] [--no-minify]');
       process.exit(2);
     }
   }

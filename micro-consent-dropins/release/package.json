@@ -1,7 +1,7 @@
 {
-  "name": "@subschema/micro-consent",
+  "name": "@subschema/check",
   "version": "0.1.0",
-  "description": "MicroConsent: a dependency-free cookie consent banner that runs standalone or configured from a Google Tag Manager template.",
+  "description": "CHECK by Subschema: a dependency-free cookie consent banner that runs standalone or configured from a Google Tag Manager template.",
   "license": "AGPL-3.0-only",
   "homepage": "https://github.com/Subschema-LLC/aggregate/tree/development/micro-consent-dropins",
   "repository": {
@@ -21,14 +21,15 @@
     "google-tag-manager",
     "consent-mode"
   ],
-  "main": "dist/micro-consent.min.js",
-  "jsdelivr": "dist/micro-consent.min.js",
-  "unpkg": "dist/micro-consent.min.js",
+  "main": "dist/subschema-check.min.js",
+  "jsdelivr": "dist/subschema-check.min.js",
+  "unpkg": "dist/subschema-check.min.js",
   "files": [
     "dist/",
     "src/",
     "tools/",
     "README.md",
+    "DISCLAIMER.md",
     "LICENSE"
   ],
   "sideEffects": true,

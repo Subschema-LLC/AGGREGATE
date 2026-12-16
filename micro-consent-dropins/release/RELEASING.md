@@ -1,6 +1,6 @@
-# Releasing MicroConsent
+# Releasing CHECK by Subschema
 
-MicroConsent (`micro-consent-dropins/`) is released on its own, separate from
+CHECK by Subschema (`micro-consent-dropins/`) is released on its own, separate from
 Aggregate. Its releases are tagged `consent-vX.Y.Z`; Aggregate's release
 workflow and update checker only look at `v*` tags, so the two never mix.
 
@@ -8,8 +8,8 @@ workflow and update checker only look at `v*` tags, so the two never mix.
 | --- | --- |
 | `release/package.json` | npm name and version of the package. The version here is the release version. |
 | `release/README.md` | README in the npm package and the zip. `{{version}}`, `{{name}}`, `{{basename}}`, `{{sha256}}` and `{{sri}}` are filled in by the build. |
-| `release/fetch-micro-consent.sh` | Build step for client sites: download a pinned version and check it against `consent.lock`. Shipped in the package and the zip. |
-| `../scripts/build-micro-consent.cjs` | Builds `dist/`, the npm package folder, the zip, checksums and release notes. |
+| `release/fetch-subschema-check.sh` | Build step for client sites: download a pinned version and check it against `consent.lock`. Shipped in the package and the zip. |
+| `../scripts/build-check.cjs` | Builds `dist/`, the npm package folder, the zip, checksums and release notes. |
 | `../.github/workflows/consent-release.yml` | Tests, builds and publishes on a `consent-v*` tag; a dry run on pull requests. |
 
 ## Where a release goes
@@ -18,14 +18,19 @@ workflow and update checker only look at `v*` tags, so the two never mix.
    `npm install`, or download the registry tarball with `curl` and `tar` and no
    Node. Neither touches GitHub, so GitHub's rate limits don't apply.
 2. **jsDelivr and unpkg** (automatic). Both mirror every npm version, so
-   `https://cdn.jsdelivr.net/npm/<name>@<version>/dist/micro-consent.min.js`
-   works as soon as npm has the version. Nothing to set up.
+   `https://cdn.jsdelivr.net/npm/<name>@<version>/dist/subschema-check.min.js`
+   and `https://unpkg.com/<name>@<version>/dist/subschema-check.min.js` work as
+   soon as npm has the version. Nothing to set up. The `jsdelivr`, `unpkg` and
+   `main` fields in `release/package.json` point at the same file, so the
+   address with no file path serves it too. The copy-paste script tags, with
+   the integrity (SRI) hash filled in, are in the package README and the
+   GitHub release notes; see "Script tags and integrity hashes" below.
 3. **GitHub release** (always). Files, the install zip and `SHA256SUMS`, for
    people downloading by hand. Created as not-latest so Aggregate's own release
    stays the latest one.
 4. **Cloudflare R2** (optional). The same files under
-   `micro-consent/<version>/` in your bucket, only when the R2 secrets are set.
-   Client builds can use it as a last fallback with `MICRO_CONSENT_MIRROR`.
+   `subschema-check/<version>/` in your bucket, only when the R2 secrets are set.
+   Client builds can use it as a last fallback with `SUBSCHEMA_CHECK_MIRROR`.
 
 No step ever replaces a published file. To fix a release, publish a new
 version (and `npm deprecate` the bad one).
@@ -33,10 +38,9 @@ version (and `npm deprecate` the bad one).
 ## One-time setup
 
 1. **npm account and scope.** Sign in to npm with two-factor authentication on.
-   The package name is `@subschema/micro-consent` for now, which needs an npm
-   organization named `subschema` (free for public packages). If that scope is
-   taken, change `name` in `release/package.json`. On Dec 15, 2026 neither
-   `@subschema/micro-consent` nor `micro-consent` was published yet.
+   The package is `@subschema/check`, published under the `subschema` npm
+   organization. The account that creates `NPM_TOKEN` needs publish rights in
+   that organization.
 2. **`NPM_TOKEN` secret.** Create a granular access token with read and write
    access to the `subschema` organization's packages, and save it as the
    repository secret `NPM_TOKEN` (Settings > Secrets and variables > Actions).
@@ -67,6 +71,43 @@ version (and `npm deprecate` the bad one).
    publishes to npm, creates the GitHub release and uploads to R2 if set up. A
    rerun skips anything already published after checking it is the same file.
 
+4. Check the CDN copies (see below).
+
+## Script tags and integrity hashes
+
+The build fills the package README's jsDelivr and unpkg script tags, standalone
+and GTM mode (`data-subschema-check-mode="gtm"`), with the version and the
+`sha256-` integrity hash of `dist/subschema-check.min.js`. The same tags and
+hashes are in `RELEASE_NOTES.md`, which becomes the GitHub release body, and
+the workflow prints them in the run summary of every pull request and tag. A
+pull request's summary shows the hash a tag of that commit would publish, as
+long as nothing else merges first.
+
+After a release, check that the CDNs serve the published file:
+
+```sh
+v=0.1.0
+curl -fsSL "https://cdn.jsdelivr.net/npm/@subschema/check@$v/dist/subschema-check.min.js" \
+  | openssl dgst -sha256 -binary | openssl base64 -A; echo
+curl -fsSL "https://unpkg.com/@subschema/check@$v/dist/subschema-check.min.js" \
+  | openssl dgst -sha256 -binary | openssl base64 -A; echo
+```
+
+Both should print the hash in the release notes, without the `sha256-`.
+jsDelivr's API gives the same value as `hash` in
+`https://data.jsdelivr.com/v1/packages/npm/@subschema/check@$v?structure=flat`.
+A brand-new version can take a few minutes to appear on either CDN.
+
+**Fallback straight from GitHub.** The repository is public, so jsDelivr also
+serves its files by tag:
+`https://cdn.jsdelivr.net/gh/Subschema-LLC/aggregate@<commit>/micro-consent-dropins/js/consent-ui.js`.
+That is the readable source, not the release file: it isn't minified, has no
+version header, and loads `../css/consent-ui.css` as a second request that an
+integrity hash on the script doesn't cover. Use the full commit hash of the
+release tag rather than the tag name, and never a range such as `@1`: the
+repository's own `v*` tags would match it. It's a fallback for when npm is
+unavailable, not the recommended way to load CHECK.
+
 Build locally with `npm ci --ignore-scripts` and then
-`node scripts/build-micro-consent.cjs` (output in `var/micro-consent-release/`).
+`node scripts/build-check.cjs` (output in `var/check-release/`).
 `--no-minify` skips the minified file when Terser isn't installed.

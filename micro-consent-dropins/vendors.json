@@ -1,0 +1,123 @@
+{
+  "$comment": "CHECK by Subschema's built-in tracker vendors. A trackers row can name one by id instead of typing its name, category and policy link. Edit this file, then run: node scripts/sync-check-vendors.cjs (it copies the list into js/consent-ui.js). policyUrl is the vendor's own page about its cookies (policyKind cookies), or its privacy statement where it has no such page (policyKind privacy). checked is the day the link was last confirmed on the vendor's own site. category is a starting point; a site's row can override it.",
+  "version": 1,
+  "vendors": [
+    {
+      "id": "google-tag-manager",
+      "name": "Google Tag Manager",
+      "provider": "Google",
+      "category": "necessary",
+      "policyUrl": "https://policies.google.com/privacy",
+      "policyKind": "privacy",
+      "checked": "2026-12-16"
+    },
+    {
+      "id": "google-analytics",
+      "name": "Google Analytics",
+      "provider": "Google",
+      "category": "analytics",
+      "policyUrl": "https://policies.google.com/technologies/cookies",
+      "policyKind": "cookies",
+      "checked": "2026-12-16"
+    },
+    {
+      "id": "google-ads",
+      "name": "Google Ads",
+      "provider": "Google",
+      "category": "marketing",
+      "policyUrl": "https://policies.google.com/technologies/cookies",
+      "policyKind": "cookies",
+      "checked": "2026-12-16"
+    },
+    {
+      "id": "youtube",
+      "name": "YouTube embedded videos",
+      "provider": "Google",
+      "category": "marketing",
+      "policyUrl": "https://policies.google.com/technologies/cookies",
+      "policyKind": "cookies",
+      "checked": "2026-12-16"
+    },
+    {
+      "id": "meta-pixel",
+      "name": "Meta Pixel",
+      "provider": "Meta",
+      "category": "marketing",
+      "policyUrl": "https://www.facebook.com/privacy/policies/cookies/",
+      "policyKind": "cookies",
+      "checked": "2026-12-16"
+    },
+    {
+      "id": "linkedin-insight-tag",
+      "name": "LinkedIn Insight Tag",
+      "provider": "LinkedIn",
+      "category": "marketing",
+      "policyUrl": "https://www.linkedin.com/legal/cookie-policy",
+      "policyKind": "cookies",
+      "checked": "2026-12-16"
+    },
+    {
+      "id": "microsoft-clarity",
+      "name": "Microsoft Clarity",
+      "provider": "Microsoft",
+      "category": "analytics",
+      "policyUrl": "https://learn.microsoft.com/en-us/clarity/setup-and-installation/clarity-cookies",
+      "policyKind": "cookies",
+      "checked": "2026-12-16"
+    },
+    {
+      "id": "microsoft-advertising",
+      "name": "Microsoft Advertising (UET tag)",
+      "provider": "Microsoft",
+      "category": "marketing",
+      "policyUrl": "https://www.microsoft.com/en-us/privacy/privacystatement#maincookiessimilartechnologiesmodule",
+      "policyKind": "privacy",
+      "checked": "2026-12-16"
+    },
+    {
+      "id": "hubspot",
+      "name": "HubSpot tracking code",
+      "provider": "HubSpot",
+      "category": "analytics",
+      "policyUrl": "https://knowledge.hubspot.com/privacy-and-consent/what-cookies-does-hubspot-set-in-a-visitor-s-browser",
+      "policyKind": "cookies",
+      "checked": "2026-12-16"
+    },
+    {
+      "id": "tiktok-pixel",
+      "name": "TikTok Pixel",
+      "provider": "TikTok",
+      "category": "marketing",
+      "policyUrl": "https://www.tiktok.com/legal/page/global/tiktok-website-cookies-policy/en",
+      "policyKind": "cookies",
+      "checked": "2026-12-16"
+    },
+    {
+      "id": "pinterest-tag",
+      "name": "Pinterest Tag",
+      "provider": "Pinterest",
+      "category": "marketing",
+      "policyUrl": "https://policy.pinterest.com/en/cookies",
+      "policyKind": "cookies",
+      "checked": "2026-12-16"
+    },
+    {
+      "id": "snap-pixel",
+      "name": "Snap Pixel",
+      "provider": "Snap Inc.",
+      "category": "marketing",
+      "policyUrl": "https://www.snap.com/privacy/cookie-information",
+      "policyKind": "cookies",
+      "checked": "2026-12-16"
+    },
+    {
+      "id": "x-pixel",
+      "name": "X Pixel",
+      "provider": "X",
+      "category": "marketing",
+      "policyUrl": "https://help.x.com/en/rules-and-policies/x-cookies",
+      "policyKind": "cookies",
+      "checked": "2026-12-16"
+    }
+  ]
+}

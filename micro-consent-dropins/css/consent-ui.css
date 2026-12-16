@@ -1,76 +1,314 @@
-/*! SPDX-License-Identifier: AGPL-3.0-only; see LICENSE in the source repository. */
-/* Defaults for the theme setting; the script sets configured colors on .mc-root. */
+/*! SPDX-License-Identifier: AGPL-3.0-only; see LICENSE in the source repository. CHECK by Subschema is not legal advice and does not guarantee compliance with any law; see DISCLAIMER.md. */
+/* Defaults for the theme setting; the script sets configured colors on .mc-root.
+   The look follows Aggregate's built-in banner (public/consent.css), so the two
+   banners match; keep them in step. */
 .mc-root {
     --mc-background: #FFFFFF;
-    --mc-text: #17212D;
-    --mc-accent: #174F85;
-    --mc-border: #B7C1CE;
+    --mc-text: #202124;
+    --mc-accent: #2459B8;
+    --mc-border: #202124;
     --mc-button-background: #FFFFFF;
-    --mc-button-text: #174F85;
-    --mc-button-border: #174F85;
+    --mc-button-text: #202124;
+    --mc-button-border: #202124;
     color: var(--mc-text);
-    font: 16px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font: 15px/1.55 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     text-align: left;
 }
 .mc-root *, .mc-root *::before, .mc-root *::after { box-sizing: border-box; }
+/* Author display rules would otherwise show elements the script hides. */
 .mc-root [hidden] { display: none !important; }
-.mc-root h2 { color: var(--mc-text); font-size: 1.2rem; line-height: 1.3; margin: 0 0 .75rem; }
-.mc-root p { color: inherit; margin: .7rem 0; }
-.mc-root a { color: var(--mc-accent); text-decoration: underline; }
-.mc-root :focus-visible { outline: 3px solid var(--mc-accent); outline-offset: 3px; }
-.mc-banner, .mc-dialog { background: var(--mc-background); border: 1px solid var(--mc-border); border-radius: .6rem; box-shadow: 0 8px 32px rgb(0 0 0 / 22%); padding: 1.25rem; }
-.mc-banner { position: fixed; z-index: 2147483000; inset: auto 1rem 4.75rem; max-height: min(70vh, 38rem); overflow-y: auto; margin: auto; width: auto; max-width: 60rem; }
-.mc-region { align-items: center; display: flex; gap: .5rem; justify-content: flex-end; margin-bottom: .75rem; padding-right: 2.5rem; }
-.mc-banner h2 { padding-right: 2.5rem; }
+
+/* The banner (a card in the bottom-right corner) and the preferences dialog share one panel style. */
+.mc-banner, .mc-dialog {
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    background: var(--mc-background);
+    border: 1px solid #D2D3D3;
+    border: 1px solid color-mix(in srgb, var(--mc-border) 24%, transparent);
+    border-radius: 12px;
+    box-shadow: 0 20px 40px -8px rgba(0, 0, 0, 0.22), 0 4px 16px -2px rgba(0, 0, 0, 0.08);
+    color: var(--mc-text);
+    padding: 1.35rem 1.45rem;
+}
+.mc-banner {
+    animation: mcSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    bottom: 1.25rem;
+    margin: 0;
+    max-height: calc(100vh - 2.5rem);
+    max-width: min(34rem, calc(100vw - 2rem));
+    overflow-y: auto;
+    position: fixed;
+    right: 1.25rem;
+    transition: transform 0.2s ease, opacity 0.2s ease;
+    width: min(34rem, calc(100vw - 2rem));
+    z-index: 2147483000;
+}
+@keyframes mcSlideUp {
+    from { opacity: 0; transform: translateY(12px) scale(0.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.mc-region { align-items: center; display: flex; gap: 0.5rem; justify-content: flex-end; margin-bottom: 0.75rem; padding-right: 2.25rem; }
+.mc-region label { font-size: 0.75rem; font-weight: 600; opacity: 0.8; text-transform: uppercase; }
+.mc-region select {
+    background: var(--mc-background);
+    border: 1px solid color-mix(in srgb, var(--mc-border) 30%, transparent);
+    border-radius: 6px;
+    color: var(--mc-text);
+    font: inherit;
+    font-size: 0.8125rem;
+    padding: 0.25rem 0.5rem;
+}
+
+.mc-root h2 { color: inherit; font-size: 1.15rem; font-weight: 700; letter-spacing: -0.015em; line-height: 1.35; margin: 0 0 0.5rem; }
+.mc-banner h2 { padding-right: 2.25rem; }
+/* Below the region row the heading is clear of the close button. */
 .mc-banner .mc-region + h2 { padding-right: 0; }
-/* The close button (×) in the banner's top-right corner; not an action button. */
-.mc-close { appearance: none; background: transparent; border: 0; border-radius: .35rem; color: var(--mc-text); cursor: pointer; font: inherit; font-size: 1.6rem; height: 2.25rem; line-height: 1; padding: 0; position: absolute; right: .75rem; top: .75rem; width: 2.25rem; }
-.mc-close[hidden] { display: none; }
+.mc-root p { color: inherit; font-size: 0.875rem; line-height: 1.55; margin: 0.5rem 0; opacity: 0.92; }
+.mc-root a { color: var(--mc-accent); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; transition: opacity 0.15s ease; }
+.mc-root a:hover { opacity: 0.8; }
+
+/* The privacy notice link: a quieter footer row under the choice buttons, so the
+   choices lead and the link reads as more information. */
+.mc-root .mc-links {
+    border-top: 1px solid color-mix(in srgb, var(--mc-border) 16%, transparent);
+    display: flex;
+    flex-wrap: wrap;
+    font-size: 0.8125rem;
+    gap: 0.5rem 1.5rem;
+    line-height: 1.4;
+    margin: 1rem 0 0;
+    opacity: 1;
+    padding-top: 0.85rem;
+}
+.mc-root .mc-links > a {
+    align-items: center;
+    display: inline-flex;
+    font-weight: 600;
+    gap: 0.35em;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+}
+/* A small chevron after the link, drawn in CSS so screen readers announce nothing extra. */
+.mc-root .mc-links > a::after {
+    border-right: 1.5px solid currentColor;
+    border-top: 1.5px solid currentColor;
+    content: "";
+    display: inline-block;
+    flex-shrink: 0;
+    height: 0.4em;
+    transform: rotate(45deg);
+    transition: transform 0.15s ease;
+    width: 0.4em;
+}
+.mc-root .mc-links > a:hover { opacity: 1; text-decoration-thickness: 2px; }
+.mc-root .mc-links > a:hover::after { transform: translateX(2px) rotate(45deg); }
+/* Opens a tab of the dialog in place: a button that reads as a link, not a choice. */
+.mc-root .mc-link {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    border-radius: 2px;
+    color: var(--mc-accent);
+    cursor: pointer;
+    display: inline-flex;
+    font: inherit;
+    font-weight: 600;
+    gap: 0.35em;
+    padding: 0;
+    text-align: left;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+}
+.mc-root .mc-link::after {
+    border-right: 1.5px solid currentColor;
+    border-top: 1.5px solid currentColor;
+    content: "";
+    display: inline-block;
+    flex-shrink: 0;
+    height: 0.4em;
+    transform: rotate(45deg);
+    transition: transform 0.15s ease;
+    width: 0.4em;
+}
+.mc-root .mc-link:hover { text-decoration-thickness: 2px; }
+.mc-root .mc-link:hover::after { transform: translateX(2px) rotate(45deg); }
+.mc-root .mc-link:focus-visible { outline: 2px solid var(--mc-accent); outline-offset: 3px; }
+/* A category's trackers and cookies: one link under its label, into the tracker list. */
+.mc-root .mc-category-more { font-size: 0.8125rem; margin: -0.2rem 0 0.35rem 2.1rem; }
+
+/* The tracker list: a heading per consent category, then its trackers and cookies. */
+.mc-tracker-groups h3 { font-size: 0.875rem; font-weight: 600; margin: 0.85rem 0 0.25rem; }
+.mc-tracker-groups h3:focus-visible { outline: 2px solid var(--mc-accent); outline-offset: 3px; }
+.mc-tracker-groups ul { font-size: 0.8125rem; margin: 0; padding-left: 1.1rem; }
+.mc-tracker-groups li { margin: 0.15rem 0; }
+.mc-tracker-groups .mc-tracker-policy { margin-left: 0.4rem; }
+.mc-tracker-state { font-weight: 400; opacity: 0.8; }
+.mc-root .mc-tracker-cookies { font-size: 0.8125rem; font-weight: 600; margin: 0.4rem 0 0.15rem; }
+/* In the dialog the region choice sits above the intro, clear of nothing. */
+.mc-dialog .mc-region { justify-content: flex-start; padding-right: 0; }
+
+/* Every action button shares one style, so no choice is visually favored. */
+.mc-button {
+    align-items: center;
+    appearance: none;
+    background: var(--mc-button-background);
+    border: 1.5px solid var(--mc-button-border);
+    border-radius: 8px;
+    color: var(--mc-button-text);
+    cursor: pointer;
+    display: inline-flex;
+    font-family: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    justify-content: center;
+    line-height: 1.3;
+    padding: 0.55rem 1rem;
+    text-align: center;
+    transition: transform 0.1s ease, filter 0.15s ease, box-shadow 0.15s ease;
+}
+.mc-button:hover { box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08); filter: brightness(0.96); transform: translateY(-1px); }
+.mc-button:active { filter: brightness(0.92); transform: translateY(0); }
+.mc-button:disabled { cursor: not-allowed; filter: none; opacity: 0.6; transform: none; }
+.mc-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1rem; }
+.mc-actions .mc-button { flex: 1 1 auto; }
+
+/* The close button (×) in the banner's top-right corner. It is not an action
+   button, so it uses the text color on the banner background. */
+.mc-close {
+    appearance: none;
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+    color: var(--mc-text);
+    cursor: pointer;
+    font: inherit;
+    font-size: 1.5rem;
+    font-weight: 400;
+    height: 2rem;
+    line-height: 1;
+    padding: 0;
+    position: absolute;
+    right: 0.75rem;
+    top: 0.75rem;
+    width: 2rem;
+    z-index: 1;
+}
 .mc-close:hover { background: rgb(0 0 0 / 6%); background: color-mix(in srgb, var(--mc-text) 8%, transparent); }
-.mc-region label { font-size: .8rem; font-weight: 600; opacity: .8; text-transform: uppercase; }
-.mc-region select { background: var(--mc-background); border: 1px solid var(--mc-border); border-radius: .35rem; color: var(--mc-text); font: inherit; font-size: .875rem; padding: .25rem .5rem; }
-.mc-button { appearance: none; background: var(--mc-button-background); border: 1px solid var(--mc-button-border); border-radius: .35rem; color: var(--mc-button-text); cursor: pointer; font: inherit; font-weight: 600; line-height: 1.35; min-height: 44px; padding: .65rem .9rem; text-align: center; }
-.mc-button:hover { background: #eef5fc; background: color-mix(in srgb, var(--mc-button-text) 8%, var(--mc-button-background)); }
-.mc-button:disabled { cursor: not-allowed; opacity: .6; }
-.mc-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1rem 0 .3rem; }
-.mc-actions .mc-button { flex: 1 1 12rem; }
-.mc-open { position: fixed; right: 1rem; bottom: 1rem; z-index: 2147482999; box-shadow: 0 2px 10px rgb(0 0 0 / 18%); }
-.mc-dialog { color: var(--mc-text); font: inherit; max-height: calc(100vh - 2rem); width: min(42rem, calc(100vw - 2rem)); overflow-y: auto; margin: auto; z-index: 2147483001; }
-.mc-dialog[open] { position: fixed; inset: 1rem; height: fit-content; }
-.mc-open--left { left: 1rem; right: auto; }
-.mc-dialog::backdrop { background: rgb(0 0 0 / 55%); }
-.mc-tabs { display: flex; gap: .6rem; border-bottom: 1px solid var(--mc-border); padding-bottom: .8rem; margin: 1rem 0; }
-.mc-tabs [aria-selected="true"] { background: #e5f0fa; background: color-mix(in srgb, var(--mc-button-text) 12%, var(--mc-button-background)); border-width: 2px; }
-.mc-root fieldset { border: 1px solid var(--mc-border); border-radius: .3rem; padding: .8rem; margin: 1rem 0; }
-.mc-root legend { font-weight: 600; padding: 0 .3rem; }
-.mc-category { align-items: flex-start; display: flex; gap: .65rem; padding: .6rem 0; cursor: pointer; }
-.mc-category input { accent-color: var(--mc-accent); flex: 0 0 auto; width: 1.2rem; height: 1.2rem; margin: .2rem 0 0; }
-/* The website's other tags in a category, on their own line under its label. */
-.mc-category { flex-wrap: wrap; }
-.mc-category-tags { flex-basis: 100%; font-size: .875rem; opacity: .85; padding-left: 1.85rem; }
-.mc-field { margin: 1rem 0; }
-.mc-field label { display: block; font-weight: 600; margin-bottom: .35rem; }
-.mc-field input, .mc-field select, .mc-field textarea { width: 100%; background: var(--mc-background); border: 1px solid var(--mc-border); border-radius: .3rem; color: var(--mc-text); font: inherit; padding: .6rem; }
+
+.mc-root a:focus-visible, .mc-root button:focus-visible, .mc-root input:focus-visible, .mc-root select:focus-visible,
+.mc-root textarea:focus-visible, .mc-root h2:focus-visible { outline: 2px solid var(--mc-accent); outline-offset: 3px; }
+
+/* The reopen button: a pill in the bottom-left corner, shown once the banner is closed. */
+.mc-button.mc-open {
+    border-radius: 9999px;
+    bottom: 1rem;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+    font-size: 0.8125rem;
+    left: 1rem;
+    padding: 0.45rem 0.95rem;
+    position: fixed;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+    z-index: 2147482999;
+}
+.mc-button.mc-open:hover { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22); }
+.mc-button.mc-open--right { left: auto; right: 1rem; }
+
+/* The preferences dialog: the same panel, centered over a dimmed page. */
+.mc-dialog { font: inherit; margin: auto; max-height: calc(100vh - 2rem); overflow-y: auto; width: min(34rem, calc(100vw - 2rem)); z-index: 2147483001; }
+.mc-dialog[open] { animation: mcSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1); height: fit-content; inset: 1rem; position: fixed; }
+.mc-dialog::backdrop { background: rgb(0 0 0 / 45%); }
+.mc-dialog > .mc-button { margin-top: 0.75rem; }
+.mc-tabs { border-bottom: 1px solid color-mix(in srgb, var(--mc-border) 16%, transparent); display: flex; gap: 0.6rem; margin: 0.75rem 0 1rem; padding-bottom: 0.85rem; }
+.mc-tabs [aria-selected="true"] { background: #EEF2FA; background: color-mix(in srgb, var(--mc-accent) 10%, var(--mc-button-background)); border-color: var(--mc-accent); }
+
+.mc-root fieldset {
+    background-color: color-mix(in srgb, var(--mc-text) 3%, transparent);
+    border: 1px solid color-mix(in srgb, var(--mc-border) 16%, transparent);
+    border-radius: 10px;
+    margin: 0.85rem 0;
+    padding: 0.65rem 0.85rem;
+}
+.mc-root legend { color: inherit; font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.03em; opacity: 0.85; padding: 0 0.4rem; text-transform: uppercase; }
+.mc-category {
+    align-items: center;
+    border-radius: 6px;
+    cursor: pointer;
+    display: flex;
+    flex-wrap: wrap;
+    font-size: 0.875rem;
+    gap: 0.6rem;
+    margin: 0.35rem 0;
+    padding: 0.35rem 0.45rem;
+    transition: background-color 0.12s ease;
+    user-select: none;
+}
+.mc-category:hover { background-color: color-mix(in srgb, var(--mc-accent) 8%, transparent); }
+.mc-root input[type="checkbox"] { accent-color: var(--mc-accent); cursor: pointer; flex-shrink: 0; height: 1.05rem; margin: 0; width: 1.05rem; }
+/* The website's other tags and declared cookies in a category, on their own lines under its label. */
+.mc-category-tags, .mc-category-cookies { flex-basis: 100%; font-size: 0.8125rem; opacity: 0.85; padding-left: 1.65rem; }
+
+.mc-field { margin: 0.75rem 0; }
+.mc-field label { display: block; font-size: 0.8125rem; font-weight: 600; margin-bottom: 0.25rem; }
+.mc-field input, .mc-field select, .mc-field textarea {
+    background: var(--mc-background);
+    border: 1px solid var(--mc-border);
+    border-radius: 6px;
+    color: var(--mc-text);
+    font: inherit;
+    font-size: 0.875rem;
+    padding: 0.45rem 0.6rem;
+    width: 100%;
+}
 .mc-field textarea { resize: vertical; }
-.mc-notice { background: #edf4fb; background: color-mix(in srgb, var(--mc-accent) 8%, var(--mc-background)); border-left: 4px solid var(--mc-accent); padding: .75rem; }
-.mc-error { color: #9e1f17 !important; font-weight: 600; }
-.mc-request-status { color: var(--mc-text); }
+.mc-root .mc-notice { background: #EDF2FB; background: color-mix(in srgb, var(--mc-accent) 8%, var(--mc-background)); border-left: 4px solid var(--mc-accent); border-radius: 6px; opacity: 1; padding: 0.75rem; }
+.mc-root .mc-error { color: #9E1F17 !important; font-weight: 600; opacity: 1; }
+.mc-root .mc-request-status { color: var(--mc-text); font-weight: 600; opacity: 1; }
 /* GRANT's honeypot field: off screen, so only form-filling bots fill it. */
-.mc-request-trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
-.mc-status { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.mc-request-trap { height: 1px; left: -10000px; overflow: hidden; position: absolute; width: 1px; }
+.mc-status { clip-path: inset(50%); height: 1px; overflow: hidden; position: fixed; white-space: nowrap; width: 1px; }
+
 /* layout: bar. A full-width bar across the bottom of the window; on wide
    screens the text sits on the left and the buttons on the right. */
-.mc-banner.mc-banner--bar { border-radius: 0; border-width: 1px 0 0; inset: auto 0 0 0; margin: 0; max-height: min(75vh, 36rem); max-width: none; padding: 1rem 1.25rem; width: 100%; }
-@media (min-width: 48rem) {
-  .mc-banner.mc-banner--bar { align-items: start; column-gap: 2rem; display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, 18rem); padding: 1.1rem max(3.5rem, calc((100% - 72rem) / 2)) 1.1rem max(1.5rem, calc((100% - 72rem) / 2)); }
-  .mc-banner--bar > * { grid-column: 1; }
-  .mc-banner--bar > .mc-actions { align-self: center; flex-direction: column; grid-column: 2; grid-row: 1 / span 9; margin: 0; }
-  .mc-banner--bar > .mc-actions .mc-button { flex: 0 0 auto; width: 100%; }
+.mc-banner.mc-banner--bar {
+    animation-name: mcBarUp;
+    border-radius: 0;
+    border-width: 1px 0 0;
+    bottom: 0;
+    left: 0;
+    max-height: min(75vh, 36rem);
+    max-width: none;
+    padding: 1rem 1.25rem;
+    right: 0;
+    width: 100%;
 }
-@media (max-width: 36rem) { .mc-banner, .mc-dialog { padding: 1rem; } .mc-actions { flex-direction: column; } .mc-actions .mc-button { flex-basis: auto; width: 100%; } }
-@media (prefers-reduced-motion: reduce) { .mc-root * { scroll-behavior: auto; } }
-/* The cookie declaration under each category in the preferences. */
-.mc-category-cookies { flex-basis: 100%; font-size: .875rem; opacity: .85; padding-left: 1.85rem; }
+@keyframes mcBarUp {
+    from { opacity: 0; transform: translateY(100%); }
+    to { opacity: 1; transform: translateY(0); }
+}
+@media (min-width: 48rem) {
+    .mc-banner.mc-banner--bar {
+        align-items: start;
+        column-gap: 2rem;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(12rem, 18rem);
+        /* Content stays within 72rem, centered, with room for the close button. */
+        padding: 1.1rem max(3.5rem, calc((100% - 72rem) / 2)) 1.1rem max(1.5rem, calc((100% - 72rem) / 2));
+    }
+    .mc-banner--bar > * { grid-column: 1; }
+    .mc-banner--bar > .mc-actions { align-self: center; flex-direction: column; grid-column: 2; grid-row: 1 / span 9; margin-top: 0; }
+    .mc-banner--bar > .mc-actions .mc-button { flex: 0 0 auto; width: 100%; }
+}
+@media (max-width: 36rem) { .mc-actions { flex-direction: column; } .mc-actions .mc-button { width: 100%; } }
+@media (prefers-reduced-motion: reduce) {
+    .mc-banner, .mc-dialog[open] { animation: none !important; transition: none !important; }
+    .mc-button, .mc-root .mc-links > a::after, .mc-root .mc-link::after { transition: none !important; }
+    .mc-button { transform: none !important; }
+    .mc-root .mc-links > a::after { transform: rotate(45deg) !important; }
+    .mc-root * { scroll-behavior: auto; }
+}
+
 /* The full declaration table on the website's cookie policy page. It sits
    outside .mc-root and takes the page's own text styles. */
 .mc-declaration-wrap { max-width: 100%; overflow-x: auto; }
