@@ -8,7 +8,7 @@
 #   sh fetch-subschema-check.sh [--lock consent.lock] [--dest public/assets/subschema-check.min.js] [--strict]
 #
 # consent.lock (commit it next to the file):
-#   name=@subschema/check
+#   name=@subschema-llc/check
 #   version=0.1.0
 #   file=subschema-check.min.js
 #   sha256=<64 hex characters, from the release's .sha256 file>
