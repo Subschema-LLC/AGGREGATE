@@ -31,7 +31,7 @@ final class ApplyUpdateCommand extends Command
     {
         $this
             ->addOption('release', null, InputOption::VALUE_REQUIRED, 'Release installations: install this version (YYYY.MM.NN or YYYY.MM.NN.H) instead of the latest')
-            ->addOption('package', null, InputOption::VALUE_REQUIRED, 'Release installations: a downloaded aggregate-YYYY.MM.NN.zip to install instead of downloading')
+            ->addOption('package', null, InputOption::VALUE_REQUIRED, 'Release installations: a downloaded aggregate-YYYY.MM.NN.zip, or the update bundle aggregate-update-YYYY.MM.NN.zip alone')
             ->addOption('manifest', null, InputOption::VALUE_REQUIRED, 'With --package: the downloaded aggregate-release.json')
             ->addOption('signature', null, InputOption::VALUE_REQUIRED, 'With --package: the downloaded aggregate-release.json.sig')
             ->addOption('database-backup-confirmed', null, InputOption::VALUE_NONE, 'Confirm a current database backup exists (required for PostgreSQL, MySQL, MariaDB and SQL Server)')
@@ -47,8 +47,8 @@ app:updates:method or updates_method (until one is chosen: repository for a Git 
 release otherwise):
 
   release (recommended): downloads the newest signed release for updates_branch
-  from GitHub, or installs the files given with --package, --manifest and --signature. The
-  signature is verified with the installation's trusted key before anything changes.
+  from GitHub, or installs the files given with --package, --manifest and --signature (or the
+  one update bundle given alone with --package). The signature is verified with the installation's trusted key before anything changes.
 
   repository (advanced, Git clones only): fast-forwards from the configured repository, then runs composer install when
   dependencies changed and compiles dashboard assets.
@@ -168,12 +168,8 @@ HELP);
                     return Command::FAILURE;
                 }
                 $confirmed = (bool) $input->getOption('database-backup-confirmed');
-                if (!$input->getOption('yes')) {
-                    if (!$input->isInteractive()) {
-                        $io->error('Pass --yes to update without prompts.');
-
-                        return Command::FAILURE;
-                    }
+                // With no terminal (a hosting panel, cron), starting the run is the confirmation.
+                if (!$input->getOption('yes') && $input->isInteractive()) {
                     $io->text($filesOnly ? [
                         'This replaces the files in place ('.$this->updater->installationType().' installation), without migrations,',
                         'and answers 503 while it runs, so the balancer sends requests to the other servers.',

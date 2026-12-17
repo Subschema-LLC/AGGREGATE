@@ -54,7 +54,10 @@ version (and `npm deprecate` the bad one).
    publishing for this workflow and remove the token; the workflow's token
    check would then need to come out.
 3. **Protect the tags.** Pushing a `consent-v*` tag publishes to npm, so add a
-   tag ruleset that lets only maintainers create `consent-v*` tags.
+   tag ruleset that lets only maintainers create `consent-v*` tags. The
+   workflow also publishes only for repository admins. For the "Publish to
+   npm" switch (below), the ruleset must also let the workflow's own token
+   create `consent-v*` tags, or the run stops before anything is published.
 4. **Cloudflare R2 (optional).** Create a bucket and an R2 API token with
    Object Read & Write on that bucket only, then add the repository secrets
    `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`.
@@ -66,7 +69,14 @@ version (and `npm deprecate` the bad one).
 
 1. Change `version` in `release/package.json` in a pull request. The pull
    request runs the build and an `npm publish --dry-run`.
-2. After it merges, tag that commit and push the tag:
+2. After it merges, publish it from GitHub: Actions > "CHECK by Subschema
+   package" > Run workflow, pick the default branch, tick "Publish to npm" and
+   run it. The run reads the version from `release/package.json`, stops if
+   `consent-v<version>` already exists or that version is already on npm, then
+   tags the run's commit, publishes and makes the GitHub release in the same
+   run. Unticked, a manual run is only a dry run.
+
+   Or tag that commit yourself and push the tag:
 
    ```sh
    git tag consent-v0.1.0 <commit>
