@@ -178,7 +178,7 @@ final class UpdatesController extends AbstractController
             $files[$upload->getClientOriginalName()] = $upload->getPathname();
         }
         if ($files === []) {
-            $this->addFlash('error', 'Choose the release ZIP, aggregate-release.json and aggregate-release.json.sig to upload.');
+            $this->addFlash('error', 'Choose the update bundle, or the release ZIP, aggregate-release.json and aggregate-release.json.sig, to upload.');
 
             return $this->redirectToRoute('app_updates');
         }

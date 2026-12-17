@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\Update;
 
+use App\Integrations\Releases\ZipReleaseBundle;
 use App\Service\AggregateConfigLoader;
 use App\Service\ApplicationUpdateService;
 use App\Service\FeatureFlags;
@@ -286,6 +287,53 @@ final class ApplicationUpdaterTest extends TestCase
 
         $this->expectExceptionMessage('Missing aggregate-release.json.sig');
         $this->background()->stageUpload(['a.zip' => $package, 'b.json' => $manifest]);
+    }
+
+    public function testTheUpdateBundleUploadedAloneIsUnpackedAndVerifiedLikeTheThreeFiles(): void
+    {
+        $bundle = $this->bundle('2.0.0');
+        $upload = $this->directory.'/php-upload-'.bin2hex(random_bytes(4));
+        copy($bundle, $upload);
+
+        // Browsers may rename the download, so the contents identify a bundle.
+        $staged = $this->background()->stageUpload(['aggregate-update-2.0.0 (1).zip' => $upload]);
+
+        self::assertSame('2.0.0', $staged['version']);
+        self::assertStringStartsWith($this->project.'/var/updates/uploads/', $staged['package']);
+        self::assertSame(dirname($staged['package']), dirname($staged['signature']));
+
+        [$package] = $this->package('2.0.0');
+        file_put_contents($package, 'x', FILE_APPEND);
+        $tampered = $this->bundle('2.0.0', rebuild: false);
+        try {
+            $this->background()->stageUpload(['aggregate-update-2.0.0.zip' => $tampered]);
+            self::fail('A bundle whose release ZIP does not match its signed manifest must be refused.');
+        } catch (\RuntimeException $e) {
+            self::assertStringContainsString('does not match its signed manifest', $e->getMessage());
+        }
+        self::assertCount(1, glob($this->project.'/var/updates/uploads/*'), 'Refused bundles are removed.');
+
+        $this->expectExceptionMessage('Missing aggregate-release.json');
+        $this->background()->stageUpload(['aggregate-2.0.0.zip' => $package]);
+    }
+
+    public function testTheUpdateBundleAloneInstallsFromTheCommandLine(): void
+    {
+        $bundle = $this->bundle('2.0.0');
+
+        $state = $this->updater()->start(['package' => $bundle], $this->record(...));
+
+        self::assertSame('handoff', $state['step'], (string) ($state['error'] ?? ''));
+        self::assertStringContainsString('"version": "2.0.0"', $this->read('release.json'));
+        self::assertStringStartsWith($this->project.'/var/updates/uploads/', $state['files']['package']);
+    }
+
+    public function testABundleIsNotMixedWithSeparateFiles(): void
+    {
+        [, $manifest] = $this->package('2.0.0');
+
+        $this->expectExceptionMessage('the update bundle alone with --package');
+        $this->updater()->start(['package' => $this->bundle('2.0.0'), 'manifest' => $manifest], $this->record(...));
     }
 
     public function testServerDatabasesRequireAConfirmedBackup(): void
@@ -585,6 +633,7 @@ final class ApplicationUpdaterTest extends TestCase
             $verifier,
             new InstalledRelease($this->project),
             $toolchain ?? new Toolchain($this->project),
+            bundles: new ZipReleaseBundle(),
         );
     }
 
@@ -620,6 +669,7 @@ final class ApplicationUpdaterTest extends TestCase
             new SystemCheck($this->project, $updates, $settings, $installed, $verifier, $journal, $maintenance, $features, $this->connection, $toolchain, deployment: $deployment),
             $toolchain,
             $deployment,
+            bundles: new ZipReleaseBundle(),
         );
     }
 
@@ -686,6 +736,24 @@ final class ApplicationUpdaterTest extends TestCase
         file_put_contents($signaturePath, base64_encode(sodium_crypto_sign_detached((string) file_get_contents($manifestPath), $this->secretKey)));
 
         return [$package, $manifestPath, $signaturePath];
+    }
+
+    /** The update bundle the release workflow publishes beside the three files. */
+    private function bundle(string $version, bool $rebuild = true): string
+    {
+        [$package, $manifest, $signature] = $rebuild
+            ? $this->package($version)
+            : [$this->directory.'/aggregate-'.$version.'.zip', $this->directory.'/aggregate-release.json', $this->directory.'/aggregate-release.json.sig'];
+        $bundle = $this->directory.'/aggregate-update-'.$version.'-'.bin2hex(random_bytes(4)).'.zip';
+        $zip = new \ZipArchive();
+        self::assertTrue($zip->open($bundle, \ZipArchive::CREATE | \ZipArchive::EXCL));
+        foreach ([$package, $manifest, $signature] as $file) {
+            $zip->addFile($file, basename($file));
+            $zip->setCompressionName(basename($file), \ZipArchive::CM_STORE);
+        }
+        $zip->close();
+
+        return $bundle;
     }
 
     private function put(string $path, string $content): void

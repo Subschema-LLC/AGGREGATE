@@ -138,6 +138,12 @@ final class DatabasePlatformConfigurationTest extends TestCase
         self::assertStringNotContainsString('bin/console', Yaml::dump($workflow['jobs']['publish'], 6));
         self::assertContains('verify', (array) $workflow['jobs']['publish']['needs']);
 
+        // The update bundle is packed after signing, verified on its own, and published
+        // beside the three files the self-updater reads.
+        self::assertStringContainsString('build-update-bundle.py release', Yaml::dump($workflow['jobs']['sign'], 6));
+        self::assertStringContainsString('aggregate-update-${RELEASE_TAG#v}.zip', Yaml::dump($workflow['jobs']['verify'], 6));
+        self::assertStringContainsString('release/aggregate-update-$version.zip', Yaml::dump($workflow['jobs']['publish'], 6));
+
         // Releases start from the Actions tab, and only the last job, after the package
         // is verified, can create the tag and the release.
         self::assertSame(['workflow_dispatch'], array_keys($workflow['on']));

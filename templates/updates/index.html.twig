@@ -338,7 +338,7 @@
                         <div class="mb-5">{{ _self.disabled_button('Install update', 'install-unavailable') }}</div>
                     {% endif %}
                     <h3 class="title is-6 mb-2">Upload a release ZIP</h3>
-                    <p class="mb-3">For servers that cannot reach GitHub: from the release page, download <code>aggregate-YYYY.MM.NN.zip</code>, <code>aggregate-release.json</code> and <code>aggregate-release.json.sig</code>, then select all three.{% if upload_limit > 0 and upload_limit < 67108864 %} This server accepts uploads up to {{ (upload_limit / 1048576)|round }} MB, and release ZIPs are about 25 MB; raise <code>upload_max_filesize</code> and <code>post_max_size</code> to upload one.{% endif %}</p>
+                    <p class="mb-3">For servers that cannot reach GitHub: from the release page, download the update bundle <code>aggregate-update-YYYY.MM.NN.zip</code> and select it. Releases before the bundle, or versions that cannot read it yet, take the three files instead: <code>aggregate-YYYY.MM.NN.zip</code>, <code>aggregate-release.json</code> and <code>aggregate-release.json.sig</code>, selected together.{% if upload_limit > 0 and upload_limit < 67108864 %} This server accepts uploads up to {{ (upload_limit / 1048576)|round }} MB, and release ZIPs are about 25 MB; raise <code>upload_max_filesize</code> and <code>post_max_size</code> to upload one.{% endif %}</p>
                     {% if run_busy or blocking_problems is not empty %}
                         <p class="mb-3" id="upload-unavailable">{{ install_reason }}</p>
                         {{ _self.disabled_button('Upload and install', 'upload-unavailable') }}
@@ -682,7 +682,8 @@ php bin/console app:updates:deployed{% else %}php bin/console app:updates:apply 
 php bin/console app:updates:apply{% endif %}</code></pre>
         {% if is_release %}
             <p>To install release files you downloaded yourself:</p>
-            <pre><code>php bin/console app:updates:apply --package=aggregate-YYYY.MM.NN.zip --manifest=aggregate-release.json --signature=aggregate-release.json.sig</code></pre>
+            <pre><code>php bin/console app:updates:apply --package=aggregate-update-YYYY.MM.NN.zip
+php bin/console app:updates:apply --package=aggregate-YYYY.MM.NN.zip --manifest=aggregate-release.json --signature=aggregate-release.json.sig</code></pre>
         {% endif %}
         <p>For PostgreSQL, MySQL, MariaDB or SQL Server, back up the database first and add <code>--database-backup-confirmed</code>. If a step fails after files change, the site stays in maintenance mode; continue with <code>--resume</code> or restore the previous files with <code>php bin/console app:updates:rollback</code>. Rolling back files does not reverse database migrations. See the <a href="{{ update_guide_url }}">update guide</a>.</p>
     </details>

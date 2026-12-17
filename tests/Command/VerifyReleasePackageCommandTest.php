@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Command;
 
 use App\Command\VerifyReleasePackageCommand;
+use App\Entities\Release\ReleaseBundle;
 use App\Service\ReleasePackageVerifier;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -31,6 +32,40 @@ final class VerifyReleasePackageCommandTest extends TestCase
         self::assertStringContainsString(str_repeat('a', 64), $tester->getDisplay());
         self::assertStringContainsString('installation has not been changed', $tester->getDisplay());
         self::assertStringContainsString('migrations', $tester->getDisplay());
+    }
+
+    public function testTheUpdateBundleAloneIsVerifiedThroughTheFilesItCarriesThenRemoved(): void
+    {
+        $folder = sys_get_temp_dir().'/verify-bundle-'.bin2hex(random_bytes(4));
+        mkdir($folder);
+        $files = [];
+        foreach (['package' => 'aggregate-package.zip', 'manifest' => 'aggregate-release.json', 'signature' => 'aggregate-release.json.sig'] as $role => $name) {
+            file_put_contents($files[$role] = $folder.'/'.$name, $role);
+        }
+        $bundles = $this->createMock(ReleaseBundle::class);
+        $bundles->method('isBundle')->with('/tmp/aggregate-update-1.2.3.zip')->willReturn(true);
+        $bundles->expects(self::once())->method('unpack')->willReturn($files);
+        $verifier = $this->createMock(ReleasePackageVerifier::class);
+        $verifier->expects(self::once())->method('verify')
+            ->with($files['package'], $files['manifest'], $files['signature'])
+            ->willReturn(['version' => '1.2.3', 'branch' => 'master', 'package' => ['sha256' => str_repeat('b', 64)]]);
+        $tester = new CommandTester(new VerifyReleasePackageCommand($verifier, $bundles));
+
+        self::assertSame(Command::SUCCESS, $tester->execute(['package' => '/tmp/aggregate-update-1.2.3.zip']));
+        self::assertStringContainsString('Verified Aggregate 1.2.3', $tester->getDisplay());
+        self::assertDirectoryDoesNotExist($folder, 'The unpacked copies are removed after the check.');
+    }
+
+    public function testAReleaseZipAloneIsRefusedBeforeVerifying(): void
+    {
+        $bundles = $this->createMock(ReleaseBundle::class);
+        $bundles->method('isBundle')->willReturn(false);
+        $verifier = $this->createMock(ReleasePackageVerifier::class);
+        $verifier->expects(self::never())->method('verify');
+        $tester = new CommandTester(new VerifyReleasePackageCommand($verifier, $bundles));
+
+        self::assertSame(Command::FAILURE, $tester->execute(['package' => '/tmp/aggregate-1.2.3.zip']));
+        self::assertStringContainsString('or the update bundle alone', $tester->getDisplay());
     }
 
     public static function releaseBranches(): iterable

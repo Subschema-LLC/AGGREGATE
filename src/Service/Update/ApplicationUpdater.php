@@ -72,6 +72,7 @@ class ApplicationUpdater
         private readonly ?DeploymentState $deployment = null,
         private readonly ?PhpReloadRequest $reloadRequest = null,
         private readonly ?ServerRole $role = null,
+        private readonly ?\App\Entities\Release\ReleaseBundle $bundles = null,
     ) {
     }
 
@@ -250,13 +251,12 @@ class ApplicationUpdater
                 // release installed records it (for example after files were copied without .git).
                 $installed = $this->installed->read();
                 $state['from'] = ['version' => $installed['version'] ?? null, 'commit' => $installed['commit'] ?? null];
-                $local = array_filter([
-                    'package' => $options['package'] ?? null,
-                    'manifest' => $options['manifest'] ?? null,
-                    'signature' => $options['signature'] ?? null,
-                ]);
+                $local = array_filter(array_intersect_key($options, ['package' => 1, 'manifest' => 1, 'signature' => 1]));
+                if (array_keys($local) === ['package'] && $this->bundles?->isBundle($local['package'])) {
+                    $local = $this->bundles->unpack($local['package'], $this->journal->ensureDirectory('uploads'));
+                }
                 if ($local !== [] && count($local) !== 3) {
-                    throw new \RuntimeException('Provide the package, manifest and signature together, or none of them to download the release from GitHub.');
+                    throw new \RuntimeException('Provide the package, manifest and signature together, the update bundle alone with --package, or none of them to download the release from GitHub.');
                 }
                 foreach ($local as $key => $path) {
                     $real = realpath($path);
