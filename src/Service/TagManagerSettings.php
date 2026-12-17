@@ -28,7 +28,14 @@ final class TagManagerSettings
     ) {
     }
 
-    /** @return array{enabled: bool, variables: array<string, string>, tags: list<array>} */
+    /**
+     * @return array{
+     *     enabled: bool,
+     *     variables: array<string, string>,
+     *     variable_defaults?: array<string, scalar|null>,
+     *     tags: list<array>
+     * }
+     */
     public function all(?string $siteId = null): array
     {
         if ($this->store !== null) {
@@ -156,7 +163,14 @@ final class TagManagerSettings
         return $this->sites->configuration($siteId);
     }
 
-    /** @return array{enabled: bool, variables: array<string, string>, tags: list<array>} */
+    /**
+     * @return array{
+     *     enabled: bool,
+     *     variables: array<string, string>,
+     *     variable_defaults?: array<string, scalar|null>,
+     *     tags: list<array>
+     * }
+     */
     public static function validate(
         mixed $submitted,
         CustomDataProperties $properties,

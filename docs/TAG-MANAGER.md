@@ -131,7 +131,8 @@ tag_manager:
       trigger: {type: data_layer, event: purchase}
 ```
 
-Defaults are `enabled: false`, `variables: {}`, and `tags: []` for the manager;
+Defaults are `enabled: false`, `variables: {}`, `variable_defaults: {}` and
+`tags: []` for the manager;
 individual tags default to `enabled: true`, `type: script`, `consent: analytics`,
 `trigger: {type: dom_ready}` and no [`after`](#tag-chaining). Booleans must be YAML `true` or `false`, not
 quoted strings or numbers. An invalid entry prevents that instance from serving
@@ -169,7 +170,8 @@ standalone settings does not rewrite the built-in CMP or tags.
 
 `type: script` inserts the configured `src` asynchronously once per page after
 its trigger and consent requirement are met. A URL variable is URL-encoded;
-a missing, null, oversized or nonscalar value skips the tag.
+a missing, null, oversized or nonscalar value skips the tag, unless the variable
+has a text or number [default](#default-values).
 
 `type: event` sends an event through this website's tracker; see
 [Send an Aggregate event](#send-an-aggregate-event).
@@ -183,7 +185,8 @@ JavaScript strings; use a [custom JavaScript](#custom-javascript) action for cod
 
 Arguments are a YAML list of JSON-compatible literals, with nested maps/lists.
 An exact `{$var: alias}` object inserts a named variable's scalar value while
-preserving its type. Missing references skip the whole call. The UI edits these
+preserving its type. Missing references skip the whole call, unless the variable
+has a [default](#default-values). The UI edits these
 arguments as JSON, for example:
 
 ```json
@@ -278,7 +281,8 @@ JSON. A new event starts from `eventName` and an empty `customData`:
   event cannot include them. Saving refuses an event with anything else, and the editor checks the
   event as you type.
 - A push's values are not copied into the event, and a variable gives one value,
-  so name each property. A missing value skips the event.
+  so name each property. A missing value skips the event, unless its variable
+  has a [default](#default-values).
 - When the event uses a variable that is not defined yet, the editor asks for its
   data path and adds it to the **Variables** tab, to be saved with the rest of
   the form.
@@ -377,7 +381,7 @@ The function receives one `tag` object:
 | `tag.id` | The tag's ID. |
 | `tag.event` | `{trigger, name, detail}`: the trigger type, the event name for event triggers (otherwise `null`), and for document and window events a copy of a `CustomEvent`'s `detail`. |
 | `tag.data` | A copy of the [data-layer model](#data-layer-and-variables); for a `data_layer` trigger, the snapshot taken for that event. Changing the copy changes nothing else. |
-| `tag.get('alias')` | The value of a declared [variable](#data-layer-and-variables), or `undefined` when it is missing. |
+| `tag.get('alias')` | The value of a declared [variable](#data-layer-and-variables), its [default](#default-values) when the value is missing, or `undefined` when it has neither. |
 | `tag.consent('marketing')` | Whether a category is granted now. `none` is always `true`. |
 | `tag.emit({eventName, customData})` | Calls the tracker's `emit()` under the configured `js_namespace`, with an [event object](TRACKING.md#send-an-event) or the short form `tag.emit(name, properties, goal)`. If the tracker has not loaded yet, the event is held, up to 20 a page, and sent once it has, provided the tag still has consent; `true` means sent or held. The tracker's consent and property rules apply, as for a [Send an Aggregate event](#send-an-aggregate-event) action. |
 | `tag.push({event: 'name'})` | Adds an object to `window.dataLayer`, which can trigger other tags. |
@@ -621,6 +625,37 @@ reads the most recent matching item in that array, while
 `{"$var": "alias", "from": "event"}` (and `tag.get('alias', 'event')` in custom
 JavaScript) reads from the pushed event payload or the array object whose
 `event` matches the triggered event.
+
+### Default values
+
+A variable can carry a default, used when its path has no single value: the key
+is absent, or holds an object, an array or text over 2048 bytes. Set defaults
+under `variable_defaults`, keyed by a declared alias, or in the **Default** box
+of the variable's row:
+
+```yaml
+variables:
+  event_name: name
+  goal: goal
+  plan: props.plan
+variable_defaults:
+  goal: null
+  plan: free
+```
+
+- A default is text of up to 500 bytes, a number, `true`, `false` or `null`.
+  An alias without a default keeps skipping the tag when its value is missing.
+- A default replaces only a missing value. A push that sets a key to `null` sends
+  `null`, as before.
+- The **Default** box reads `null`, `true`, `false`, a number or quoted JSON text
+  as that type, and anything else as the text typed. Type `"null"` to send the
+  word as text. A blank box means no default.
+- It applies to `{"$var": "alias"}`, `{"$var": "alias", "from": "event"}`, URL
+  placeholders and `tag.get()`. A URL placeholder still needs text, a number or
+  a boolean, so a `null` default skips a script tag as a missing value does.
+- For keys that some pushes leave out, read **this event's value**. The latest
+  value is merged across pushes, so it returns whatever an earlier push set and
+  uses the default only until the key is first pushed.
 
 For document/window triggers, `event.type` and an explicitly supplied
 `CustomEvent.detail` are available alongside the latest data-layer model:
