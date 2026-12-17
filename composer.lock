@@ -4806,16 +4806,16 @@
         },
         {
             "name": "symfony/notifier",
-            "version": "v7.4.23",
+            "version": "v7.4.27",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/notifier.git",
-                "reference": "18ab122a67aa13f90a0899add642c21c6ab10e8d"
+                "reference": "13d995e81c3451a41a3f71f9970f220086727ef0"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/notifier/zipball/18ab122a67aa13f90a0899add642c21c6ab10e8d",
-                "reference": "18ab122a67aa13f90a0899add642c21c6ab10e8d",
+                "url": "https://api.github.com/repos/symfony/notifier/zipball/13d995e81c3451a41a3f71f9970f220086727ef0",
+                "reference": "13d995e81c3451a41a3f71f9970f220086727ef0",
                 "shasum": ""
             },
             "require": {
@@ -4866,7 +4866,7 @@
                 "notifier"
             ],
             "support": {
-                "source": "https://github.com/symfony/notifier/tree/v7.4.23"
+                "source": "https://github.com/symfony/notifier/tree/v7.4.27"
             },
             "funding": [
                 {
@@ -4886,7 +4886,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-01T22:26:51+00:00"
+            "time": "2026-12-10T17:32:39+00:00"
         },
         {
             "name": "symfony/options-resolver",
@@ -11102,5 +11102,5 @@
     "platform-overrides": {
         "php": "8.2.0"
     },
-    "plugin-api-version": "2.6.0"
+    "plugin-api-version": "2.9.0"
 }
