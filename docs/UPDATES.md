@@ -64,9 +64,11 @@ system check says what to change. Choosing the repository for a directory withou
 
 ## Update with release ZIPs (recommended)
 
-Releases are published on the repository's GitHub **Releases** page with three
-assets: `aggregate-YYYY.MM.NN.zip`, `aggregate-release.json` (the manifest) and
-`aggregate-release.json.sig` (its signature). Only stable releases published from
+Releases are published on the repository's GitHub **Releases** page with
+`aggregate-YYYY.MM.NN.zip`, `aggregate-release.json` (the manifest) and
+`aggregate-release.json.sig` (its signature), plus the update bundle
+`aggregate-update-YYYY.MM.NN.zip`, which holds those three files for a manual update
+in one download. Only stable releases published from
 `updates_branch` are offered; drafts and prereleases are not. See the
 [release guide](RELEASES.md) for how maintainers publish them.
 
@@ -78,9 +80,13 @@ On the **Updates** page:
 3. Click **Install update**. The page downloads the three assets, verifies them and
    installs the release in the background. Reload the page to follow progress.
 
-If the server cannot reach GitHub, download the three assets from the release page
-on your computer, then select all three under **Upload a release ZIP**. They are
-verified the same way. Uploads need PHP's `upload_max_filesize` and
+If the server cannot reach GitHub, download the update bundle
+`aggregate-update-YYYY.MM.NN.zip` from the release page on your computer and select
+it under **Upload a release ZIP**. Its three files are verified exactly as when they
+are downloaded apart: the bundle itself is never trusted. An installation reads the
+bundle only once it runs a version that knows it, so the first update to that version
+(and any release published before the bundle) still takes the three files, selected
+together. Uploads need PHP's `upload_max_filesize` and
 `post_max_size` above the ZIP size (release ZIPs are about 25 MB; 64M is
 comfortable). The system check shows the current limit.
 
@@ -95,9 +101,16 @@ php bin/console app:updates:check --refresh
 php bin/console app:updates:apply --preflight          # system check only
 php bin/console app:updates:apply                       # newest release; add --database-backup-confirmed for non-SQLite databases
 php bin/console app:updates:apply --release=2026.10.01  # a specific release
+php bin/console app:updates:apply --package=aggregate-update-2026.10.01.zip  # the update bundle alone
 php bin/console app:updates:apply --package=aggregate-2026.10.01.zip \
   --manifest=aggregate-release.json --signature=aggregate-release.json.sig
 ```
+
+A run with no terminal attached, such as a hosting panel's upload or a cron job,
+does not ask for confirmation: starting it is the confirmation, as `--yes` is in a
+terminal. A server database still needs `--database-backup-confirmed`, so a hosting
+panel that updates a PostgreSQL, MySQL, MariaDB or SQL Server installation should
+back the database up and pass that option.
 
 Downgrades are refused. Each installed release records its version in
 `release.json` and its file list in `release-files.json`.

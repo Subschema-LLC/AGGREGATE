@@ -703,7 +703,7 @@ php /srv/site/bin/console app:updates:deployed --git-dir=/var/www/vhosts/example
 
     public static function refusedUploads(): iterable
     {
-        yield 'no files' => [false, true, [], 'Choose the release ZIP'];
+        yield 'no files' => [false, true, [], 'Choose the update bundle'];
         yield 'server database without backup' => [true, false, [], 'current database backup'];
         yield 'system check problem' => [true, true, ['User www-data cannot write src/.'], 'cannot write src/'];
     }
