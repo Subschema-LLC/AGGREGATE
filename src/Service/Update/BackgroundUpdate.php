@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Update;
 
+use App\Entities\Release\ReleaseBundle;
 use App\Service\InstalledRelease;
 use App\Service\Operations\AdminActions;
 use App\Service\ReleasePackageVerifier;
@@ -28,6 +29,7 @@ class BackgroundUpdate
         private readonly ReleasePackageVerifier $verifier,
         private readonly InstalledRelease $installed,
         private readonly Toolchain $toolchain,
+        private readonly ?ReleaseBundle $bundles = null,
     ) {
     }
 
@@ -47,6 +49,33 @@ class BackgroundUpdate
         if ($type === 'deployment') {
             throw new \RuntimeException('This installation is deployed another way, so it does not install release ZIPs. Deploy the new version with that tool, or choose release ZIP updates first.');
         }
+        $single = count($files) === 1 ? (string) reset($files) : null;
+        $paths = $single !== null && $this->bundles?->isBundle($single)
+            ? $this->bundles->unpack($single, $this->journal->ensureDirectory('uploads'))
+            : $this->keepFiles($files);
+        $directory = dirname($paths['package']);
+        try {
+            $manifest = $this->verifier->verify($paths['package'], $paths['manifest'], $paths['signature']);
+            $installed = $this->installed->read();
+            if ($installed !== null && version_compare($manifest['version'], $installed['version'], '<=')) {
+                throw new \RuntimeException('Release '.$manifest['version'].' is not newer than the installed version '.$installed['version'].'. Downgrades are not supported.');
+            }
+        } catch (\Throwable $e) {
+            $this->installer->removeTree($directory);
+            throw new \RuntimeException($e->getMessage(), previous: $e);
+        }
+
+        return $paths + ['version' => $manifest['version']];
+    }
+
+    /**
+     * Keep the three files uploaded apart, identified by extension.
+     *
+     * @param array<string, string> $files
+     * @return array{package: string, manifest: string, signature: string}
+     */
+    private function keepFiles(array $files): array
+    {
         $roles = [];
         foreach ($files as $name => $path) {
             // Browsers may rename repeated downloads, so only the extension counts.
@@ -63,7 +92,7 @@ class BackgroundUpdate
         }
         foreach (['package' => 'the release ZIP', 'manifest' => 'aggregate-release.json', 'signature' => 'aggregate-release.json.sig'] as $role => $label) {
             if (!isset($roles[$role])) {
-                throw new \RuntimeException('Missing '.$label.'. Upload all three files from the release page.');
+                throw new \RuntimeException('Missing '.$label.'. Upload the one update bundle (aggregate-update-YYYY.MM.NN.zip), or all three files from the release page.');
             }
         }
         $directory = $this->journal->ensureDirectory('uploads').'/'.bin2hex(random_bytes(8));
@@ -80,18 +109,8 @@ class BackgroundUpdate
             }
             $paths[$role] = $target;
         }
-        try {
-            $manifest = $this->verifier->verify($paths['package'], $paths['manifest'], $paths['signature']);
-            $installed = $this->installed->read();
-            if ($installed !== null && version_compare($manifest['version'], $installed['version'], '<=')) {
-                throw new \RuntimeException('Release '.$manifest['version'].' is not newer than the installed version '.$installed['version'].'. Downgrades are not supported.');
-            }
-        } catch (\Throwable $e) {
-            $this->installer->removeTree($directory);
-            throw new \RuntimeException($e->getMessage(), previous: $e);
-        }
 
-        return $paths + ['version' => $manifest['version']];
+        return $paths;
     }
 
     /**

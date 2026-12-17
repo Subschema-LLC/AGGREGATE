@@ -93,11 +93,11 @@ branches start from `development` and merge back into it through contributor PRs
    - **kind**: `release` for the next [calendar version](#version-numbers) of the current UTC month, or `hotfix` for the next hotfix of the latest release.
    - **label**: `Beta` titles the release "Beta v2026.11.05"; `none` titles it "v2026.11.05". The label is only the title: the release is published as a stable GitHub release either way, because installations ignore prereleases.
 4. The workflow chooses the version and builds the branch's newest commit, even if the branch moves during the run. It tests PHP, JavaScript, and release tooling; prepares clean production dependencies; compiles dashboard and minified browser assets; creates and signs the ZIP; boots the extracted package; and verifies it with the application's own verifier.
-5. Only then does it tag the commit, create the release with its generated notes, attach the ZIP, manifest and signature, and publish it. Installations are offered it from then on. Edit the release notes on GitHub if you like; never replace the files.
+5. Only then does it tag the commit, create the release with its generated notes, attach the ZIP, manifest and signature with the update bundle, and publish it. Installations are offered it from then on. Edit the release notes on GitHub if you like; never replace the files.
 
 Do not create tags or releases by hand: the workflow refuses a commit that already has a release tag, and only runs on the publishing branch. Runs wait for each other, so two runs never choose the same version.
 
-A failed run creates no tag or release. Fix the cause, promote the fix to the publishing branch, and run the workflow again; it chooses the same version if nothing was released in between. If only the last job fails, for example on a GitHub outage, rerun that job: it reuses the tag it created for the same commit. If it reports a release with fewer than three files, delete that release on GitHub (the tag stays) and rerun the job. The workflow never replaces a published release's files; a correction is a new release or hotfix.
+A failed run creates no tag or release. Fix the cause, promote the fix to the publishing branch, and run the workflow again; it chooses the same version if nothing was released in between. If only the last job fails, for example on a GitHub outage, rerun that job: it reuses the tag it created for the same commit. If it reports a release with fewer than four files, delete that release on GitHub (the tag stays) and rerun the job. The workflow never replaces a published release's files; a correction is a new release or hotfix.
 
 Each release includes:
 
@@ -106,6 +106,7 @@ Each release includes:
 | `aggregate-YYYY.MM.NN.zip` | Application source, production dependencies, configuration defaults and examples, built assets, public signing key, embedded `release.json`, and `release-files.json` (the SHA-256 of every file in the package) |
 | `aggregate-release.json` | Version, repository, branch, commit, UTC build time, runtime requirements, ZIP filename, size, and SHA-256 |
 | `aggregate-release.json.sig` | Base64 detached Ed25519 signature over the exact manifest bytes |
+| `aggregate-update-YYYY.MM.NN.zip` | The update bundle: the three files above, unchanged and uncompressed, so a manual update is one download. Installations verify its contents exactly as the three files; the self-updater keeps reading the three files |
 
 The workflow uses short-lived Actions artifacts to transfer files between jobs; customers download durable GitHub Release assets. Packages contain no development dependencies, application cache, logs, database files, user configuration, branding uploads, or deployment secrets. They include a generated production `.env` with an empty `APP_SECRET`; configure `.env.local` before installation. The readable tracker and its BSD license remain alongside generated minified scripts.
 
@@ -124,6 +125,7 @@ php bin/console app:updates:verify-package \
   /path/to/aggregate-2026.09.01.zip \
   /path/to/aggregate-release.json \
   /path/to/aggregate-release.json.sig
+php bin/console app:updates:verify-package /path/to/aggregate-update-2026.09.01.zip
 ```
 
 The Updates page uses the same checks. A source checkout with its own `.git` uses Git; a ZIP installation with `release.json` and no `.git` uses stable releases without invoking Git. Keep `release.json` from the original package intact; invalid metadata is reported as an error. Source ZIPs automatically supplied by GitHub do not contain this production package or its metadata.
@@ -147,7 +149,8 @@ The command verifies the signature, branch, runtime requirements, ZIP size/hash,
 Release ZIPs are the recommended update method (`updates_method: release`) and
 work for every installation that is not a Git clone of the repository; the
 [update guide](UPDATES.md) compares them with repository updates. On the dashboard **Updates** page, use **Download from GitHub**, or **Upload a release
-ZIP** with its manifest and signature when the server cannot reach GitHub; the
+ZIP** with the update bundle (or the ZIP with its manifest and signature) when the
+server cannot reach GitHub; the
 page's system check shows anything that would stop the update. From the command
 line, run as the user that owns the application files:
 
@@ -159,6 +162,7 @@ php bin/console app:updates:apply \
   --package=/path/to/aggregate-2026.10.01.zip \
   --manifest=/path/to/aggregate-release.json \
   --signature=/path/to/aggregate-release.json.sig
+php bin/console app:updates:apply --package=/path/to/aggregate-update-2026.10.01.zip
 ```
 
 Add `--database-backup-confirmed` for PostgreSQL, MySQL, MariaDB and SQL Server

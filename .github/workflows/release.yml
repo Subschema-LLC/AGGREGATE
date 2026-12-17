@@ -163,6 +163,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             scripts/sign-release.php
+            scripts/build-update-bundle.py
             config/release-signing.pub
           sparse-checkout-cone-mode: false
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
@@ -181,6 +182,10 @@ jobs:
         run: |
           php scripts/sign-release.php --check-key config/release-signing.pub
           php scripts/sign-release.php release/aggregate-release.json config/release-signing.pub
+      # One download for a manual update: the three signed files, unchanged, in
+      # one ZIP. The three stay on the release for the self-updater.
+      - name: Pack the signed files into the update bundle
+        run: python3 scripts/build-update-bundle.py release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signed-release-package
@@ -234,6 +239,7 @@ jobs:
           package="$PWD/release/aggregate-${RELEASE_TAG#v}.zip"
           manifest="$PWD/release/aggregate-release.json"
           signature="$PWD/release/aggregate-release.json.sig"
+          bundle="$PWD/release/aggregate-update-${RELEASE_TAG#v}.zip"
           trusted_key="$PWD/trusted-key/release-signing.pub"
           verifier="$RUNNER_TEMP/aggregate-release-verify"
           python3 -m zipfile -e "$package" "$verifier"
@@ -251,6 +257,20 @@ jobs:
           fclose($handle);
           PHP
           php bin/console app:updates:verify-package "$package" "$manifest" "$signature"
+          # The bundle must carry exactly the files verified above, and pass the
+          # same check when it is given alone.
+          python3 - "$bundle" "$package" "$manifest" "$signature" <<'PY'
+          import sys, zipfile
+          from pathlib import Path
+          bundle, *files = sys.argv[1:]
+          with zipfile.ZipFile(bundle) as archive:
+              if sorted(archive.namelist()) != sorted(Path(f).name for f in files):
+                  sys.exit("The update bundle does not hold exactly the three release files.")
+              for f in files:
+                  if archive.read(Path(f).name) != Path(f).read_bytes():
+                      sys.exit("The update bundle's copy of " + Path(f).name + " differs.")
+          PY
+          php bin/console app:updates:verify-package "$bundle"
 
   publish:
     needs: [build, verify]
@@ -273,7 +293,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          assets=(release/aggregate-*.zip release/aggregate-release.json release/aggregate-release.json.sig)
+          version="${RELEASE_TAG#v}"
+          assets=("release/aggregate-$version.zip" release/aggregate-release.json release/aggregate-release.json.sig
+            "release/aggregate-update-$version.zip")
           title="$RELEASE_TAG"
           if [ "$RELEASE_LABEL" = Beta ]; then
             title="Beta $RELEASE_TAG"
@@ -291,7 +313,7 @@ jobs:
             exit 1
           fi
 
-          # Attach all three files to a draft first and publish it after, so an
+          # Attach all four files to a draft first and publish it after, so an
           # installation never sees the release with only some of its files.
           find_release() {
             gh api "repos/$GH_REPO/releases?per_page=100" --paginate \
@@ -308,8 +330,8 @@ jobs:
             exit 1
           fi
           read -r id draft attached <<< "$release"
-          if [ "$attached" -ne 3 ]; then
-            echo "::error title=Release $RELEASE_TAG::The release has $attached of its 3 files. Delete the release on GitHub (the tag stays), then rerun this job."
+          if [ "$attached" -ne "${#assets[@]}" ]; then
+            echo "::error title=Release $RELEASE_TAG::The release has $attached of its ${#assets[@]} files. Delete the release on GitHub (the tag stays), then rerun this job."
             exit 1
           fi
           if [ "$draft" = true ]; then

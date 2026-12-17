@@ -16,14 +16,22 @@ use Symfony\Component\Console\Tester\CommandTester;
 
 final class ApplyUpdateCommandTest extends TestCase
 {
-    public function testNonInteractiveRunsNeedExplicitConsent(): void
+    public function testRunsWithNoTerminalStartWithoutPromptsAndKeepTheBackupCheck(): void
     {
+        // A hosting panel's upload or a cron job has nowhere to type --yes, so
+        // starting the run is the confirmation. The updater itself still refuses a
+        // server database without --database-backup-confirmed.
         $updater = $this->createMock(ApplicationUpdater::class);
-        $updater->expects(self::never())->method('start');
+        $updater->expects(self::once())->method('start')->with([
+            'version' => null, 'package' => '/tmp/aggregate-update-1.2.0.zip', 'manifest' => null,
+            'signature' => null, 'database_backup_confirmed' => false, 'files_only' => false,
+        ])->willThrowException(new \RuntimeException('Back up the database before updating, then confirm it with --database-backup-confirmed.'));
         $tester = new CommandTester(new ApplyUpdateCommand($updater));
 
-        self::assertSame(1, $tester->execute([], ['interactive' => false]));
-        self::assertStringContainsString('Pass --yes', $tester->getDisplay());
+        self::assertSame(1, $tester->execute(['--package' => '/tmp/aggregate-update-1.2.0.zip'], ['interactive' => false]));
+        $display = preg_replace('/\s+/', ' ', $tester->getDisplay());
+        self::assertStringNotContainsString('Pass --yes', $display);
+        self::assertStringContainsString('--database-backup-confirmed', $display);
     }
 
     public function testOptionsReachTheUpdaterAndTheReportShowsPreservedConfiguration(): void
