@@ -26,6 +26,7 @@ services:
     App\Entities\WebsiteScope\ModelValues: '@App\Integrations\WebsiteScope\ModelScopeValues'
     App\Entities\WebsiteScope\ScopeOverrides: '@App\Integrations\WebsiteScope\CatalogScopeOverrides'
     App\Entities\WebsiteScope\ScopeTree: '@App\Integrations\WebsiteScope\CatalogScopeTree'
+    App\Entities\Release\LatestRelease: '@App\Integrations\Releases\GitHubLatestRelease'
     App\Entities\TrafficClass\BotUserAgents: '@App\Integrations\TrafficRanges\BotDetectorUserAgents'
     App\Entities\TrafficClass\PublishedRanges: '@App\Integrations\TrafficRanges\FileRangeStore'
     App\Entities\TrafficClass\RangeDownloads: '@App\Integrations\TrafficRanges\HttpRangeDownloads'

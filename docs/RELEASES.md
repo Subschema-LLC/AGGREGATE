@@ -128,7 +128,11 @@ php bin/console app:updates:verify-package \
 
 The Updates page uses the same checks. A source checkout with its own `.git` uses Git; a ZIP installation with `release.json` and no `.git` uses stable releases without invoking Git. Keep `release.json` from the original package intact; invalid metadata is reported as an error. Source ZIPs automatically supplied by GitHub do not contain this production package or its metadata.
 
-Release discovery checks stable versions, configured branch, asset metadata, and PHP/extension compatibility. It does **not** verify signatures or download/extract the ZIP. Results are cached for one hour, errors for one minute. Checks examine at most 60 release entries and 20 manifests; a bounded search that cannot establish current status reports that limitation. Public checks require no token; `AGGREGATE_GITHUB_TOKEN` is optional for higher API limits.
+Release discovery checks stable versions, configured branch, asset metadata, and PHP/extension compatibility. It does **not** verify signatures or download/extract the ZIP. Results are cached for one hour, errors for one minute.
+
+Without a token, the check reads the release GitHub marks as latest through its public download links (`https://github.com/OWNER/NAME/releases/latest/download/aggregate-release.json`, which redirects to the tagged release and then to GitHub's file CDN), and downloads install files the same way. These links are not GitHub REST API calls, so they do not count against the API's 60 requests an hour per IP address, and a check costs three small requests. Only when that latest release cannot be used here (it was built from another `updates_branch`, needs newer PHP or extensions, a specific older version was asked for, or the latest release has no package manifest) does the check fall back to the bounded API search, which examines at most 60 release entries and 20 manifests (about one API call per page and per manifest) and reports when it could not establish current status. With `AGGREGATE_GITHUB_TOKEN` set, the API search is always used, which also reads a private repository.
+
+Publishing therefore keeps one rule: the newest packaged release must be the one GitHub marks as **Latest** (the publish workflow does this). A source-only release marked latest makes every installation fall back to the API search.
 
 The verification command uses the independently trusted public key already installed at `config/release-signing.pub`. A deployment may explicitly override it in YAML:
 

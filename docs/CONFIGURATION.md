@@ -1299,7 +1299,9 @@ or install anything; `app:updates:apply` installs updates. For Git updates that
 change dependencies, it uses `composer` on `PATH`, a `composer.phar` in the
 application directory, or the path in the `AGGREGATE_COMPOSER` environment variable. Optionally set
 `AGGREGATE_GITHUB_TOKEN` in the server environment or untracked `.env.local` for
-private-repository API access or higher rate limits. Keep this credential out of
+private-repository API access or higher rate limits. ZIP installations need no
+token: they read the latest release through GitHub's public download links, which
+are not API calls (see [releases](RELEASES.md)). Keep this credential out of
 tracked YAML and browser configuration. Git pulls use the deployment user's
 Git credentials separately. See the [update guide](UPDATES.md) for checking and
 applying updates, including headless use.

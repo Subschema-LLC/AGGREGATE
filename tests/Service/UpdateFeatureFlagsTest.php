@@ -14,6 +14,7 @@ use App\Service\InstalledRelease;
 use App\Service\ReleasePackageVerifier;
 use App\Service\ReleaseUpdateService;
 use App\Service\UpdateSettings;
+use App\Tests\Support\NoLatestRelease;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
@@ -36,7 +37,7 @@ final class UpdateFeatureFlagsTest extends TestCase
         $clock = new MockClock();
         // No installation exists: disabled status must precede local discovery.
         $project = '/nonexistent-aggregate-feature-flag-test';
-        $releases = new ReleaseUpdateService(new InstalledRelease($project), $client, $cache, $clock, $settings, $features);
+        $releases = new ReleaseUpdateService(new InstalledRelease($project), $client, $cache, $clock, $settings, $features, new NoLatestRelease());
         $updates = new ApplicationUpdateService($project, $client, $cache, $clock, $features, settings: $settings, releases: $releases);
 
         foreach ([$updates, $releases] as $service) {
