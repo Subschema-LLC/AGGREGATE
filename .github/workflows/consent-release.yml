@@ -15,8 +15,15 @@ name: CHECK by Subschema package
 # already published, after checking it is the same file.
 #
 # Pull requests that touch the drop-in run the same build and an npm publish
-# dry run, so a broken package is found before a tag. See
-# micro-consent-dropins/release/RELEASING.md.
+# dry run, so a broken package is found before a tag.
+#
+# A manual run (Actions > Run workflow) is the same dry run, unless "Publish to
+# npm" is ticked. Ticked, it publishes the version in
+# micro-consent-dropins/release/package.json from the default branch: it
+# refuses if consent-v<version> already exists or that version is already on
+# npm, then creates the tag on the run's commit, publishes and makes the GitHub
+# release, all in this one run (a tag made by the workflow's own token never
+# starts another run). See micro-consent-dropins/release/RELEASING.md.
 on:
   push:
     tags: ['consent-v*']
@@ -29,7 +36,12 @@ on:
       - '.github/workflows/consent-release.yml'
       - 'package.json'
       - 'package-lock.json'
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish to npm: tag consent-v<version in package.json> on this commit and publish it. Leave unticked for a dry run.'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -43,6 +55,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
+      release_tag: ${{ steps.plan.outputs.release_tag }}
       version: ${{ steps.pack.outputs.version }}
       name: ${{ steps.pack.outputs.name }}
       tarball: ${{ steps.pack.outputs.tarball }}
@@ -56,13 +69,55 @@ jobs:
         with:
           node-version: '22'
           registry-url: 'https://registry.npmjs.org'
+      - name: Decide whether this run publishes
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ACTOR: ${{ github.triggering_actor }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PUBLISH_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && 'true' || 'false' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          release_tag=''
+          if [[ "$GITHUB_REF" == refs/tags/consent-v* ]]; then
+            release_tag="$GITHUB_REF_NAME"
+          elif [ "$PUBLISH_INPUT" = 'true' ]; then
+            if [ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
+              echo "::error title=Wrong branch::Publish to npm runs only on $DEFAULT_BRANCH. Pick $DEFAULT_BRANCH in Run workflow, or untick Publish to npm for a dry run."
+              exit 1
+            fi
+            name="$(node -p 'require("./micro-consent-dropins/release/package.json").name')"
+            version="$(node -p 'require("./micro-consent-dropins/release/package.json").version')"
+            release_tag="consent-v$version"
+            if gh api "repos/$GH_REPO/git/ref/tags/$release_tag" > /dev/null 2>&1; then
+              echo "::error title=$release_tag exists::The tag $release_tag already exists. Bump the version in micro-consent-dropins/release/package.json, merge it, then run this again. (To finish a run that already made this tag, rerun that run's failed jobs.)"
+              exit 1
+            fi
+            if [ -n "$(npm view "$name@$version" version --registry https://registry.npmjs.org 2> /dev/null || true)" ]; then
+              echo "::error title=$name@$version is on npm::$name@$version is already published. Bump the version in micro-consent-dropins/release/package.json, merge it, then run this again."
+              exit 1
+            fi
+          fi
+          if [ -n "$release_tag" ]; then
+            # Publishing stays with repository admins, the same people the
+            # "Tag for CHECK" ruleset lets create consent-v tags.
+            permission="$(gh api "repos/$GH_REPO/collaborators/$ACTOR/permission" --jq .permission 2> /dev/null || true)"
+            if [ "$permission" != 'admin' ]; then
+              echo "::error title=Admins only::Only a repository admin can publish CHECK; $ACTOR has '${permission:-unknown}' access."
+              exit 1
+            fi
+            echo "This run publishes $release_tag." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
       - name: Install locked build dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Test the drop-in and its package
         run: node --test tests/JavaScript/micro-consent.test.js tests/JavaScript/check-package.test.js
       - name: Build the package, zip and checksums
         env:
-          RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/consent-v') && github.ref_name || '' }}
+          RELEASE_TAG: ${{ steps.plan.outputs.release_tag }}
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/subschema-check"
@@ -91,7 +146,7 @@ jobs:
           # of this commit would publish.
           { echo; cat RELEASE_NOTES.md; } >> "$GITHUB_STEP_SUMMARY"
       - name: Check the package would publish
-        if: ${{ !startsWith(github.ref, 'refs/tags/consent-v') }}
+        if: ${{ steps.plan.outputs.release_tag == '' }}
         run: npm publish "$OUT/${{ steps.pack.outputs.tarball }}" --dry-run --access public
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -107,18 +162,18 @@ jobs:
           retention-days: 14
 
   publish:
-    if: ${{ startsWith(github.ref, 'refs/tags/consent-v') }}
+    if: ${{ needs.build.outputs.release_tag != '' }}
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      contents: write   # the GitHub release
+      contents: write   # the consent-v tag on a manual run, and the GitHub release
       id-token: write   # npm provenance
     env:
       PACKAGE_NAME: ${{ needs.build.outputs.name }}
       PACKAGE_VERSION: ${{ needs.build.outputs.version }}
       TARBALL: ${{ needs.build.outputs.tarball }}
-      RELEASE_TAG: ${{ github.ref_name }}
+      RELEASE_TAG: ${{ needs.build.outputs.release_tag }}
     steps:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -128,6 +183,31 @@ jobs:
         with:
           name: subschema-check-package
           path: release
+
+      # A manual run tags its own commit before anything is published, so a
+      # tag the repository refuses stops the run with nothing on npm.
+      - name: Create the release tag (manual runs)
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          existing="$(gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG" --jq .object.sha 2> /dev/null || true)"
+          if [ -n "$existing" ]; then
+            if [ "$existing" != "$GITHUB_SHA" ]; then
+              echo "::error title=$RELEASE_TAG points elsewhere::$RELEASE_TAG already points at $existing, not this run's commit $GITHUB_SHA."
+              exit 1
+            fi
+            echo "$RELEASE_TAG already points at this commit; kept." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if ! gh api -X POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$RELEASE_TAG" -f sha="$GITHUB_SHA" > /dev/null; then
+            echo "::error title=Tag refused::GitHub refused to create $RELEASE_TAG. If the \"Tag for CHECK\" ruleset blocks tag creation, it needs to let this workflow's token create consent-v tags. Nothing was published."
+            exit 1
+          fi
+          echo "Tagged $GITHUB_SHA as $RELEASE_TAG." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish to npm
         env:
