@@ -402,7 +402,7 @@ because the ZIP would change tracked files behind Git's back. Either:
 | `updates_branch` | Branch the repository method pulls, the branch releases must be published from, and the branch a deployed commit is compared with; default `master` | Updates page, YAML |
 | `updates_repository` | GitHub `owner/name`; default `Subschema-LLC/aggregate` | YAML only |
 | `updates_signing_public_key` | Optional base64 Ed25519 public key that replaces the shipped `config/release-signing.pub` | YAML only |
-| `AGGREGATE_GITHUB_TOKEN` | Optional token that raises the GitHub API rate limit, or reads a private repository | Server environment or `.env.local` |
+| `AGGREGATE_GITHUB_TOKEN` | Optional token for a private repository, or a higher API limit for the repository method. Release installations need none: they read the latest release through public download links that are not API calls | Server environment or `.env.local` |
 | `AGGREGATE_COMPOSER` | Path to Composer when it is not on `PATH` | Server environment |
 
 The YAML settings live in `config/aggregate.yaml` with active-environment

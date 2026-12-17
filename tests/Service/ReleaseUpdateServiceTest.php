@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service;
 
+use App\Integrations\Releases\GitHubLatestRelease;
 use App\Service\AggregateConfigLoader;
 use App\Service\FeatureFlags;
 use App\Service\ApplicationUpdateService;
@@ -11,6 +12,7 @@ use App\Service\InstalledRelease;
 use App\Service\ReleaseMetadata;
 use App\Service\ReleaseUpdateService;
 use App\Service\UpdateSettings;
+use App\Tests\Support\NoLatestRelease;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -22,6 +24,8 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 final class ReleaseUpdateServiceTest extends TestCase
 {
     private const API = 'https://api.github.com/repos/'.ApplicationUpdateService::REPOSITORY;
+    private const LATEST = ApplicationUpdateService::REPOSITORY_URL.'/releases/latest/download/aggregate-release.json';
+    private const CDN = 'https://release-assets.githubusercontent.com/github-production-release-asset/123/';
     private string $directory;
     private MockClock $clock;
     private ArrayAdapter $cache;
@@ -39,6 +43,156 @@ final class ReleaseUpdateServiceTest extends TestCase
     {
         @unlink($this->directory.'/release.json');
         rmdir($this->directory);
+    }
+
+    public function testLatestReleaseIsReadThroughPublicDownloadLinksWithoutApiCalls(): void
+    {
+        $urls = [];
+        $client = $this->publicClient($this->manifest(), $urls);
+        $service = $this->service($client, public: true);
+
+        $result = $service->check();
+
+        self::assertSame('available', $result['state'], $result['message']);
+        self::assertSame('2.0.0', $result['latest_version']);
+        self::assertFalse($result['search_limited']);
+        self::assertSame(ApplicationUpdateService::REPOSITORY_URL.'/releases/download/v2.0.0/aggregate-2.0.0.zip', $result['package_url']);
+        self::assertSame(ApplicationUpdateService::REPOSITORY_URL.'/releases/download/v2.0.0/aggregate-release.json.sig', $result['signature_url']);
+        self::assertSame(ApplicationUpdateService::REPOSITORY_URL.'/releases/tag/v2.0.0', $result['release_url']);
+        self::assertSame(2345, $result['package_size']);
+        self::assertSame([self::LATEST, ApplicationUpdateService::REPOSITORY_URL.'/releases/download/v2.0.0/aggregate-release.json', self::CDN.'aggregate-release.json'], $urls);
+        foreach ($urls as $url) {
+            self::assertStringStartsNotWith('https://api.github.com/', $url);
+        }
+        self::assertSame($result, $service->check(), 'The answer is cached for an hour.');
+        self::assertSame(3, $client->getRequestsCount());
+    }
+
+    public function testDownloadUsesPublicLinksAndNeverTheApi(): void
+    {
+        $urls = [];
+        $client = $this->publicClient($this->manifest(), $urls);
+        $target = sys_get_temp_dir().'/aggregate-release-download-'.bin2hex(random_bytes(8));
+        try {
+            $paths = $this->service($client, public: true)->download($target);
+
+            self::assertSame('2.0.0', $paths['version']);
+            self::assertSame(2345, filesize($paths['package']));
+            self::assertSame($this->manifest(), json_decode((string) file_get_contents($paths['manifest']), true, flags: JSON_THROW_ON_ERROR));
+            self::assertSame(88, filesize($paths['signature']));
+            foreach ($urls as $url) {
+                self::assertStringStartsNotWith('https://api.github.com/', $url);
+            }
+        } finally {
+            foreach (glob($target.'/*') ?: [] as $file) {
+                unlink($file);
+            }
+            @rmdir($target);
+        }
+    }
+
+    public function testLatestReleaseOfAnotherBranchFallsBackToTheApiSearch(): void
+    {
+        $urls = [];
+        $client = $this->publicClient($this->manifest('3.0.0', 'other-branch'), $urls, fallback: fn (string $url): MockResponse => str_contains($url, '/releases?')
+            ? $this->json([$this->release()])
+            : $this->json($this->manifest()));
+
+        $result = $this->service($client, public: true)->check();
+
+        self::assertSame('available', $result['state'], $result['message']);
+        self::assertSame('2.0.0', $result['latest_version']);
+        self::assertSame(self::API.'/releases?per_page=20&page=1', $urls[3]);
+    }
+
+    public function testLatestReleaseWithNewerPhpRequirementsFallsBackToTheApiSearch(): void
+    {
+        $incompatible = $this->manifest('3.0.0');
+        $incompatible['requirements']['php'] = '>=99.0';
+        $urls = [];
+        $client = $this->publicClient($incompatible, $urls, fallback: fn (string $url): MockResponse => str_contains($url, '/releases?')
+            ? $this->json([$this->release('2.0.0'), $this->release('3.0.0', 200)])
+            : $this->json(str_ends_with($url, '/201') ? $incompatible : $this->manifest()));
+
+        $result = $this->service($client, public: true)->check();
+
+        self::assertSame('available', $result['state'], $result['message']);
+        self::assertSame('2.0.0', $result['latest_version']);
+    }
+
+    public function testWithATokenTheApiSearchIsUsedDirectly(): void
+    {
+        $urls = [];
+        $client = new MockHttpClient(function (string $method, string $url) use (&$urls): MockResponse {
+            $urls[] = $url;
+
+            return $this->json([]);
+        });
+
+        $this->service($client, token: 'secret', public: true)->check();
+
+        self::assertSame([self::API.'/releases?per_page=20&page=1'], $urls);
+    }
+
+    #[DataProvider('unsafeLatestRedirects')]
+    public function testRefusesUnexpectedLatestReleaseRedirectsWithoutFollowingThem(string $location): void
+    {
+        $urls = [];
+        $client = $this->publicClient($this->manifest(), $urls, [self::LATEST => $this->redirect($location)]);
+
+        $result = $this->service($client, public: true)->check();
+
+        self::assertSame('error', $result['state']);
+        self::assertStringContainsString('unexpected release redirect', $result['message']);
+        self::assertSame([self::LATEST], $urls);
+    }
+
+    public static function unsafeLatestRedirects(): iterable
+    {
+        yield 'another repository' => ['https://github.com/attacker/aggregate/releases/download/v2.0.0/aggregate-release.json'];
+        yield 'another host' => ['https://attacker.invalid/Subschema-LLC/aggregate/releases/download/v2.0.0/aggregate-release.json'];
+        yield 'not a version' => [ApplicationUpdateService::REPOSITORY_URL.'/releases/download/v2.0.0-beta/aggregate-release.json'];
+        yield 'path escape' => [ApplicationUpdateService::REPOSITORY_URL.'/releases/download/v2.0.0/../../x/aggregate-release.json'];
+        yield 'another file' => [ApplicationUpdateService::REPOSITORY_URL.'/releases/download/v2.0.0/aggregate-2.0.0.zip'];
+    }
+
+    public function testLatestManifestMustMatchItsTag(): void
+    {
+        $urls = [];
+        $client = $this->publicClient($this->manifest(), $urls, [
+            self::CDN.'aggregate-release.json' => $this->json($this->manifest('2.1.0')),
+        ]);
+
+        $result = $this->service($client, public: true)->check();
+
+        self::assertSame('error', $result['state']);
+        self::assertStringContainsString('does not match its release version', $result['message']);
+    }
+
+    public function testWithoutAPackagedLatestReleaseTheApiSearchRuns(): void
+    {
+        $urls = [];
+        $client = $this->publicClient($this->manifest(), $urls, [self::LATEST => new MockResponse('', ['http_code' => 404])], fn (string $url): MockResponse => str_contains($url, '/releases?')
+            ? $this->json([$this->release()])
+            : $this->json($this->manifest()));
+
+        $result = $this->service($client, public: true)->check();
+
+        self::assertSame('available', $result['state'], $result['message']);
+        self::assertSame('2.0.0', $result['latest_version']);
+        self::assertSame([self::LATEST, self::API.'/releases?per_page=20&page=1'], array_slice($urls, 0, 2));
+    }
+
+    public function testRateLimitedPublicLinksAreReportedWithoutFallingBackToTheApi(): void
+    {
+        $urls = [];
+        $client = $this->publicClient($this->manifest(), $urls, [self::LATEST => new MockResponse('', ['http_code' => 429])]);
+
+        $result = $this->service($client, public: true)->check();
+
+        self::assertSame('error', $result['state']);
+        self::assertStringContainsString('rate-limited', $result['message']);
+        self::assertSame([self::LATEST], $urls);
     }
 
     public function testZipChecksWorkWithoutGitAndCacheOneHourWithExplicitRefresh(): void
@@ -290,7 +444,7 @@ final class ReleaseUpdateServiceTest extends TestCase
         });
         $config = $this->createMock(AggregateConfigLoader::class);
         $config->method('all')->willReturn(['updates_branch' => 'master', 'updates_repository' => 'example-org/aggregate-fork']);
-        $service = new ReleaseUpdateService(new InstalledRelease($this->directory), $client, $this->cache, $this->clock, new UpdateSettings($config), new FeatureFlags($config));
+        $service = new ReleaseUpdateService(new InstalledRelease($this->directory), $client, $this->cache, $this->clock, new UpdateSettings($config), new FeatureFlags($config), new NoLatestRelease());
 
         $result = $service->check();
         self::assertStringStartsWith('https://api.github.com/repos/example-org/aggregate-fork/releases', $urls[0]);
@@ -309,7 +463,7 @@ final class ReleaseUpdateServiceTest extends TestCase
         self::assertSame('error', $this->service($client, branch: '../master')->check()['state']);
         $config = $this->createMock(AggregateConfigLoader::class);
         $config->method('assertHealthy')->willThrowException(new \RuntimeException('Aggregate configuration YAML is invalid.'));
-        $service = new ReleaseUpdateService(new InstalledRelease($this->directory), $client, $this->cache, $this->clock, new UpdateSettings($config), new FeatureFlags($config));
+        $service = new ReleaseUpdateService(new InstalledRelease($this->directory), $client, $this->cache, $this->clock, new UpdateSettings($config), new FeatureFlags($config), new NoLatestRelease());
         self::assertSame('disabled', $service->check()['state']);
         self::assertStringContainsString('configuration is invalid', $service->check()['message']);
         self::assertSame(0, $client->getRequestsCount());
@@ -484,12 +638,52 @@ final class ReleaseUpdateServiceTest extends TestCase
         self::assertSame(3, $client->getRequestsCount());
     }
 
-    private function service(MockHttpClient $client, string $token = '', string $branch = 'master'): ReleaseUpdateService
+    /** @param bool $public read the latest release through public links; false searches only the API */
+    private function service(MockHttpClient $client, string $token = '', string $branch = 'master', bool $public = false): ReleaseUpdateService
     {
         $config = $this->createMock(AggregateConfigLoader::class);
         $config->method('all')->willReturn(['updates_branch' => $branch]);
 
-        return new ReleaseUpdateService(new InstalledRelease($this->directory), $client, $this->cache, $this->clock, new UpdateSettings($config), new FeatureFlags($config), $token);
+        return new ReleaseUpdateService(new InstalledRelease($this->directory), $client, $this->cache, $this->clock, new UpdateSettings($config), new FeatureFlags($config), $public ? new GitHubLatestRelease($client) : new NoLatestRelease(), $token);
+    }
+
+    /**
+     * GitHub's public links for the newest release: the latest-download link
+     * redirects to the tagged file, which redirects to the asset CDN.
+     *
+     * @param array<string, mixed> $manifest
+     * @param array<string, MockResponse> $overrides responses for exact URLs
+     * @param list<string> $urls receives every requested URL
+     */
+    private function publicClient(array $manifest, array &$urls, array $overrides = [], ?\Closure $fallback = null): MockHttpClient
+    {
+        $tag = ApplicationUpdateService::REPOSITORY_URL.'/releases/download/v'.$manifest['version'].'/';
+
+        return new MockHttpClient(function (string $method, string $url, array $options) use ($manifest, $tag, $overrides, $fallback, &$urls): MockResponse {
+            $urls[] = $url;
+            self::assertSame(0, $options['max_redirects']);
+            self::assertArrayNotHasKey('authorization', $options['normalized_headers']);
+            if (isset($overrides[$url])) {
+                return $overrides[$url];
+            }
+            if (str_starts_with($url, $tag)) {
+                return $this->redirect(self::CDN.substr($url, strlen($tag)));
+            }
+
+            return match (true) {
+                $url === self::LATEST => $this->redirect($tag.'aggregate-release.json'),
+                $url === self::CDN.'aggregate-release.json' => $this->json($manifest),
+                $url === self::CDN.'aggregate-release.json.sig' => new MockResponse(str_repeat('s', 88)),
+                $url === self::CDN.'aggregate-'.$manifest['version'].'.zip' => new MockResponse(str_repeat('z', $manifest['package']['size'])),
+                $fallback !== null => $fallback($url),
+                default => throw new \LogicException('Unexpected request '.$url),
+            };
+        });
+    }
+
+    private function redirect(string $location): MockResponse
+    {
+        return new MockResponse('', ['http_code' => 302, 'response_headers' => ['location: '.$location]]);
     }
 
     private function writeInstalled(string $version = '1.0.0', ?string $commit = null): void
@@ -532,3 +726,4 @@ final class ReleaseUpdateServiceTest extends TestCase
         return new MockResponse(json_encode($data, JSON_THROW_ON_ERROR));
     }
 }
+
