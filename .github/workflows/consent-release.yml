@@ -135,7 +135,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          local_integrity="sha512-$(openssl dgst -sha512 -binary "release/$TARBALL" | base64 -w 0)"
+          # The leading ./ matters: npm reads a bare "release/<file>.tgz" as a
+          # GitHub owner/repo shorthand and tries to clone it over SSH.
+          tarball="./release/$TARBALL"
+          local_integrity="sha512-$(openssl dgst -sha512 -binary "$tarball" | base64 -w 0)"
           published="$(npm view "$PACKAGE_NAME@$PACKAGE_VERSION" dist.integrity 2> /dev/null || true)"
           if [ -n "$published" ]; then
             if [ "$published" != "$local_integrity" ]; then
@@ -149,7 +152,7 @@ jobs:
             echo "::error title=NPM_TOKEN missing::Add an npm automation (or granular publish) token as the repository secret NPM_TOKEN, then rerun this job."
             exit 1
           fi
-          npm publish "release/$TARBALL" --access public --provenance
+          npm publish "$tarball" --access public --provenance
           echo "Published $PACKAGE_NAME@$PACKAGE_VERSION to npm." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Create the GitHub release

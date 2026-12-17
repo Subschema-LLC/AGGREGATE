@@ -289,3 +289,15 @@ test('the fetch script installs only a file that matches the lock and keeps the 
     result = await run();
     assert.equal(result.code, 1); assert.match(result.stderr, /bad name/);
   });
+
+test('the release workflow hands npm publish a file path, never a bare relative one', () => {
+  // npm reads "release/x.tgz" as a GitHub owner/repo shorthand and tries to
+  // clone it over SSH; that broke the first consent-v0.1.0 publish.
+  const workflow = fs.readFileSync(path.join(projectDir, '.github/workflows/consent-release.yml'), 'utf8');
+  const targets = [...workflow.matchAll(/npm publish "([^"]+)"/g)].map((match) => match[1]);
+  assert.ok(targets.length >= 2, 'expected the dry run and the real publish');
+  assert.match(workflow, /tarball="\.\/release\/\$TARBALL"/);
+  for (const target of targets) {
+    assert.ok(target.startsWith('./') || target.startsWith('$OUT/') || target === '$tarball', 'npm publish target ' + target);
+  }
+});
