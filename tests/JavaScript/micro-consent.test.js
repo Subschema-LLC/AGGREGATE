@@ -1487,3 +1487,100 @@ test('page links, the page address, the API and the queue open the California vi
   assert.equal(broken.byId('mc-california'), undefined);
   assert.ok(broken.all.some(node => /misconfigured/.test(node.textContent)), 'wording without {categories} fails closed');
 });
+
+// Terms acceptance: a website records that a signed-in visitor accepted its terms.
+const termsCrypto = {getRandomValues: bytes => { for (let i = 0; i < bytes.length; i++) bytes[i] = (i * 37 + 11) % 256; return bytes; }};
+function termsApp(extra = {}, options = {}) {
+  const app = runtime({load: false, config: {termsAcceptance: {}, ...extra}, ...options});
+  app.window.crypto = termsCrypto;
+  app.accepted = [];
+  app.document.addEventListener('subschema-check:terms-accepted', event => app.accepted.push(clean(event.detail)));
+  app.load();
+  return app;
+}
+
+test('terms acceptance is off unless configured, and its settings are checked', async () => {
+  const off = runtime();
+  await assert.rejects(off.window.SubschemaCheck.recordTermsAcceptance({termsVersion: 'v1'}), /not turned on/);
+  assert.equal(off.window.SubschemaCheck.getTermsReceipt(), null);
+  for (const [termsAcceptance, message] of [
+    [true, 'termsAcceptance: must be false, or an object'],
+    [{categories: []}, 'termsAcceptance: categories must be a list of 1 to 10'],
+    [{other: 1}, 'termsAcceptance: takes only categories and sendToProvider'],
+    [{sendToProvider: 'yes'}, 'termsAcceptance: sendToProvider must be true or false'],
+    [{categories: ['ads']}, 'termsAcceptance: category ads is not one of the categories'],
+    [{sendToProvider: true}, 'termsAcceptance: sendToProvider needs formspreeEndpoint']
+  ]) {
+    const app = runtime({config: {termsAcceptance}});
+    assert.equal(app.logs.some(entry => entry[1].includes(message)), true, message + ' in ' + JSON.stringify(app.logs));
+    await assert.rejects(app.window.SubschemaCheck.recordTermsAcceptance({termsVersion: 'v1'}), /not turned on/);
+  }
+});
+
+test('accepting the terms allows analytics, keeps the opt-out, saves a receipt and sends nothing without sendToProvider', async () => {
+  const app = termsApp({formspreeEndpoint: 'https://formspree.io/f/abc123'});
+  app.window.SubschemaCheck.setConsent({doNotSell: true});
+  const receipt = await app.window.SubschemaCheck.recordTermsAcceptance({termsVersion: '2026-12', email: 'pat@example.test'});
+  assert.match(receipt.receiptId, /^[0-9a-f]{32}$/);
+  assert.deepEqual(clean(receipt.categories), ['analytics']);
+  assert.deepEqual(clean(receipt.withheld), []);
+  assert.deepEqual(clean(receipt.sent), {aggregate: 'unavailable', provider: 'off'});
+  assert.deepEqual(app.state(), {analytics: true, functional: false, marketing: false, doNotSell: true, gpc: false});
+  assert.equal(JSON.parse(app.shared.values.get('check_consent_v1')).doNotSell, true, 'the visitor’s opt-out stays saved');
+  assert.deepEqual(clean(app.window.SubschemaCheck.getTermsReceipt()), clean(receipt));
+  assert.equal(app.requests.length, 0);
+  assert.deepEqual(app.accepted, [clean(receipt)]);
+  const repeat = await app.window.SubschemaCheck.recordTermsAcceptance({termsVersion: '2026-12'});
+  assert.equal(repeat.repeated, true);
+  assert.equal(repeat.receiptId, receipt.receiptId);
+  assert.equal(app.accepted.length, 1);
+});
+
+test('Global Privacy Control withholds marketing from terms acceptance', async () => {
+  const app = termsApp({termsAcceptance: {categories: ['analytics', 'marketing']}}, {gpc: true});
+  const receipt = await app.window.SubschemaCheck.recordTermsAcceptance({termsVersion: 'v1'});
+  assert.deepEqual(clean(receipt.categories), ['analytics']);
+  assert.deepEqual(clean(receipt.withheld), ['marketing']);
+  assert.equal(app.state().marketing, false);
+  await assert.rejects(app.window.SubschemaCheck.recordTermsAcceptance({termsVersion: 'v2', categories: ['functional']}),
+    /only categories that accepting the terms allows: analytics, marketing/);
+  await assert.rejects(app.window.SubschemaCheck.recordTermsAcceptance({termsVersion: 'bad version'}), {name: 'TypeError'});
+  await assert.rejects(app.window.SubschemaCheck.recordTermsAcceptance({termsVersion: 'v2', email: 'nope'}), {name: 'TypeError'});
+});
+
+test('with sendToProvider the acceptance goes to Formspree as fields, or to GRANT as JSON', async () => {
+  const formspree = termsApp({formspreeEndpoint: 'https://formspree.io/f/abc123', termsAcceptance: {sendToProvider: true}},
+    {fetch: () => Promise.resolve({ok: true, status: 200})});
+  const receipt = await formspree.window.SubschemaCheck.recordTermsAcceptance({termsVersion: 'v1', email: 'pat@example.test'});
+  assert.equal(formspree.requests.length, 1);
+  assert.equal(formspree.requests[0].url, 'https://formspree.io/f/abc123');
+  assert.deepEqual(formspree.requests[0].payload, {_subject: 'Privacy choices: terms accepted', request_type: 'terms_accepted',
+    email: 'pat@example.test', terms_version: 'v1', categories: 'analytics', receipt_id: receipt.receiptId, accepted_at: receipt.acceptedAt});
+  assert.equal(receipt.sent.provider, 'sent');
+  assert.equal(JSON.stringify(formspree.window.SubschemaCheck.getTermsReceipt()).includes('pat@example.test'), false, 'the browser receipt keeps no email');
+  const grant = termsApp(grantConfig({termsAcceptance: {sendToProvider: true}}), {fetch: () => Promise.resolve({status: 201})});
+  const granted = await grant.window.SubschemaCheck.recordTermsAcceptance({termsVersion: 'v1', email: 'pat@example.test'});
+  assert.equal(grant.requests[0].url, 'https://privacy.example/grant/intake/consent-records');
+  assert.equal(grant.requests[0].credentials, 'omit');
+  assert.deepEqual(grant.requests[0].payload, {site_key: grantKey, kind: 'terms_accepted', email: 'pat@example.test',
+    terms_version: 'v1', categories: ['analytics'], receipt_id: granted.receiptId, accepted_at: granted.acceptedAt});
+  const noEmail = termsApp(grantConfig({termsAcceptance: {sendToProvider: true}}));
+  assert.equal((await noEmail.window.SubschemaCheck.recordTermsAcceptance({termsVersion: 'v1'})).sent.provider, 'no_email');
+  assert.equal(noEmail.requests.length, 0);
+  const failing = termsApp(grantConfig({termsAcceptance: {sendToProvider: true}}), {fetch: () => Promise.resolve({status: 500})});
+  assert.equal((await failing.window.SubschemaCheck.recordTermsAcceptance({termsVersion: 'v1', email: 'pat@example.test'})).sent.provider, 'failed');
+});
+
+test('the Aggregate tracker gets a terms_accepted event with no visitor or session ID', async () => {
+  const app = termsApp({}, {trackerConfig: true});
+  app.bridge(); app.loadTracker();
+  const receipt = await app.window.SubschemaCheck.recordTermsAcceptance({termsVersion: 'v1'});
+  assert.equal(receipt.sent.aggregate, 'sent');
+  const event = app.requests.find(entry => entry.payload && entry.payload.eventName === 'terms_accepted');
+  assert.ok(event, 'the event was sent');
+  assert.equal(event.payload.consentState, 'denied');
+  assert.equal(event.payload.visitorId ?? null, null);
+  assert.equal(event.payload.sessionId ?? null, null);
+  assert.equal(JSON.stringify(event.payload).includes(receipt.receiptId), false);
+  assert.equal(app.window.Aggregate.consent, true, 'the visitor’s analytics grant reaches the tracker');
+});

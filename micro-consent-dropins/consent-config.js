@@ -45,6 +45,12 @@ window.SubschemaCheckConfig = {
   // banner's footer, which opens a view where visitors opt out of sale and
   // sharing (marketing turns off). See the README before turning it on.
   // doNotSellLink: false,
+  // Lets the website record that a signed-in visitor accepted its terms, with
+  // SubschemaCheck.recordTermsAcceptance({termsVersion, email}). It allows the
+  // categories listed (analytics by default) and keeps a receipt in this
+  // browser. sendToProvider: true also sends it to Formspree or GRANT. See the
+  // README before turning it on.
+  // termsAcceptance: {categories: ['analytics'], sendToProvider: false},
   // Tags your website loads itself, outside any tag manager. Each is named under
   // its category in the preferences and starts once that category is allowed.
   // Mark it in the page with type="text/plain" and its id, for example

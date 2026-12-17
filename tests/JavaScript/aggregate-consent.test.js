@@ -2196,3 +2196,38 @@ test('an event without a valid name sends nothing and says why', () => {
   assert.equal(runtime.consoleWarnings.at(-1), '[Aggregate] emit() sent nothing: the event name is missing or not allowed. Use a fixed name such as "login": a letter, then letters, digits, _ . : or -, with no identifiers.');
   assert.equal(runtime.consoleWarnings.join(' ').includes('0f8fad5b'), false, 'the rejected name is not echoed');
 });
+
+test('an anonymous event never carries identifiers, even with enhanced consent, and keeps only consent-free properties', () => {
+  const runtime = loadSdk({inline: {consent: true, customData: {consentFreeProperties: ['terms_version']}}});
+
+  runtime.window.Aggregate.emit('page_load_check', {plan: 'pro'});
+  const enhanced = runtime.requests.at(-1);
+  assert.equal(enhanced.consentState, 'granted');
+  assert.equal(typeof enhanced.visitorId, 'string');
+  const writes = runtime.localStorage.writes.length + runtime.sessionStorage.writes.length;
+
+  assert.equal(runtime.window.Aggregate.emit({
+    eventName: 'terms_accepted', customData: {terms_version: '2026-12', email: 'private@example.com'}, anonymous: true
+  }), true);
+  const payload = runtime.requests.at(-1);
+
+  assert.equal(payload.eventName, 'terms_accepted');
+  assert.equal(payload.consentState, 'denied');
+  assert.deepEqual(payload.customData, {terms_version: '2026-12'});
+  assert.equal(payload.goalEvent, null);
+  assert.equal(payload.visitorId, undefined);
+  assert.equal(payload.sessionId, undefined);
+  assert.equal(payload.screenWidth, undefined);
+  assert.equal(runtime.localStorage.writes.length + runtime.sessionStorage.writes.length, writes);
+  assert.deepEqual(runtime.consoleWarnings, []);
+});
+
+test('an anonymous event without consent-free properties sends only its name', () => {
+  const runtime = loadSdk({});
+
+  runtime.window.Aggregate.emit({eventName: 'terms_accepted', customData: {terms_version: '2026-12'}, anonymous: true});
+
+  assert.equal(runtime.requests.at(-1).customData, undefined);
+  assert.equal(runtime.requests.at(-1).visitorId, undefined);
+  assert.equal(runtime.window.Aggregate.emit({eventName: 'bad name!', anonymous: true}), false);
+});

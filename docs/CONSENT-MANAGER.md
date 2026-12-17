@@ -150,6 +150,7 @@ consent_manager:
 | `privacy_requests` | Off. The privacy request form; see [Privacy requests](#privacy-requests). |
 | `tracker_list` | Off. The tracker list view; see [Tracker list](#tracker-list). |
 | `do_not_sell` | Off. The Do Not Sell or Share view; see [Do Not Sell or Share](#do-not-sell-or-share). |
+| `terms_acceptance` | Off. Records that a signed-in visitor accepted the website's terms; see [Terms acceptance for signed-in visitors](#terms-acceptance-for-signed-in-visitors). |
 
 Within `text`, `theme` and `buttons`, each key you supply replaces its default.
 An invalid value fails closed like the rest of the site's script settings: the
@@ -697,6 +698,79 @@ Whether a website needs this link, which categories count as selling or
 sharing, and whether the wording meets any law are for the website’s operator
 and their counsel to decide. Turning the view on does not make a website
 compliant with any law.
+
+## Terms acceptance for signed-in visitors
+
+A website whose visitors sign in and accept its terms can tell the banner so.
+After a signed-in visitor accepts, the website's own page calls
+`AggregateConsent.recordTermsAcceptance()` with the version of the terms. The
+banner then:
+
+- allows the categories accepting the terms allows (analytics unless you name
+  others), keeps the visitor's other choices and saves the result like any
+  other choice, reporting `cmp_consent` or `cmp_change` with the source `terms`;
+- keeps a receipt in this browser: a random receipt ID, the terms version, the
+  time, the categories allowed and any withheld;
+- sends Aggregate a `terms_accepted` event with no visitor or session ID, even
+  when analytics is allowed, so Aggregate counts acceptances without knowing
+  whose they are;
+- with `send_to_grant`, posts the acceptance, with the email address the page
+  passes, to the GRANT install the [privacy request form](#privacy-requests)
+  uses;
+- fires `aggregate:terms-accepted` on `document` with the receipt, so the
+  website can store it with the visitor's account.
+
+```yaml
+consent_manager:
+  terms_acceptance:
+    enabled: true
+    categories: [analytics]
+    send_to_grant: true
+```
+
+| Key | Default and rules |
+| --- | --- |
+| `enabled` | `false`. A YAML boolean. While false the banner gets nothing about it and the method refuses. |
+| `categories` | `[analytics]`. The categories that accepting the terms allows. Names that are not in `categories` are skipped. |
+| `send_to_grant` | `false`. A YAML boolean. Needs `privacy_requests` on with GRANT as its provider. The acceptance goes to `{grant_url}/intake/consent-records` with the same site key. |
+
+Set these keys in the YAML; the dashboard keeps what the file names.
+
+```javascript
+// After the visitor signs in and accepts the terms on your page.
+AggregateConsent.recordTermsAcceptance({
+  termsVersion: '2026-12',          // 1-64 letters, digits, . : _ or -
+  email: 'pat@example.com',         // optional; sent only to GRANT, never kept in the browser
+  categories: ['analytics']         // optional; a subset of the configured categories
+}).then(function (receipt) {
+  // receipt.receiptId, termsVersion, acceptedAt, categories, withheld,
+  // and sent: {aggregate: 'sent' | 'queued' | 'unavailable', grant: 'sent' | 'failed' | 'no_email' | 'off'}
+});
+AggregateConsent.getTermsReceipt(); // the receipt saved in this browser, or null
+```
+
+A terms version is recorded once per browser. A later call with the same
+version returns the first receipt with `repeated: true` and changes nothing, so
+the visitor's later choices stand. A new version records again. The method
+rejects when terms acceptance is off, or when the version, email address or
+categories are not valid.
+
+Global Privacy Control keeps every category off in this banner, so a browser
+that sends it gets a receipt with every category under `withheld`, and nothing
+is allowed. This banner has no lasting Do Not Sell flag: if `categories` names
+a category the [Do Not Sell or Share](#do-not-sell-or-share) view turns off,
+accepting the terms turns it back on. Leave those categories out.
+
+The `terms_accepted` event carries `terms_version` and `terms_categories` only
+when the website's data model defines both with `consent_required: false`;
+otherwise Aggregate keeps just the event name and its coarse context. GRANT
+must offer the consent records intake before `send_to_grant` does anything
+useful; until then the receipt's `grant` reads `failed`.
+
+The receipt shows what the browser recorded. It is not proof of who accepted.
+Whether accepting the terms is a valid basis for allowing any category is for
+the website's operator and their counsel to decide. Turning this on does not
+make a website compliant with any law.
 
 ## Behavior and limits
 

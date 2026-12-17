@@ -42,7 +42,7 @@
   }
   // One schema for both sources: window.SubschemaCheckConfig on the page, and the
   // GTM template's ['config', cfg, {source: 'gtm'}] through the queue.
-  var keys = ['name', 'privacyPolicyUrl', 'formspreeEndpoint', 'grantUrl', 'grantSiteKey', 'categories', 'respectGpc', 'consentLifetimeDays', 'revision', 'storageKey', 'aggregateNamespace', 'text', 'theme', 'buttons', 'layout', 'externalTags', 'regions', 'defaultRegion', 'consentType', 'closeButton', 'defaultGranted', 'gtmWaitMs', 'declaration', 'trackers', 'doNotSellLink'];
+  var keys = ['name', 'privacyPolicyUrl', 'formspreeEndpoint', 'grantUrl', 'grantSiteKey', 'categories', 'respectGpc', 'consentLifetimeDays', 'revision', 'storageKey', 'aggregateNamespace', 'text', 'theme', 'buttons', 'layout', 'externalTags', 'regions', 'defaultRegion', 'consentType', 'closeButton', 'defaultGranted', 'gtmWaitMs', 'declaration', 'trackers', 'doNotSellLink', 'termsAcceptance'];
   // Default wording. Keep in step with ConsentAppearance::DEFAULT_TEXT (a test compares them).
   var defaultText = {
     "title": "{name}: privacy choices",
@@ -325,6 +325,18 @@
       return typeof category === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(category) && reserved.indexOf(category) === -1;
     })) || fail('must be a list of up to 10 lowercase category names');
   }
+  // termsAcceptance: false, or {categories, sendToProvider}. Its categories are
+  // checked against the banner's own once every setting is read.
+  function validTermsAcceptance(value) {
+    if (value === false) return true;
+    if (!record(value)) return false;
+    var names = Object.getOwnPropertyNames(value);
+    if (!names.every(function (key) { return key === 'categories' || key === 'sendToProvider'; })) return fail('takes only categories and sendToProvider');
+    var list = own(value, 'categories'), send = own(value, 'sendToProvider');
+    if (list !== absent && (!validCategoryList(list) || list.length === 0)) return fail('categories must be a list of 1 to 10 lowercase category names');
+    if (send !== absent && typeof send !== 'boolean') return fail('sendToProvider must be true or false');
+    return true;
+  }
   function validRegions(value) {
     if (!Array.isArray(value) || value.length > 10) return fail('must be a list of up to 10 regions');
     var seen = [];
@@ -377,6 +389,7 @@
     aggregateNamespace: 'must be plain text up to 120 bytes',
     layout: 'must be card or bar',
     doNotSellLink: 'must be true or false',
+    termsAcceptance: 'must be false, or an object with categories (a list of category names) and sendToProvider (true or false)',
     defaultRegion: 'must be up to 32 of a-z, 0-9, - and _',
     gtmWaitMs: 'must be a whole number from 0 to 30000'
   };
@@ -443,13 +456,28 @@
       gtmWaitMs: option('gtmWaitMs', 2000, function (value) { return Number.isInteger(value) && value >= 0 && value <= 30000; }),
       declaration: option('declaration', [], validDeclaration),
       trackers: option('trackers', [], validTrackers),
-      doNotSellLink: option('doNotSellLink', false, function (value) { return typeof value === 'boolean'; })
+      doNotSellLink: option('doNotSellLink', false, function (value) { return typeof value === 'boolean'; }),
+      termsAcceptance: option('termsAcceptance', false, validTermsAcceptance)
     };
     // The request form sends to one provider: Formspree, or GRANT with both its
     // address and site key. Half a GRANT setting, or both providers, fails closed.
     if (!parsed.grantUrl !== !parsed.grantSiteKey) problem('grantUrl and grantSiteKey: set both or neither');
     if (parsed.formspreeEndpoint && parsed.grantUrl) problem('formspreeEndpoint and grantUrl: choose one request provider');
     parsed.grantUrl = parsed.grantUrl.replace(/\/+$/, '');
+    // Terms acceptance allows analytics unless it names its categories, each one
+    // the banner asks about. Sending the record needs a request provider.
+    if (parsed.termsAcceptance !== false) {
+      var terms = parsed.termsAcceptance;
+      var termsCategories = own(terms, 'categories');
+      parsed.termsAcceptance = {categories: termsCategories === absent ? ['analytics'] : termsCategories.slice(),
+        sendToProvider: own(terms, 'sendToProvider') === true};
+      parsed.termsAcceptance.categories.forEach(function (category) {
+        if (parsed.categories.indexOf(category) === -1) problem('termsAcceptance: category ' + category + ' is not one of the categories (' + parsed.categories.join(', ') + ')');
+      });
+      if (parsed.termsAcceptance.sendToProvider && !parsed.formspreeEndpoint && !parsed.grantUrl) {
+        problem('termsAcceptance: sendToProvider needs formspreeEndpoint, or grantUrl and grantSiteKey');
+      }
+    }
     // A tag waiting for a category the banner does not ask about could never run.
     parsed.externalTags.forEach(function (tag, index) {
       if (parsed.categories.indexOf(tag.category) === -1) problem('externalTags: row ' + (index + 1) + ': category ' + tag.category + ' is not one of the categories (' + parsed.categories.join(', ') + ')');
@@ -890,6 +918,121 @@
       ? t('statusApplied') + (storageAvailable ? '' : ' ' + t('statusNotSaved'))
       : 'Privacy controls are misconfigured. Optional categories remain denied.';
   }
+  // Terms acceptance. The website calls recordTermsAcceptance once a signed-in
+  // visitor has accepted its terms. The banner allows termsAcceptance's
+  // categories (or those named, within them), saves the choice as any choice is
+  // saved, keeps a receipt in this browser, sends Aggregate a terms_accepted
+  // event without identifiers when its tracker is on the page and, with
+  // sendToProvider, sends the acceptance to Formspree or GRANT. Global Privacy
+  // Control and the visitor's own opt-out keep marketing off, as they do for any
+  // choice. The same terms version is recorded once per browser: a later call
+  // returns the first receipt and changes nothing, so later choices stand.
+  function termsKey() { return config.storageKey + ':terms'; }
+  function termsReceipt() {
+    try {
+      var saved = JSON.parse(window.localStorage.getItem(termsKey()));
+      return record(saved) && typeof own(saved, 'termsVersion') === 'string' && typeof own(saved, 'receiptId') === 'string' ? saved : null;
+    } catch (error) { return null; }
+  }
+  function receiptId() {
+    try {
+      var bytes = window.crypto.getRandomValues(new Uint8Array(16));
+      return Array.prototype.map.call(bytes, function (value) { return (value < 16 ? '0' : '') + value.toString(16); }).join('');
+    } catch (error) { return null; }
+  }
+  function termsToAggregate(receipt) {
+    var event = {eventName: 'terms_accepted', anonymous: true,
+      customData: {terms_version: receipt.termsVersion, terms_categories: receipt.categories.join(',')}};
+    var namespace = config.aggregateNamespace;
+    function send() {
+      var tracker = own(window, namespace);
+      if (tracker === absent || !tracker || typeof tracker.emit !== 'function') return false;
+      try { return tracker.emit(event) === true; } catch (error) { return false; }
+    }
+    if (send()) return 'sent';
+    if (document.readyState === 'complete') return 'unavailable';
+    window.addEventListener('load', function () { send(); });
+    return 'queued';
+  }
+  // Formspree gets the acceptance as form fields, GRANT as JSON to its consent
+  // records intake. Neither gets anything without an email address.
+  function termsToProvider(receipt, email) {
+    if (!config.termsAcceptance.sendToProvider || !requestProvider) return Promise.resolve('off');
+    if (!email) return Promise.resolve('no_email');
+    if (typeof window.fetch !== 'function') return Promise.resolve('failed');
+    var submission;
+    try {
+      if (requestProvider === 'grant') {
+        submission = window.fetch(config.grantUrl + '/intake/consent-records', {
+          method: 'POST', mode: 'cors', credentials: 'omit', cache: 'no-store', referrerPolicy: 'strict-origin',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({site_key: config.grantSiteKey, kind: 'terms_accepted', email: email,
+            terms_version: receipt.termsVersion, categories: receipt.categories,
+            receipt_id: receipt.receiptId, accepted_at: receipt.acceptedAt})
+        });
+      } else {
+        var data = new FormData();
+        data.append('_subject', config.name + ': terms accepted');
+        data.append('request_type', 'terms_accepted');
+        data.append('email', email);
+        data.append('terms_version', receipt.termsVersion);
+        data.append('categories', receipt.categories.join(', '));
+        data.append('receipt_id', receipt.receiptId);
+        data.append('accepted_at', receipt.acceptedAt);
+        submission = window.fetch(config.formspreeEndpoint, {
+          method: 'POST', body: data, headers: {'Accept': 'application/json'}, credentials: 'omit', referrerPolicy: 'no-referrer'
+        });
+      }
+    } catch (error) { return Promise.resolve('failed'); }
+    return Promise.resolve(submission).then(function (response) {
+      return response && response.status >= 200 && response.status < 300 ? 'sent' : 'failed';
+    }, function () { return 'failed'; });
+  }
+  function recordTermsAcceptance(options) {
+    if (!started) return Promise.reject(new Error('CHECK by Subschema has not received its settings yet.'));
+    if (!validConfig || config.termsAcceptance === false) return Promise.reject(new Error('Terms acceptance is not turned on for this website.'));
+    var version = own(options, 'termsVersion');
+    if (typeof version !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/.test(version)) {
+      return Promise.reject(new TypeError('termsVersion must be 1-64 letters, digits, dots, colons, underscores or hyphens.'));
+    }
+    var email = own(options, 'email');
+    if (email === absent || email === null || email === '') email = null;
+    else if (typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(email)) {
+      return Promise.reject(new TypeError('email must be an email address.'));
+    }
+    var allowed = config.termsAcceptance.categories;
+    var named = own(options, 'categories');
+    if (named !== absent && (!Array.isArray(named) || named.some(function (category) { return allowed.indexOf(category) === -1; }))) {
+      return Promise.reject(new TypeError('categories must name only categories that accepting the terms allows: ' + allowed.join(', ') + '.'));
+    }
+    var requested = named === absent ? allowed.slice() : allowed.filter(function (category) { return named.indexOf(category) !== -1; });
+    var previous = termsReceipt();
+    if (previous && previous.termsVersion === version) {
+      var repeat = JSON.parse(JSON.stringify(previous));
+      repeat.repeated = true;
+      return Promise.resolve(repeat);
+    }
+    var id = receiptId();
+    if (!id) return Promise.reject(new Error('This browser cannot make a random receipt ID.'));
+    var values = {doNotSell: visitorOptOut};
+    config.categories.forEach(function (category) { values[category] = choices[category] === true || requested.indexOf(category) !== -1; });
+    setConsent(values);
+    var after = snapshot();
+    var receipt = {
+      receiptId: id, termsVersion: version, acceptedAt: new Date().toISOString(),
+      categories: requested.filter(function (category) { return after[category] === true; }),
+      withheld: requested.filter(function (category) { return after[category] !== true; })
+    };
+    try { window.localStorage.setItem(termsKey(), JSON.stringify(receipt)); } catch (error) {}
+    var sent = {aggregate: termsToAggregate(receipt)};
+    return termsToProvider(receipt, email).then(function (provider) {
+      sent.provider = provider;
+      receipt.sent = sent;
+      try { window.localStorage.setItem(termsKey(), JSON.stringify(receipt)); } catch (error) {}
+      try { document.dispatchEvent(new CustomEvent('subschema-check:terms-accepted', {detail: JSON.parse(JSON.stringify(receipt))})); } catch (error) {}
+      return receipt;
+    });
+  }
   // The dialog's views: the preferences, and in their place until Back, the
   // privacy request form when a provider is set, the tracker list when anything
   // is listed and the California view when doNotSellLink is on. Each opens from
@@ -1006,7 +1149,9 @@
     openRequests: function () { open(true); },
     openPrivacyRequest: function () { open('requests'); },
     openTrackerList: function (category) { openTrackerList(category); },
-    openDoNotSell: function () { if (config && config.doNotSellLink) open('california'); }
+    openDoNotSell: function () { if (config && config.doNotSellLink) open('california'); },
+    recordTermsAcceptance: recordTermsAcceptance,
+    getTermsReceipt: function () { return started && validConfig && config.termsAcceptance !== false ? termsReceipt() : null; }
   };
   // CHECK by Subschema's API. MicroConsent is its older name, kept so existing
   // pages and the bridges keep working.

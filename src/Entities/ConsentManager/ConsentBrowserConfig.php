@@ -54,6 +54,13 @@ final class ConsentBrowserConfig
         if ($doNotSell !== null) {
             $browser['doNotSell'] = $doNotSell;
         }
+        $terms = ConsentTermsAcceptance::toBrowserConfig(
+            $validated['terms_acceptance'] ?? [],
+            $validated['privacy_requests'] ?? [],
+        );
+        if ($terms !== null) {
+            $browser['termsAcceptance'] = $terms;
+        }
         if (array_key_exists('regions', $validated)) {
             $browser['regions'] = self::browserRegions($validated['regions']);
         }

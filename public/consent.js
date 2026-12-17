@@ -214,6 +214,25 @@
       return typeof category === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(category) && list.indexOf(category) === index;
     })};
   })();
+  // The optional terms acceptance for signed-in visitors: the categories that
+  // accepting the website's terms allows, and the GRANT install it is sent to.
+  var termsAcceptance = (function () {
+    var value = own(consentConfig, 'termsAcceptance');
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    var list = own(value, 'categories');
+    if (list === undefined) list = ['analytics'];
+    if (!Array.isArray(list)) return null;
+    var grant = own(value, 'grant'), url = own(grant, 'url'), siteKey = own(grant, 'siteKey');
+    try { if (typeof url !== 'string' || new URL(url).protocol !== 'https:') url = null; }
+    catch (error) { url = null; }
+    if (typeof siteKey !== 'string' || !/^gsk_[0-9a-f]{40}$/.test(siteKey)) url = null;
+    return {
+      categories: list.filter(function (category, index) {
+        return typeof category === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(category) && list.indexOf(category) === index;
+      }),
+      grant: url ? {url: url, siteKey: siteKey} : null
+    };
+  })();
   function applyTheme(node) {
     var theme = own(consentConfig, 'theme');
     ['background', 'text', 'accent', 'border', 'buttonBackground', 'buttonText', 'buttonBorder'].forEach(function (key) {
@@ -619,7 +638,9 @@
   function setConsent(value) { applyChoice(value, 'explicit', null); }
   // A choice from the banner, the API or the California view. optOut null
   // means an opt-out only when every category ends up denied.
-  function applyChoice(value, source, optOut) {
+  // quiet: a choice the website made for the visitor, which moves focus only
+  // when the banner was open.
+  function applyChoice(value, source, optOut, quiet) {
     if (typeof value === 'boolean') {
       // The legacy boolean API changes analytics only, never other categories.
       choices.analytics = value === true;
@@ -641,10 +662,108 @@
     }
     cmpDecide(source, optOut === null ? categories.every(function (category) { return choices[category] !== true; }) : optOut);
     if (panel) {
+      var wasOpen = !panel.hidden;
       showPanel(false);
-      preferenceButton.focus();
+      if (!quiet || wasOpen) preferenceButton.focus();
       status.textContent = text('statusApplied') + (storageAvailable ? '' : ' ' + text('statusNotSaved'));
     }
+  }
+
+  // Terms acceptance. The website calls recordTermsAcceptance once a signed-in
+  // visitor has accepted its terms. The banner allows the configured
+  // categories (or those named, within them), saves the choice, keeps a
+  // receipt in this browser, sends Aggregate a terms_accepted event without
+  // identifiers and, when set up, posts the acceptance to GRANT. Global Privacy
+  // Control keeps every category off, as it does for any saved grant. The
+  // same terms version is recorded once per browser: a later call returns the
+  // first receipt and changes nothing, so a visitor's later choices stand.
+  var termsKey = storageKey + ':terms';
+  function termsReceipt() {
+    try {
+      var saved = JSON.parse(window.localStorage.getItem(termsKey));
+      return saved && typeof saved === 'object' && typeof saved.termsVersion === 'string'
+        && typeof saved.receiptId === 'string' ? saved : null;
+    } catch (error) { return null; }
+  }
+  function receiptId() {
+    try {
+      var bytes = new Uint8Array(16);
+      window.crypto.getRandomValues(bytes);
+      return Array.prototype.map.call(bytes, function (byte) { return (byte < 16 ? '0' : '') + byte.toString(16); }).join('');
+    } catch (error) { return null; }
+  }
+  function termsToAggregate(receipt) {
+    var event = {eventName: 'terms_accepted', anonymous: true,
+      customData: {terms_version: receipt.termsVersion, terms_categories: receipt.categories.join(',')}};
+    var send = function () {
+      var tracker = window[consentConfig.namespace];
+      if (!tracker || typeof tracker.emit !== 'function') return false;
+      try { return tracker.emit(event) === true; } catch (error) { return false; }
+    };
+    if (send()) return 'sent';
+    if (document.readyState === 'complete') return 'unavailable';
+    window.addEventListener('load', function () { send(); });
+    return 'queued';
+  }
+  function termsToGrant(receipt, email) {
+    if (!termsAcceptance.grant) return Promise.resolve('off');
+    if (!email) return Promise.resolve('no_email');
+    if (typeof window.fetch !== 'function') return Promise.resolve('failed');
+    try {
+      return Promise.resolve(window.fetch(termsAcceptance.grant.url, {
+        method: 'POST', mode: 'cors', credentials: 'omit', cache: 'no-store',
+        referrerPolicy: 'strict-origin', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({site_key: termsAcceptance.grant.siteKey, kind: 'terms_accepted', email: email,
+          terms_version: receipt.termsVersion, categories: receipt.categories,
+          receipt_id: receipt.receiptId, accepted_at: receipt.acceptedAt})
+      })).then(function (response) {
+        return response && response.status >= 200 && response.status < 300 ? 'sent' : 'failed';
+      }, function () { return 'failed'; });
+    } catch (error) { return Promise.resolve('failed'); }
+  }
+  function recordTermsAcceptance(options) {
+    if (!termsAcceptance) return Promise.reject(new Error('Terms acceptance is not turned on for this website.'));
+    var version = own(options, 'termsVersion');
+    if (typeof version !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/.test(version)) {
+      return Promise.reject(new TypeError('termsVersion must be 1-64 letters, digits, dots, colons, underscores or hyphens.'));
+    }
+    var email = own(options, 'email');
+    if (email === undefined || email === null || email === '') email = null;
+    else if (typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(email)) {
+      return Promise.reject(new TypeError('email must be an email address.'));
+    }
+    var allowed = termsAcceptance.categories.filter(function (category) { return categories.indexOf(category) !== -1; });
+    var named = own(options, 'categories');
+    if (named !== undefined && (!Array.isArray(named) || named.some(function (category) { return allowed.indexOf(category) === -1; }))) {
+      return Promise.reject(new TypeError('categories must name only categories that accepting the terms allows: ' + allowed.join(', ') + '.'));
+    }
+    var requested = named === undefined ? allowed : allowed.filter(function (category) { return named.indexOf(category) !== -1; });
+    var previous = termsReceipt();
+    if (previous && previous.termsVersion === version) {
+      var repeat = JSON.parse(JSON.stringify(previous));
+      repeat.repeated = true;
+      return Promise.resolve(repeat);
+    }
+    var id = receiptId();
+    if (!id) return Promise.reject(new Error('This browser cannot make a random receipt ID.'));
+    var gpc = globalPrivacyControl();
+    var receipt = {
+      receiptId: id, termsVersion: version, acceptedAt: new Date().toISOString(),
+      categories: gpc ? [] : requested, withheld: gpc ? requested : []
+    };
+    var values = state();
+    receipt.categories.forEach(function (category) { values[category] = true; });
+    applyChoice(values, 'terms', false, true);
+    try { window.localStorage.setItem(termsKey, JSON.stringify(receipt)); } catch (error) {}
+    var sent = {aggregate: termsToAggregate(receipt)};
+    return termsToGrant(receipt, email).then(function (grant) {
+      sent.grant = grant;
+      receipt.sent = sent;
+      try { window.localStorage.setItem(termsKey, JSON.stringify(receipt)); } catch (error) {}
+      var detail = JSON.parse(JSON.stringify(receipt));
+      try { document.dispatchEvent(new CustomEvent('aggregate:terms-accepted', {detail: detail})); } catch (error) {}
+      return receipt;
+    });
   }
 
   // The reopen button shows only while the banner is closed, so they never overlap.
@@ -752,6 +871,8 @@
     openPrivacyRequest: openPrivacyRequest,
     openTrackerList: openTrackerList,
     openDoNotSell: function () { if (views.california) openDoNotSell(); },
+    recordTermsAcceptance: recordTermsAcceptance,
+    getTermsReceipt: function () { return termsAcceptance ? termsReceipt() : null; },
     getRegion: function () { return currentRegion ? currentRegion.id : null; },
     setRegion: setRegion,
     subscribe: function (callback) {
