@@ -301,3 +301,19 @@ test('the release workflow hands npm publish a file path, never a bare relative 
     assert.ok(target.startsWith('./') || target.startsWith('$OUT/') || target === '$tarball', 'npm publish target ' + target);
   }
 });
+
+test('a manual run publishes only when "Publish to npm" is ticked', () => {
+  const workflow = fs.readFileSync(path.join(projectDir, '.github/workflows/consent-release.yml'), 'utf8');
+  // The switch is off unless someone ticks it.
+  assert.match(workflow, /workflow_dispatch:\n    inputs:\n      publish:\n(?:        .*\n)*?        type: boolean\n        default: false\n/);
+  // One decision drives the build's tag check, the dry run and the publish job.
+  assert.match(workflow, /RELEASE_TAG: \$\{\{ steps\.plan\.outputs\.release_tag \}\}/);
+  assert.match(workflow, /name: Check the package would publish\n        if: \$\{\{ steps\.plan\.outputs\.release_tag == '' \}\}/);
+  assert.match(workflow, /  publish:\n    if: \$\{\{ needs\.build\.outputs\.release_tag != '' \}\}/);
+  // A ticked run refuses a version that is already tagged or on npm, and
+  // tags before it publishes, so a refused tag leaves nothing on npm.
+  assert.match(workflow, /PUBLISH_INPUT: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.publish && 'true' \|\| 'false' \}\}/);
+  assert.match(workflow, /already exists/);
+  assert.match(workflow, /is already published/);
+  assert.ok(workflow.indexOf('name: Create the release tag (manual runs)') < workflow.indexOf('name: Publish to npm'));
+});
