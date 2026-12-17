@@ -77,6 +77,20 @@ version (and `npm deprecate` the bad one).
    publishes to npm, creates the GitHub release and uploads to R2 if set up. A
    rerun skips anything already published after checking it is the same file.
 
+   A rerun uses the workflow file from the tagged commit. If the fix for a
+   failed run is in the workflow itself and nothing reached npm, move the tag
+   to a commit that has the fix and push it again (an admin can, past the tag
+   ruleset):
+
+   ```sh
+   git fetch origin
+   git push origin :refs/tags/consent-v0.1.0
+   git tag -f consent-v0.1.0 <fixed commit>
+   git push origin consent-v0.1.0
+   ```
+
+   Once a version is on npm, never move its tag; bump the version instead.
+
 4. Check the CDN copies (see below).
 
 ## Script tags and integrity hashes
