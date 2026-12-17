@@ -149,6 +149,7 @@ consent_manager:
 | `default_region` | The region marked `default: true`, otherwise the first. The region shown to visitors who have not picked one. |
 | `privacy_requests` | Off. The privacy request form; see [Privacy requests](#privacy-requests). |
 | `tracker_list` | Off. The tracker list view; see [Tracker list](#tracker-list). |
+| `do_not_sell` | Off. The Do Not Sell or Share view; see [Do Not Sell or Share](#do-not-sell-or-share). |
 
 Within `text`, `theme` and `buttons`, each key you supply replaces its default.
 An invalid value fails closed like the rest of the site's script settings: the
@@ -242,6 +243,7 @@ characters.
 | `status_other_tab` | Your privacy choices were updated in another tab. |
 | `request_*` | The [privacy request form](#privacy-requests)’s wording. |
 | `tracker_list_*` | The [tracker list](#tracker-list)’s wording. |
+| `do_not_sell_*` | The [Do Not Sell or Share](#do-not-sell-or-share) view’s wording. |
 
 The three `status_*` messages are announced to screen readers, not shown. The
 close button shows only ×; `dismiss` and `dismiss_reject` are its accessible
@@ -397,8 +399,9 @@ instead. The Escape key hides the banner for the current page in every type.
 
 ## Extra views
 
-The banner can show two more views in its dialog, each off by default: a
-[privacy request form](#privacy-requests) and a [tracker list](#tracker-list).
+The banner can show three more views in its dialog, each off by default: a
+[privacy request form](#privacy-requests), a [tracker list](#tracker-list) and a
+[Do Not Sell or Share](#do-not-sell-or-share) view.
 Each one you turn on adds a link-styled button to the row of links under the
 choice buttons, beside the privacy notice link, so the choices come first and
 the links read as more information. The button opens the view in the same dialog and moves focus to its heading;
@@ -409,17 +412,17 @@ changes no category, stores nothing, and fires no analytics, tag manager or
 
 ### Links from your own pages
 
-A website can also open either view from its own links, for example on its
+A website can also open any of these views from its own links, for example on its
 privacy policy page or in the footer, on any page where the banner script
 loads. The banner does not need to be showing: a link works after the visitor
 has made a choice or closed the banner. Use whichever of these fits:
 
-| Way | Privacy request form | Tracker list |
-| --- | --- | --- |
-| A link to the fragment, no script needed | `href="#aggregate-privacy-request"` | `href="#aggregate-tracker-list"` |
-| An attribute on any link or button, no script needed | `data-aggregate-privacy-request` | `data-aggregate-tracker-list` |
-| A page address ending in the fragment, such as from another page or an email | `/privacy#aggregate-privacy-request` | `/privacy#aggregate-tracker-list` |
-| Your own script | `AggregateConsent.openPrivacyRequest()` | `AggregateConsent.openTrackerList()` |
+| Way | Privacy request form | Tracker list | Do Not Sell or Share |
+| --- | --- | --- | --- |
+| A link to the fragment, no script needed | `href="#aggregate-privacy-request"` | `href="#aggregate-tracker-list"` | `href="#aggregate-do-not-sell"` |
+| An attribute on any link or button, no script needed | `data-aggregate-privacy-request` | `data-aggregate-tracker-list` | `data-aggregate-do-not-sell` |
+| A page address ending in the fragment, such as from another page or an email | `/privacy#aggregate-privacy-request` | `/privacy#aggregate-tracker-list` | `/privacy#aggregate-do-not-sell` |
+| Your own script | `AggregateConsent.openPrivacyRequest()` | `AggregateConsent.openTrackerList()` | `AggregateConsent.openDoNotSell()` |
 
 For a privacy policy page, copy this where the policy explains how to make a
 request:
@@ -428,8 +431,8 @@ request:
 <a href="#aggregate-privacy-request">Make a privacy request</a>
 ```
 
-The **Privacy requests** and **Tracker list** tabs on the Consent manager page
-show their link with a copy button.
+The **Privacy requests**, **Tracker list** and **Do Not Sell or Share** tabs on
+the Consent manager page show their link with a copy button.
 
 The banner script listens for clicks anywhere on the page, so the link needs no
 id, no script and no nonce, and it also works when it is added after the page
@@ -444,7 +447,7 @@ While a view is turned off, its links do what they would do without the banner:
 a fragment link jumps to the fragment, and a link with the attribute follows
 its own `href`. So you can give a fallback, for example
 `<a href="mailto:privacy@example.com" data-aggregate-privacy-request>Make a privacy request</a>`
-emails you if the form is off. The two functions do nothing while their view is
+emails you if the form is off. The functions do nothing while their view is
 off.
 
 With your own script instead:
@@ -644,6 +647,56 @@ may not be complete. A category with nothing listed shows `tracker_list_empty`.
 | `tracker_list_allowed` | Allowed now |
 | `tracker_list_denied` | Not allowed now |
 | `tracker_list_back` | Back to privacy choices |
+
+### Do Not Sell or Share
+
+This view lets a visitor opt out of the website selling or sharing their
+personal information. Its link, **Do Not Sell or Share My Personal
+Information**, sits in the banner’s row of links. The view lists the categories
+that opting out turns off, says whether this browser has opted out, notes when
+the browser sends Global Privacy Control, and has a button that turns those
+categories off and keeps the visitor’s other choices. When the
+[privacy request form](#privacy-requests) offers `opt_out`, a link opens the
+form with that kind already chosen.
+
+```yaml
+consent_manager:
+  do_not_sell:
+    enabled: true
+    categories: [marketing, advertising]
+```
+
+| Key | Default and rules |
+| --- | --- |
+| `enabled` | `false`. A YAML boolean. While false the banner gets nothing about it. |
+| `categories` | `[marketing, advertising]`. The categories that opting out turns off; names that are not in `categories` are skipped. Set it in the YAML; the dashboard keeps what the file names. |
+
+Opting out is a consent choice, unlike opening the view: it is saved like any
+other choice, reaches the tracker and tag manager through `AggregateConsent`,
+and reports `cmp_optout` with the source `do_not_sell` to `AggregateCMP`. A
+`data-cmp-optout` link, and `AggregateCMP.openOptOut()`, open this view while it
+is on, and the choices otherwise. The choice is kept in this browser only, and
+the view says so.
+
+| Key | Default |
+| --- | --- |
+| `do_not_sell_link` | Do Not Sell or Share My Personal Information |
+| `do_not_sell_title` | Do Not Sell or Share My Personal Information |
+| `do_not_sell_intro` | You can opt out of this website selling or sharing your personal information, including sharing it for targeted advertising. Opting out turns off the categories below in this browser and tells this website’s connected tools. |
+| `do_not_sell_categories` | Turned off when you opt out: {categories} (must keep `{categories}`, where the category names go) |
+| `do_not_sell_no_categories` | This website lists no optional category that it sells or shares. Opting out still records your choice in this browser. |
+| `do_not_sell_opted_out` | You have opted out in this browser. |
+| `do_not_sell_not_opted_out` | You have not opted out in this browser. |
+| `do_not_sell_gpc` | Your browser sends Global Privacy Control, which this website treats as a request to opt out in this browser. |
+| `do_not_sell_scope` | This choice is saved in this browser only. Make it again on other browsers and devices. To ask this website to stop selling or sharing personal information it already holds, send a privacy request. |
+| `do_not_sell_button` | Opt out of selling and sharing |
+| `do_not_sell_request` | Send an opt-out request |
+| `do_not_sell_back` | Back to privacy choices |
+
+Whether a website needs this link, which categories count as selling or
+sharing, and whether the wording meets any law are for the website’s operator
+and their counsel to decide. Turning the view on does not make a website
+compliant with any law.
 
 ## Behavior and limits
 

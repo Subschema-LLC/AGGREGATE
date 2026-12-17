@@ -43,6 +43,10 @@ final class ConsentForm
         $buttons = ConsentFormBehavior::buttons($form['buttons'] ?? []);
         // In this order, so a form with several problems reports the same one first.
         $extras = ConsentFormExtras::extract($form);
+        if (isset($extras['do_not_sell'], $saved['do_not_sell']['categories'])) {
+            // The form has no field for these, so keep what the YAML names.
+            $extras['do_not_sell']['categories'] = $saved['do_not_sell']['categories'];
+        }
         $privacy = trim((string) ($form['privacy_policy_url'] ?? ''));
         $precheck = ConsentFormExtract::precheck($form['precheck_categories'] ?? []);
         $behavior = ConsentFormBehavior::behavior($form);
@@ -76,7 +80,7 @@ final class ConsentForm
             'precheck_categories', 'text', 'theme', 'buttons', 'regions',
             'default_region', 'consent_type', 'close_button', 'default_granted',
             'respect_gpc', 'layout', 'categories', 'external_tags',
-            'privacy_requests', 'tracker_list',
+            'privacy_requests', 'tracker_list', 'do_not_sell',
         ];
         $precheck = $form['precheck_categories'] ?? null;
         $precheckOk = $precheck === null || (is_array($precheck)

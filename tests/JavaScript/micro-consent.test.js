@@ -289,9 +289,9 @@ test('keyboard controls preserve focus, expose labelled inputs, and close withou
   const app = runtime({config: {name: '<img src=x>', formspreeEndpoint: 'https://formspree.io/f/abc'}});
   app.text('Privacy choices').focus(); app.window.MicroConsent.open();
   assert.equal(app.document.activeElement, app.byId('mc-dialog-title'));
-  app.byId('mc-preferences-tab').focus();
-  app.byId('mc-preferences-tab').parentElement.dispatchEvent({type: 'keydown', key: 'ArrowRight'});
-  assert.equal(app.document.activeElement, app.byId('mc-requests-tab')); assert.equal(app.byId('mc-preferences').hidden, true);
+  app.byId('mc-preferences').children.find(node => node.className === 'mc-links').children.find(node => node.textContent === 'Make a privacy request').dispatchEvent({type: 'click'});
+  assert.equal(app.document.activeElement, app.byId('mc-requests-title')); assert.equal(app.byId('mc-preferences').hidden, true);
+  assert.equal(app.byId('mc-dialog-title').hidden, true); assert.equal(app.byId('mc-dialog').attributes['aria-labelledby'], 'mc-requests-title');
   app.byId('mc-dialog').dispatchEvent({type: 'keydown', key: 'Escape'});
   assert.equal(app.document.activeElement, app.text('Privacy choices')); assert.equal(app.state().analytics, false);
   for (const input of app.all.filter(node => ['INPUT', 'SELECT', 'TEXTAREA'].includes(node.tagName))) assert.ok(app.all.some(label => label.tagName === 'LABEL' && label.htmlFor === input.id));
@@ -436,7 +436,7 @@ test('GRANT settings fail closed when malformed, half set, or beside Formspree',
     const app = runtime({config}); app.window.MicroConsent.setConsent({analytics: true});
     assert.equal(app.state().analytics, false, JSON.stringify(config));
     assert.ok(app.all.some(node => node.className === 'mc-error'));
-    assert.equal(app.byId('mc-request-form'), undefined); assert.equal(app.byId('mc-requests-tab'), undefined); assert.equal(app.requests.length, 0);
+    assert.equal(app.byId('mc-request-form'), undefined); assert.equal(app.byId('mc-requests'), undefined); assert.equal(app.requests.length, 0);
   }
   const off = runtime({config: {grantUrl: '', grantSiteKey: '', formspreeEndpoint: ''}});
   assert.equal(off.all.some(node => node.className === 'mc-error'), false); assert.equal(off.byId('mc-request-form'), undefined);
@@ -1201,7 +1201,7 @@ test('the stylesheet keeps the built-in banner look: same default colors, card c
   assert.doesNotMatch(css, /mc-open--left/);
 });
 
-// The tracker list, as in Aggregate's built-in banner: a dialog tab grouped by
+// The tracker list, as in Aggregate's built-in banner: a dialog view grouped by
 // category, reached from the banner footer, each category, page hooks and the API.
 const listed = {
   categories: ['analytics', 'functional', 'marketing'],
@@ -1214,9 +1214,9 @@ const current = (app, id) => app.live(node => node.id === id)[0];
 
 test('the tracker list groups trackers, tags and cookies by category with whether each is allowed now', () => {
   const app = runtime({config: listed});
-  assert.equal(current(app, 'mc-trackers-tab').textContent, 'Trackers');
+  assert.equal(current(app, 'mc-trackers-title').textContent, 'Trackers');
   assert.equal(app.byId('mc-trackers').hidden, true, 'preferences show first');
-  const groups = app.byId('mc-trackers').children[1];
+  const groups = app.byId('mc-trackers').children[2];
   const headings = groups.children.filter(node => node.tagName === 'H3').map(node => node.textContent + (node.children[0] ? node.children[0].textContent : ''));
   assert.deepEqual(headings, ['Runs without a consent choice', 'Analytics (enhanced details when connected to the analytics tracker) Not allowed now', 'Functional Not allowed now', 'Marketing Not allowed now']);
   const lists = groups.children.filter(node => node.tagName === 'UL').map(list => list.children.map(item => item.textContent));
@@ -1238,7 +1238,7 @@ test('each listed category links to its group in the tracker list, instead of li
   app.window.SubschemaCheck.open();
   more[1].dispatchEvent({type: 'click'});
   assert.equal(app.byId('mc-trackers').hidden, false); assert.equal(app.byId('mc-preferences').hidden, true);
-  assert.equal(current(app, 'mc-trackers-tab').attributes['aria-selected'], 'true');
+  assert.equal(app.byId('mc-dialog').attributes['aria-labelledby'], 'mc-trackers-title');
   assert.equal(app.document.activeElement, current(app, 'mc-trackers-marketing'), 'focus goes to that category');
 });
 
@@ -1250,26 +1250,30 @@ test('the banner footer opens the privacy request form and the tracker list, as 
   assert.equal(app.byId('mc-dialog').open, true); assert.equal(app.byId('mc-requests').hidden, false);
   links.children[2].dispatchEvent({type: 'click'});
   assert.equal(app.byId('mc-trackers').hidden, false); assert.equal(app.byId('mc-requests').hidden, true);
-  assert.equal(app.document.activeElement, app.byId('mc-dialog-title'));
+  assert.equal(app.document.activeElement, current(app, 'mc-trackers-title'));
   const dialogLinks = app.byId('mc-preferences').children.find(node => node.className === 'mc-links');
-  assert.deepEqual(dialogLinks.children.map(node => node.tagName), ['A'], 'the dialog has tabs for them');
+  assert.deepEqual(dialogLinks.children.map(node => node.tagName + ':' + node.textContent), ['A:Read this website’s privacy notice', 'BUTTON:Make a privacy request', 'BUTTON:Trackers on this website'], 'the preferences footer opens them too');
+  assert.equal(app.all.some(node => node.attributes && node.attributes.role === 'tablist'), false, 'no tabs at the top');
   const bare = runtime({config: {}});
   assert.equal(bare.live(node => node.className === 'mc-links').length, 0, 'nothing to link, no row');
-  assert.equal(bare.byId('mc-trackers-tab'), undefined);
+  assert.equal(bare.byId('mc-trackers'), undefined);
 });
 
-test('arrow keys move across all three dialog tabs', () => {
-  const app = runtime({config: {...listed, formspreeEndpoint: 'https://formspree.io/f/abc123'}});
-  app.window.SubschemaCheck.open();
-  const tabs = app.byId('mc-preferences-tab').parentElement;
-  app.byId('mc-preferences-tab').focus();
-  tabs.dispatchEvent({type: 'keydown', key: 'ArrowRight'}); assert.equal(app.document.activeElement, app.byId('mc-requests-tab'));
-  tabs.dispatchEvent({type: 'keydown', key: 'ArrowRight'}); assert.equal(app.document.activeElement, current(app, 'mc-trackers-tab'));
-  assert.equal(app.byId('mc-trackers').hidden, false);
-  tabs.dispatchEvent({type: 'keydown', key: 'ArrowRight'}); assert.equal(app.document.activeElement, app.byId('mc-preferences-tab'));
-  tabs.dispatchEvent({type: 'keydown', key: 'ArrowLeft'}); assert.equal(app.document.activeElement, current(app, 'mc-trackers-tab'));
-  tabs.dispatchEvent({type: 'keydown', key: 'Home'}); assert.equal(app.document.activeElement, app.byId('mc-preferences-tab'));
-  tabs.dispatchEvent({type: 'keydown', key: 'End'}); assert.equal(app.document.activeElement, current(app, 'mc-trackers-tab'));
+test('each view has a Back button that returns to the preferences', () => {
+  const app = runtime({config: {...listed, formspreeEndpoint: 'https://formspree.io/f/abc123', doNotSellLink: true}});
+  for (const [id, open] of [['mc-requests', 'openPrivacyRequest'], ['mc-trackers', 'openTrackerList'], ['mc-california', 'openDoNotSell']]) {
+    app.window.SubschemaCheck[open]();
+    assert.equal(app.byId(id).hidden, false); assert.equal(app.byId('mc-preferences').hidden, true);
+    const back = app.live(node => node.tagName === 'BUTTON' && node.textContent === 'Back to privacy choices').find(node => {
+      for (let at = node; at; at = at.parentElement) if (at.id === id) return true;
+      return false;
+    });
+    back.dispatchEvent({type: 'click'});
+    assert.equal(app.byId('mc-preferences').hidden, false); assert.equal(app.byId(id).hidden, true);
+    assert.equal(app.byId('mc-dialog-title').hidden, false); assert.equal(app.document.activeElement, app.byId('mc-dialog-title'));
+    assert.equal(app.byId('mc-dialog').open, true, 'Back keeps the dialog open');
+  }
+  assert.equal(app.state().analytics, false); assert.equal(app.requests.length, 0);
 });
 
 test('page links, the page address, the API and the queue open the tracker list and the request form', () => {
@@ -1320,7 +1324,7 @@ test('a malformed tracker list fails closed and names the row', () => {
     const app = runtime({config: {trackers, ...(trackers[0] && trackers[0].vendor === 'meta-pixel' ? {categories: ['analytics']} : {})}});
     assert.ok(app.all.some(node => node.className === 'mc-error'));
     assert.match(app.logs.find(entry => entry[0] === 'error')[1], reason);
-    assert.equal(current(app, 'mc-trackers-tab'), undefined, 'nothing is listed from invalid settings');
+    assert.equal(current(app, 'mc-trackers'), undefined, 'nothing is listed from invalid settings');
   }
 });
 
@@ -1415,4 +1419,71 @@ test('the region choice shows in the banner and the dialog with the detected reg
   assert.equal(next.window.SubschemaCheck.getRegion(), 'gtm-explicit-eu', 'and wins over the location guess on later pages');
   const one = runtime({config: {regions: regions.slice(0, 1)}});
   assert.equal(one.byId('mc-region-select'), undefined); assert.equal(one.byId('mc-dialog-region-select'), undefined);
+});
+
+// The California view, as in Aggregate's built-in banner: a footer link opens
+// it in the dialog, and its button opts out of sale and sharing.
+test('the California view stays out unless doNotSellLink is on', () => {
+  const app = runtime({config: {privacyPolicyUrl: 'https://site.example/privacy'}});
+  assert.equal(app.byId('mc-california'), undefined);
+  assert.equal(app.all.some(node => node.textContent === 'Do Not Sell or Share My Personal Information'), false);
+  app.window.SubschemaCheck.openDoNotSell(); assert.notEqual(app.byId('mc-dialog').open, true);
+  const bad = runtime({config: {doNotSellLink: 'yes'}});
+  assert.equal(bad.byId('mc-california'), undefined, 'a setting that is not true or false leaves it off');
+});
+
+test('the footer link opens the California view, and its button opts out of sale and sharing only', () => {
+  const app = runtime({config: {doNotSellLink: true}});
+  app.window.SubschemaCheck.setConsent({analytics: true, marketing: true});
+  const links = app.live(node => /^mc-banner/.test(node.className))[0].children.find(node => node.className === 'mc-links');
+  assert.deepEqual(links.children.map(node => node.textContent), ['Do Not Sell or Share My Personal Information'], 'the banner footer has it too');
+  app.window.SubschemaCheck.open();
+  const footer = app.byId('mc-preferences').children.find(node => node.className === 'mc-links');
+  footer.children.find(node => node.textContent === 'Do Not Sell or Share My Personal Information').dispatchEvent({type: 'click'});
+  const view = app.byId('mc-california');
+  assert.equal(view.hidden, false); assert.equal(app.byId('mc-preferences').hidden, true);
+  assert.equal(app.document.activeElement, app.byId('mc-california-title'));
+  assert.equal(app.byId('mc-dialog').attributes['aria-labelledby'], 'mc-california-title');
+  const lines = view.children.filter(node => node.tagName === 'P' && !node.hidden).map(node => node.textContent);
+  assert.ok(lines.includes('Turned off when you opt out: Marketing'));
+  assert.ok(lines.includes('You have not opted out in this browser.'));
+  assert.equal(lines.some(line => /Global Privacy Control/.test(line)), false);
+  assert.equal(view.children.some(node => node.className === 'mc-links'), false, 'no request link without a provider');
+  view.children.find(node => node.className === 'mc-actions').children[0].dispatchEvent({type: 'click'});
+  assert.deepEqual(app.state(), {analytics: true, functional: false, marketing: false, doNotSell: true, gpc: false});
+  assert.equal(app.byId('mc-dialog').open, false, 'the choice closes the dialog');
+  const saved = JSON.parse(app.window.localStorage.getItem('check_consent_v1'));
+  assert.equal(saved.doNotSell, true); assert.equal(saved.choices.analytics, true);
+  app.window.SubschemaCheck.openDoNotSell();
+  assert.ok(view.children.some(node => node.textContent === 'You have opted out in this browser.'));
+  assert.equal(app.requests.length, 0, 'opting out sends no request');
+});
+
+test('the California view names Global Privacy Control and links to an opt-out request', () => {
+  const app = runtime({gpc: true, config: {doNotSellLink: true, formspreeEndpoint: 'https://formspree.io/f/abc123', categories: ['analytics']}});
+  app.window.SubschemaCheck.openDoNotSell();
+  const view = app.byId('mc-california');
+  const lines = view.children.filter(node => node.tagName === 'P' && !node.hidden).map(node => node.textContent);
+  assert.ok(lines.includes('This website lists no optional category that it sells or shares. Opting out still records your choice in this browser.'));
+  assert.ok(lines.includes('You have opted out in this browser.'));
+  assert.ok(lines.some(line => /^Your browser sends Global Privacy Control/.test(line)));
+  view.children.find(node => node.className === 'mc-links').children[0].dispatchEvent({type: 'click'});
+  assert.equal(app.byId('mc-requests').hidden, false); assert.equal(app.byId('mc-request-request_type').value, 'opt-out');
+});
+
+test('page links, the page address, the API and the queue open the California view', () => {
+  const app = runtime({config: {doNotSellLink: true}});
+  const event = {type: 'click', target: {closest: selector => selector.includes('[data-subschema-check-do-not-sell]') ? {getAttribute: () => ''} : null}};
+  app.document.dispatchEvent(event);
+  assert.equal(event.defaultPrevented, true); assert.equal(app.byId('mc-california').hidden, false);
+  app.window.subschemaCheckQueue.push(['open']); assert.equal(app.byId('mc-california').hidden, true);
+  app.window.subschemaCheckQueue.push(['open', 'california']); assert.equal(app.byId('mc-california').hidden, false);
+  app.window.SubschemaCheck.open(); app.window.location.hash = '#subschema-check-do-not-sell'; app.window.dispatchEvent({type: 'hashchange'});
+  assert.equal(app.byId('mc-california').hidden, false);
+  const wording = runtime({config: {doNotSellLink: true, text: {doNotSellCategories: 'Off: {categories}.', doNotSellLink: 'Your California choices'}}});
+  wording.window.SubschemaCheck.openDoNotSell();
+  assert.ok(wording.byId('mc-california').children.some(node => node.textContent === 'Off: Marketing.'));
+  const broken = runtime({config: {text: {doNotSellCategories: 'Off.'}}});
+  assert.equal(broken.byId('mc-california'), undefined);
+  assert.ok(broken.all.some(node => /misconfigured/.test(node.textContent)), 'wording without {categories} fails closed');
 });

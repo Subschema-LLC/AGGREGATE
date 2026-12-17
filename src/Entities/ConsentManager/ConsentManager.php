@@ -17,7 +17,8 @@ final class ConsentManager
 
     public const SUPPORTED = [
         'enabled', 'name', 'privacy_policy_url', 'precheck_categories',
-        'respect_gpc', 'categories', 'privacy_requests', 'tracker_list', ...self::KEYS,
+        'respect_gpc', 'categories', 'privacy_requests', 'tracker_list',
+        'do_not_sell', ...self::KEYS,
     ];
 
     /** @param array<string, mixed> $values */
@@ -122,6 +123,12 @@ final class ConsentManager
             $result['tracker_list'] = ConsentTrackerList::validate(
                 $settings['tracker_list'],
                 $path.'.tracker_list',
+            );
+        }
+        if (array_key_exists('do_not_sell', $settings)) {
+            $result['do_not_sell'] = ConsentDoNotSell::validate(
+                $settings['do_not_sell'],
+                $path.'.do_not_sell',
             );
         }
         if (array_key_exists('respect_gpc', $settings)) {

@@ -50,6 +50,10 @@ final class ConsentBrowserConfig
         if ($trackerList !== null) {
             $browser['trackerList'] = $trackerList;
         }
+        $doNotSell = ConsentDoNotSell::toBrowserConfig($validated['do_not_sell'] ?? []);
+        if ($doNotSell !== null) {
+            $browser['doNotSell'] = $doNotSell;
+        }
         if (array_key_exists('regions', $validated)) {
             $browser['regions'] = self::browserRegions($validated['regions']);
         }

@@ -59,7 +59,19 @@
     "trackerListEmpty": "Nothing is listed in this category.",
     "trackerListAllowed": "Allowed now",
     "trackerListDenied": "Not allowed now",
-    "trackerListBack": "Back to privacy choices"
+    "trackerListBack": "Back to privacy choices",
+    "doNotSellLink": "Do Not Sell or Share My Personal Information",
+    "doNotSellTitle": "Do Not Sell or Share My Personal Information",
+    "doNotSellIntro": "You can opt out of this website selling or sharing your personal information, including sharing it for targeted advertising. Opting out turns off the categories below in this browser and tells this website’s connected tools.",
+    "doNotSellCategories": "Turned off when you opt out: {categories}",
+    "doNotSellNoCategories": "This website lists no optional category that it sells or shares. Opting out still records your choice in this browser.",
+    "doNotSellOptedOut": "You have opted out in this browser.",
+    "doNotSellNotOptedOut": "You have not opted out in this browser.",
+    "doNotSellGpc": "Your browser sends Global Privacy Control, which this website treats as a request to opt out in this browser.",
+    "doNotSellScope": "This choice is saved in this browser only. Make it again on other browsers and devices. To ask this website to stop selling or sharing personal information it already holds, send a privacy request.",
+    "doNotSellButton": "Opt out of selling and sharing",
+    "doNotSellRequest": "Send an opt-out request",
+    "doNotSellBack": "Back to privacy choices"
   };
   function own(value, key) {
     try {
@@ -188,6 +200,19 @@
       }
     });
     return {tags: list};
+  })();
+  // The optional California view and its footer link: the categories this
+  // website sells or shares, which opting out turns off. Without a list,
+  // marketing and advertising, where the website has them.
+  var doNotSell = (function () {
+    var value = own(consentConfig, 'doNotSell');
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    var list = own(value, 'categories');
+    if (list === undefined) list = ['marketing', 'advertising'];
+    if (!Array.isArray(list)) return null;
+    return {categories: list.filter(function (category, index) {
+      return typeof category === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(category) && list.indexOf(category) === index;
+    })};
   })();
   function applyTheme(node) {
     var theme = own(consentConfig, 'theme');
@@ -484,8 +509,13 @@
   document.addEventListener('click', function (event) {
     if (!optOutTarget(event)) return;
     if (typeof event.preventDefault === 'function') event.preventDefault();
-    open();
+    openOptOut();
   });
+  // With the California view on, the opt-out opens it; otherwise the choices.
+  function openOptOut() {
+    if (views.california) openDoNotSell();
+    else open();
+  }
   // CCPA expects the link in an implied region: warn when the page has none.
   function warnWithoutOptOut() {
     try {
@@ -506,7 +536,7 @@
       cmpRunGates();
     },
     onOptOut: function (callback) { if (typeof callback === 'function') cmpOptOutHooks.push(callback); },
-    openOptOut: function () { open(); }
+    openOptOut: function () { openOptOut(); }
   };
   Object.defineProperty(cmpApi, 'state', {enumerable: true, get: cmpSnapshot});
 
@@ -586,7 +616,10 @@
     if (!wait || !tagRunning) runNextTag();
   }
 
-  function setConsent(value) {
+  function setConsent(value) { applyChoice(value, 'explicit', null); }
+  // A choice from the banner, the API or the California view. optOut null
+  // means an opt-out only when every category ends up denied.
+  function applyChoice(value, source, optOut) {
     if (typeof value === 'boolean') {
       // The legacy boolean API changes analytics only, never other categories.
       choices.analytics = value === true;
@@ -606,7 +639,7 @@
         try { window.localStorage.removeItem(storageKey); } catch (ignored) {}
       }
     }
-    cmpDecide('explicit', categories.every(function (category) { return choices[category] !== true; }));
+    cmpDecide(source, optOut === null ? categories.every(function (category) { return choices[category] !== true; }) : optOut);
     if (panel) {
       showPanel(false);
       preferenceButton.focus();
@@ -663,10 +696,15 @@
     showView(name);
     views[name].heading.focus();
   }
-  function openPrivacyRequest() {
+  // kind, one of the form's request kinds, comes preselected.
+  function openPrivacyRequest(kind) {
     if (!views.request) return;
-    resetRequest();
+    resetRequest(typeof kind === 'string' ? kind : null);
     openView('request');
+  }
+  function openDoNotSell() {
+    renderDoNotSell();
+    openView('california');
   }
   function openTrackerList() {
     renderTrackerList();
@@ -682,7 +720,9 @@
     {name: 'request', attribute: 'data-aggregate-privacy-request', hash: '#aggregate-privacy-request',
       open: openPrivacyRequest},
     {name: 'trackers', attribute: 'data-aggregate-tracker-list', hash: '#aggregate-tracker-list',
-      open: openTrackerList}
+      open: openTrackerList},
+    {name: 'california', attribute: 'data-aggregate-do-not-sell', hash: '#aggregate-do-not-sell',
+      open: openDoNotSell}
   ];
   function hookTarget(event, hook) {
     try {
@@ -711,6 +751,7 @@
     open: open,
     openPrivacyRequest: openPrivacyRequest,
     openTrackerList: openTrackerList,
+    openDoNotSell: function () { if (views.california) openDoNotSell(); },
     getRegion: function () { return currentRegion ? currentRegion.id : null; },
     setRegion: setRegion,
     subscribe: function (callback) {
@@ -827,6 +868,7 @@
     }
     viewTexts.forEach(function (entry) { entry.node.textContent = text(entry.key); });
     renderTrackerList();
+    renderDoNotSell();
   }
 
   // Extra views (the privacy request form and the tracker list) replace the
@@ -932,6 +974,64 @@
     return view;
   }
 
+  // The California view: what opting out of selling and sharing turns off,
+  // whether this browser has opted out, and a button that turns those
+  // categories off and keeps the rest of the visitor's choices. Opting out is
+  // a consent choice: it is saved and fires cmp_optout, as a rejection does.
+  var doNotSellState, doNotSellGpc, doNotSellList;
+  function saleCategories() {
+    return doNotSell ? doNotSell.categories.filter(function (category) { return categories.indexOf(category) !== -1; }) : [];
+  }
+  function optOutOfSale() {
+    var values = state();
+    saleCategories().forEach(function (category) { values[category] = false; });
+    applyChoice(values, 'do_not_sell', true);
+  }
+  function renderDoNotSell() {
+    if (!doNotSellState) return;
+    var sale = saleCategories();
+    doNotSellList.textContent = sale.length
+      ? text('doNotSellCategories').split('{categories}').join(sale.map(categoryLabel).join(', '))
+      : text('doNotSellNoCategories');
+    var gpc = globalPrivacyControl();
+    doNotSellGpc.hidden = !gpc;
+    doNotSellState.hidden = !sale.length && !gpc;
+    var out = gpc || (savedMap !== null && sale.every(function (category) { return choices[category] !== true; }));
+    doNotSellState.textContent = text(out ? 'doNotSellOptedOut' : 'doNotSellNotOptedOut');
+  }
+  function buildDoNotSellView() {
+    var view = buildView('california', 'ac-consent-california', 'doNotSellTitle', [['intro', 'doNotSellIntro']]);
+    doNotSellList = element('p');
+    doNotSellList.className = 'ac-consent-california-categories';
+    doNotSellState = element('p');
+    doNotSellState.className = 'ac-consent-california-state';
+    doNotSellGpc = viewText(element('p'), 'doNotSellGpc');
+    doNotSellGpc.className = 'ac-consent-california-gpc';
+    view.appendChild(doNotSellList);
+    view.appendChild(doNotSellState);
+    view.appendChild(doNotSellGpc);
+    view.appendChild(viewText(element('p'), 'doNotSellScope'));
+    var row = element('div');
+    row.className = 'ac-consent-actions';
+    var optOut = viewText(element('button'), 'doNotSellButton');
+    optOut.type = 'button';
+    optOut.addEventListener('click', optOutOfSale);
+    row.appendChild(optOut);
+    var back = viewText(element('button'), 'doNotSellBack');
+    back.type = 'button';
+    back.addEventListener('click', open);
+    row.appendChild(back);
+    view.appendChild(row);
+    if (privacyRequests && privacyRequests.kinds.indexOf('opt_out') !== -1) {
+      var links = element('div');
+      links.className = 'ac-consent-links';
+      links.appendChild(viewLink('doNotSellRequest', 'ac-consent-request', function () { openPrivacyRequest('opt_out'); }));
+      view.appendChild(links);
+    }
+    renderDoNotSell();
+    return view;
+  }
+
   // The privacy request form. It sends only what the visitor typed, the kind
   // and the provider's own fields: no identifier, consent state or page address.
   // GRANT gets a JSON body with the site key; Formspree, a third party the form
@@ -1016,11 +1116,14 @@
     back.type = 'button';
     back.addEventListener('click', open);
     // After a request was sent, the next visit to the form starts empty.
-    resetRequest = function () {
-      if (!fields.hidden) return;
-      fields.hidden = false;
-      submit.hidden = false;
-      result.hidden = true;
+    // A kind, such as opt_out from the California view, comes preselected.
+    resetRequest = function (kind) {
+      if (fields.hidden) {
+        fields.hidden = false;
+        submit.hidden = false;
+        result.hidden = true;
+      }
+      if (kind) radios.forEach(function (radio) { if (radio.value === kind) radio.checked = true; });
     };
     row.appendChild(submit);
     row.appendChild(back);
@@ -1205,7 +1308,7 @@
     panel.appendChild(actionsRow);
     // The privacy notice and the openers of the extra views: a quieter row of links
     // under the choices, so the choices lead and these read as more information.
-    if (privacyPolicyUrl || privacyRequests || trackerList) {
+    if (privacyPolicyUrl || privacyRequests || trackerList || doNotSell) {
       var notice = element('div');
       notice.className = 'ac-consent-links';
       if (privacyPolicyUrl) {
@@ -1216,11 +1319,13 @@
       }
       if (privacyRequests) notice.appendChild(viewLink('requestLink', 'ac-consent-request', openPrivacyRequest));
       if (trackerList) notice.appendChild(viewLink('trackerListLink', 'ac-consent-trackers', openTrackerList));
+      if (doNotSell) notice.appendChild(viewLink('doNotSellLink', 'ac-consent-california', openDoNotSell));
       panel.appendChild(notice);
     }
     choiceNodes = Array.prototype.slice.call(panel.children);
     if (privacyRequests) panel.appendChild(buildRequestView());
     if (trackerList) panel.appendChild(buildTrackerView());
+    if (doNotSell) panel.appendChild(buildDoNotSellView());
     panel.addEventListener('keydown', function (event) {
       if (event.key !== 'Escape') return;
       showPanel(false);
