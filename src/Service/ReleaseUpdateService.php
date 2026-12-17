@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Entities\Release\LatestRelease;
+use App\Entities\Release\ReleaseAssetUrl;
 use Psr\Clock\ClockInterface;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
@@ -23,6 +25,7 @@ final class ReleaseUpdateService
         private readonly ClockInterface $clock,
         private readonly UpdateSettings $settings,
         private readonly FeatureFlags $features,
+        private readonly LatestRelease $latestRelease,
         private readonly string $githubToken = '',
     ) {
     }
@@ -174,7 +177,7 @@ final class ReleaseUpdateService
         $local = $this->installed->read() ?? ['version' => '0.0.0'];
         $branch = $this->settings->branch();
         $selected = null;
-        foreach ($this->releases()['releases'] as $release) {
+        foreach ($this->releases($version)['releases'] as $release) {
             $metadata = $release['metadata'];
             if ($metadata['branch'] !== $branch || ($version !== null && $metadata['version'] !== $version)) {
                 continue;
@@ -201,9 +204,9 @@ final class ReleaseUpdateService
         }
         $deadline = microtime(true) + 900;
         $files = [
-            'package' => [$selected['package_api_url'], 'aggregate-'.$selected['version'].'.zip', $selected['package_size']],
-            'manifest' => [$selected['manifest_api_url'], 'aggregate-release.json', ReleaseMetadata::MAX_BYTES],
-            'signature' => [$selected['signature_api_url'], 'aggregate-release.json.sig', 256],
+            'package' => [$selected['package_fetch_url'], 'aggregate-'.$selected['version'].'.zip', $selected['package_size']],
+            'manifest' => [$selected['manifest_fetch_url'], 'aggregate-release.json', ReleaseMetadata::MAX_BYTES],
+            'signature' => [$selected['signature_fetch_url'], 'aggregate-release.json.sig', 256],
         ];
         $paths = ['version' => $selected['version']];
         foreach ($files as $key => [$url, $name, $limit]) {
@@ -244,8 +247,15 @@ final class ReleaseUpdateService
     }
 
     /** @return array{releases: list<array<string, mixed>>, search_limited: bool} */
-    private function releases(): array
+    private function releases(?string $version = null): array
     {
+        // Without a token, try public download links first: they are not API calls.
+        $latest = $this->githubToken === '' ? $this->latestRelease->read($this->settings->repository(), $this->repositoryUrl()) : null;
+        if ($latest !== null && $latest['metadata']['branch'] === $this->settings->branch()
+            && ($version === null || $latest['version'] === $version)
+            && ReleaseMetadata::compatibilityErrors($latest['metadata']) === []) {
+            return ['releases' => [$latest], 'search_limited' => false];
+        }
         // Bound the complete check as well as each response and request. Nothing
         // returned by GitHub supplies an arbitrary next-page or download URL.
         $deadline = microtime(true) + 20;
@@ -281,7 +291,7 @@ final class ReleaseUpdateService
         $limited = $limited || count($candidates) > self::MAX_MANIFESTS;
         $found = [];
         foreach (array_slice($candidates, 0, self::MAX_MANIFESTS) as $candidate) {
-            $json = $this->request($candidate['manifest_api_url'], ReleaseMetadata::MAX_BYTES, $deadline, true);
+            $json = $this->request($candidate['manifest_fetch_url'], ReleaseMetadata::MAX_BYTES, $deadline, true);
             try {
                 $metadata = ReleaseMetadata::parse($json, true, $this->settings->repository());
             } catch (\InvalidArgumentException $e) {
@@ -341,9 +351,9 @@ final class ReleaseUpdateService
             'version' => $version, 'release_url' => $releaseUrl,
             'package_url' => $downloadBase.$names[0], 'package_size' => $assets[$names[0]]['size'],
             'manifest_url' => $downloadBase.$names[1], 'signature_url' => $downloadBase.$names[2],
-            'manifest_api_url' => $assets[$names[1]]['url'],
-            'package_api_url' => $assets[$names[0]]['url'],
-            'signature_api_url' => $assets[$names[2]]['url'],
+            'manifest_fetch_url' => $assets[$names[1]]['url'],
+            'package_fetch_url' => $assets[$names[0]]['url'],
+            'signature_fetch_url' => $assets[$names[2]]['url'],
         ];
     }
 
@@ -373,7 +383,7 @@ final class ReleaseUpdateService
                 if ($asset && $attempt === 0 && in_array($status, [301, 302, 303, 307, 308], true)) {
                     $locations = $response->getHeaders(false)['location'] ?? [];
                     $response->cancel();
-                    if (count($locations) !== 1 || !$this->isAssetRedirect($locations[0])) {
+                    if (count($locations) !== 1 || !ReleaseAssetUrl::isCdnRedirect($locations[0])) {
                         throw new \RuntimeException('GitHub returned an unexpected release asset redirect. No redirected metadata was requested.');
                     }
                     $url = $locations[0];
@@ -423,16 +433,5 @@ final class ReleaseUpdateService
         }
 
         throw new \RuntimeException('GitHub returned too many release asset redirects.');
-    }
-
-    private function isAssetRedirect(string $url): bool
-    {
-        $parts = parse_url($url);
-
-        return is_array($parts) && ($parts['scheme'] ?? null) === 'https'
-            && in_array($parts['host'] ?? null, ['release-assets.githubusercontent.com', 'objects.githubusercontent.com'], true)
-            && !isset($parts['user']) && !isset($parts['pass']) && !isset($parts['fragment'])
-            && (!isset($parts['port']) || $parts['port'] === 443)
-            && preg_match('~^/github-production-release-asset(?:-[a-z0-9]+)?/~D', $parts['path'] ?? '') === 1;
     }
 }
