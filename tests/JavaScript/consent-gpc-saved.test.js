@@ -50,14 +50,27 @@ function run(saved, gpc, config = {}) {
 
 const layerEvents = (app) => app.window.dataLayer.filter((entry) => /^cmp_/.test(entry.event)).map((entry) => entry.event);
 
-test('GPC overrides a saved grant: denied, stored, source gpc, consent then optout', () => {
+test('GPC turns off a saved marketing grant only: stored, source gpc, consent then optout', () => {
   const app = run('{"analytics":true,"marketing":true}', true);
   const state = JSON.parse(JSON.stringify(app.window.AggregateCMP.state));
   assert.equal(state.source, 'gpc');
-  assert.equal(state.categories.analytics, false);
+  assert.equal(state.categories.analytics, true);
   assert.equal(state.categories.marketing, false);
-  assert.deepEqual(JSON.parse(app.values.get(KEY)), {analytics: false, marketing: false});
+  assert.deepEqual(JSON.parse(app.values.get(KEY)), {analytics: true, marketing: false});
   assert.deepEqual(layerEvents(app), ['cmp_consent', 'cmp_optout']);
+});
+
+test('GPC leaves a saved choice without marketing as saved', () => {
+  const app = run('{"analytics":true,"marketing":false}', true);
+  assert.equal(app.window.AggregateCMP.state.source, 'saved');
+  assert.equal(app.window.AggregateCMP.state.categories.analytics, true);
+});
+
+test('GPC also turns off the other categories the Do Not Sell list names', () => {
+  const app = run('{"analytics":true,"marketing":true,"advertising":true}', true,
+    {categories: ['marketing', 'advertising'], doNotSell: {categories: ['advertising']}});
+  const state = JSON.parse(JSON.stringify(app.window.AggregateCMP.state));
+  assert.deepEqual([state.categories.analytics, state.categories.marketing, state.categories.advertising], [true, false, false]);
 });
 
 test('a saved grant stays when GPC is absent or not respected', () => {

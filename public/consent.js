@@ -285,6 +285,17 @@
     try { return own(consentConfig, 'respectGpc') !== false && window.navigator.globalPrivacyControl === true; }
     catch (error) { return false; }
   }
+  // Global Privacy Control is a request not to sell or share: it keeps
+  // marketing off, with any other category the Do Not Sell list names, and
+  // leaves the visitor's other choices alone, as CHECK does.
+  function gpcHeld() {
+    if (!globalPrivacyControl()) return [];
+    var held = ['marketing'].concat(doNotSell ? doNotSell.categories : []);
+    return categories.filter(function (category) { return held.indexOf(category) !== -1; });
+  }
+  function enforceGpc() {
+    gpcHeld().forEach(function (category) { choices[category] = false; });
+  }
   // Categories granted before a choice: only in implicit_us, and none when the
   // browser sends Global Privacy Control. A malformed list grants nothing.
   function defaultGrants() {
@@ -327,7 +338,7 @@
   var checkboxes = Object.create(null);
   var storageAvailable = true;
   var savedMap = null;
-  // True when Global Privacy Control replaced a saved grant at load.
+  // True when Global Privacy Control turned off a saved grant at load.
   var gpcOverrode = false;
 
   function readGrant(value, category) {
@@ -360,9 +371,10 @@
         categories.forEach(function (category) { choices[category] = readGrant(saved, category); });
         chosen = categories.every(function (category) { return hasChoice(saved, category); });
       }
-      // An opt-out signal wins over a saved grant, and the denial is stored.
-      if (globalPrivacyControl() && categories.some(function (category) { return choices[category] === true; })) {
-        categories.forEach(function (category) { choices[category] = false; });
+      // An opt-out signal wins over a saved marketing grant, and the denial is
+      // stored. Other saved choices stand.
+      if (gpcHeld().some(function (category) { return choices[category] === true; })) {
+        enforceGpc();
         savedMap = state();
         chosen = true;
         gpcOverrode = true;
@@ -647,6 +659,7 @@
     } else {
       categories.forEach(function (category) { choices[category] = readGrant(value, category); });
     }
+    enforceGpc();
     chosen = true;
     savedMap = state();
     // Apply withdrawal before touching storage or rendering controls.
@@ -674,7 +687,7 @@
   // categories (or those named, within them), saves the choice, keeps a
   // receipt in this browser, sends Aggregate a terms_accepted event without
   // identifiers and, when set up, posts the acceptance to GRANT. Global Privacy
-  // Control keeps every category off, as it does for any saved grant. The
+  // Control keeps marketing off, so it lands under withheld, as in CHECK. The
   // same terms version is recorded once per browser: a later call returns the
   // first receipt and changes nothing, so a visitor's later choices stand.
   var termsKey = storageKey + ':terms';
@@ -746,10 +759,11 @@
     }
     var id = receiptId();
     if (!id) return Promise.reject(new Error('This browser cannot make a random receipt ID.'));
-    var gpc = globalPrivacyControl();
+    var held = gpcHeld();
     var receipt = {
       receiptId: id, termsVersion: version, acceptedAt: new Date().toISOString(),
-      categories: gpc ? [] : requested, withheld: gpc ? requested : []
+      categories: requested.filter(function (category) { return held.indexOf(category) === -1; }),
+      withheld: requested.filter(function (category) { return held.indexOf(category) !== -1; })
     };
     var values = state();
     receipt.categories.forEach(function (category) { values[category] = true; });
@@ -773,13 +787,20 @@
     preferenceButton.setAttribute('aria-expanded', visible ? 'true' : 'false');
   }
 
-  // A saved choice, otherwise the current default grant or the configured pre-check.
+  // A saved choice, otherwise the current default grant or the configured
+  // pre-check. A category Global Privacy Control holds stays unchecked and
+  // locked.
   function initialCheck(category) {
+    if (gpcHeld().indexOf(category) !== -1) return false;
     return hasSavedChoice(category) ? choices[category] : (choices[category] === true || precheck.indexOf(category) !== -1);
   }
 
   function syncCheckboxes() {
-    categories.forEach(function (category) { if (checkboxes[category]) checkboxes[category].checked = initialCheck(category); });
+    categories.forEach(function (category) {
+      if (!checkboxes[category]) return;
+      checkboxes[category].checked = initialCheck(category);
+      checkboxes[category].disabled = gpcHeld().indexOf(category) !== -1;
+    });
   }
 
   function setRegion(id) {
@@ -901,6 +922,7 @@
       choices[category] = typeof value === 'boolean' ? category === 'analytics' && value
         : readGrant(value, category);
     });
+    enforceGpc();
     chosen = event.key !== null && (typeof value === 'boolean' ? categories.length === 1
       : !!(value && typeof value === 'object' && !Array.isArray(value)
         && categories.every(function (category) { return hasChoice(value, category); })));
@@ -1403,6 +1425,7 @@
         var checkbox = element('input');
         checkbox.type = 'checkbox';
         checkbox.checked = initialCheck(category);
+        checkbox.disabled = gpcHeld().indexOf(category) !== -1;
         checkbox.id = 'ac-consent-' + category;
         checkboxes[category] = checkbox;
         label.appendChild(checkbox);

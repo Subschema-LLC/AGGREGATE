@@ -141,13 +141,13 @@ test('the allowed categories can be configured, and a call can name fewer, never
     'categories outside the acceptance keep their saved choice');
 });
 
-test('Global Privacy Control withholds every category, still keeps the receipt and tells Aggregate', async () => {
-  const app = run({gpc: true, config: on});
+test('Global Privacy Control withholds marketing only, as in CHECK, and still keeps the receipt', async () => {
+  const app = run({gpc: true, config: {termsAcceptance: {categories: ['analytics', 'marketing']}}});
   const receipt = await app.consent.recordTermsAcceptance({termsVersion: 'v1'});
-  assert.deepEqual(app.plain(receipt.categories), []);
-  assert.deepEqual(app.plain(receipt.withheld), ['analytics']);
-  assert.deepEqual(app.plain(app.consent.getState()), {analytics: false, marketing: false});
-  assert.equal(app.emitted[0].customData.terms_categories, '');
+  assert.deepEqual(app.plain(receipt.categories), ['analytics']);
+  assert.deepEqual(app.plain(receipt.withheld), ['marketing']);
+  assert.deepEqual(app.plain(app.consent.getState()), {analytics: true, marketing: false});
+  assert.equal(app.emitted[0].customData.terms_categories, 'analytics');
 });
 
 test('with GRANT set up and an email, the acceptance is posted to the consent records intake', async () => {
