@@ -721,9 +721,8 @@ The method rejects before the settings arrive, when `termsAcceptance` is off,
 and when the version, email address or categories are not valid.
 
 Global Privacy Control and the visitor's own opt-out keep marketing off here as
-everywhere else in CHECK, so it lands under `withheld`. (Aggregate's built-in
-banner treats Global Privacy Control as turning every category off, so there
-nothing is allowed.) The `terms_accepted` event keeps its `terms_version` and
+everywhere else in CHECK, so it lands under `withheld`. Aggregate's built-in
+banner does the same. The `terms_accepted` event keeps its `terms_version` and
 `terms_categories` properties only when the Aggregate data model defines both
 with `consent_required: false`. GRANT must offer the consent records intake
 before sending to it does anything useful; until then the receipt's `provider`

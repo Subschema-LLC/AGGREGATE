@@ -144,7 +144,7 @@ consent_manager:
 | `consent_type` | `explicit_eu`. `explicit_eu`, `explicit_us` or `implicit_us`; see [Consent behavior](#consent-behavior). |
 | `close_button` | Follows the consent type. `reject`, `dismiss` or `hidden`. |
 | `default_granted` | `[analytics]`. Categories allowed before a choice, in `implicit_us` only. |
-| `respect_gpc` | `true`. A YAML boolean. When true, Global Privacy Control withholds `default_granted`. |
+| `respect_gpc` | `true`. A YAML boolean. When true, Global Privacy Control withholds `default_granted` and keeps marketing off (see below). |
 | `regions` | None. Up to 10 regions; see [Regions and the close button](#regions-and-the-close-button). |
 | `default_region` | The region marked `default: true`, otherwise the first. The region shown to visitors who have not picked one. |
 | `privacy_requests` | Off. The privacy request form; see [Privacy requests](#privacy-requests). |
@@ -345,8 +345,13 @@ consent_manager:
   they always start every optional category denied. Categories the website does
   not use are ignored.
 - **`respect_gpc`**: while true, a browser that sends Global Privacy Control gets
-  no default grants, even in `implicit_us`. The visitor can still accept.
-  Set it to false only if your legal team says the signal does not apply.
+  no default grants, even in `implicit_us`, and marketing stays off: its box is
+  locked, a saved marketing grant is turned off (and stored) when the page
+  loads, and accepting all leaves it off. Any other category the
+  [Do Not Sell or Share](#do-not-sell-or-share) list names is held the same
+  way. The visitor can still accept the other categories, and a saved choice
+  for them stands. CHECK by Subschema does the same. Set it to false only if
+  your legal team says the signal does not apply.
 
 A saved choice always replaces these defaults. The privacy guide compares this
 with third-party consent managers in
@@ -755,9 +760,9 @@ the visitor's later choices stand. A new version records again. The method
 rejects when terms acceptance is off, or when the version, email address or
 categories are not valid.
 
-Global Privacy Control keeps every category off in this banner, so a browser
-that sends it gets a receipt with every category under `withheld`, and nothing
-is allowed. This banner has no lasting Do Not Sell flag: if `categories` names
+Global Privacy Control keeps marketing off, and any other category the Do Not
+Sell list names, so a browser that sends it gets a receipt with those under
+`withheld`; the other categories are allowed, as in CHECK by Subschema. This banner has no lasting Do Not Sell flag: if `categories` names
 a category the [Do Not Sell or Share](#do-not-sell-or-share) view turns off,
 accepting the terms turns it back on. Leave those categories out.
 
