@@ -4,7 +4,8 @@ name: CHECK by Subschema package
 # from Aggregate's releases, under consent-vX.Y.Z tags. Like Aggregate's release
 # workflow, a run picks the next version itself: nobody bumps package.json or
 # pushes a tag. Actions > "CHECK by Subschema package" > Run workflow, on the
-# default branch, with "Publish to npm" ticked and the part of the version to
+# publishing branch in config/release.yaml (master) or the default branch,
+# with "Publish to npm" ticked and the part of the version to
 # raise (patch by default), then:
 #
 #   1. The version: the next one after the highest consent-v tag and npm
@@ -99,8 +100,11 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/consent-v* ]]; then
             release_tag="$GITHUB_REF_NAME"
           elif [ "$PUBLISH_INPUT" = 'true' ]; then
-            if [ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
-              echo "::error title=Wrong branch::Publish to npm runs only on $DEFAULT_BRANCH. Pick $DEFAULT_BRANCH in Run workflow, or untick Publish to npm for a dry run."
+            # The publishing branch in config/release.yaml (master, where
+            # Aggregate's own releases run) or the default branch.
+            publishing_branch="$(sed -n 's/^branch:[[:space:]]*\([A-Za-z0-9._\/-]*\)[[:space:]]*$/\1/p' config/release.yaml)"
+            if [ "$GITHUB_REF" != "refs/heads/${publishing_branch:-master}" ] && [ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
+              echo "::error title=Wrong branch::Publish to npm runs only on ${publishing_branch:-master} or $DEFAULT_BRANCH. Pick one of them in Run workflow, or untick Publish to npm for a dry run."
               exit 1
             fi
             name="$(node -p 'require("./micro-consent-dropins/release/package.json").name')"
@@ -226,7 +230,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          existing="$(gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG" --jq .object.sha 2> /dev/null || true)"
+          # matching-refs answers [] when there is no such tag (git/ref answers a
+          # 404 body that must not be read as a tag), and matches by prefix, so
+          # keep only the exact name, as Aggregate's release workflow does.
+          existing="$(gh api "repos/$GH_REPO/git/matching-refs/tags/$RELEASE_TAG" \
+            --jq '.[] | select(.ref == "refs/tags/" + env.RELEASE_TAG) | .object.sha')"
           if [ -n "$existing" ]; then
             if [ "$existing" != "$GITHUB_SHA" ]; then
               echo "::error title=$RELEASE_TAG points elsewhere::$RELEASE_TAG already points at $existing, not this run's commit $GITHUB_SHA."
