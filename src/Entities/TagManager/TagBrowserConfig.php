@@ -70,10 +70,16 @@ final class TagBrowserConfig
     }
 
     /**
-     * @param array{enabled: bool, variables: array<string, string>, tags: list<array>} $settings
+     * @param array{
+     *     enabled: bool,
+     *     variables: array<string, string>,
+     *     variable_defaults?: array<string, scalar|null>,
+     *     tags: list<array>
+     * } $settings
      * @return array{
      *     enabled: bool,
      *     variables: array<string, string>,
+     *     variable_defaults?: array<string, scalar|null>,
      *     tags: list<array>,
      *     namespace?: string
      * }
@@ -95,6 +101,9 @@ final class TagBrowserConfig
                 $tags,
             ),
         ];
+        if ($settings['enabled'] && ($settings['variable_defaults'] ?? []) !== []) {
+            $config['variable_defaults'] = $settings['variable_defaults'];
+        }
         if ($trackerNamespace !== null
             && array_intersect(['custom', 'event'], array_column($tags, 'type')) !== []
         ) {

@@ -14,11 +14,17 @@
 //                      the manual download attached to the GitHub release
 //   <out>/SHA256SUMS   every file above, for anyone checking a download
 //
-// The package version lives in micro-consent-dropins/release/package.json.
-// Releases are tagged consent-v<version>, so Aggregate's own release workflow
-// (vYYYY.MM.NN tags) and its update checker never pick them up.
+// A release build gets its version from the release workflow (--version),
+// which picks it with scripts/check-release-version.cjs; nobody bumps it by
+// hand. Without --version the build uses the version in
+// micro-consent-dropins/release/package.json, which is only the first release's
+// version and a placeholder for local builds. Releases are tagged
+// consent-v<version>, so Aggregate's own release workflow (vYYYY.MM.NN tags)
+// and its update checker never pick them up.
 //
-// Usage: node scripts/build-check.cjs [--out DIR] [--expect-tag consent-vX.Y.Z] [--no-minify]
+// Usage: node scripts/build-check.cjs [--out DIR] [--version X.Y.Z] [--expect-tag consent-vX.Y.Z] [--no-minify]
+//   --version    the version to build, written into the package's package.json
+//   --expect-tag fail unless the tag is consent-v<the version being built>
 //   --no-minify  skip subschema-check.min.js (for a quick local check without
 //                the pinned Terser installed); release builds never pass it.
 
@@ -150,12 +156,16 @@ function zip(entries) {
 
 // --- build -------------------------------------------------------------------
 
-async function build({projectDir = path.resolve(__dirname, '..'), outDir, expectTag = null, minify = true, report = console.log} = {}) {
+async function build({projectDir = path.resolve(__dirname, '..'), outDir, version = null, expectTag = null, minify = true, report = console.log} = {}) {
   const manifest = readPackageManifest(projectDir);
-  const {version} = manifest;
+  if (version !== null) {
+    if (typeof version !== 'string' || !SEMVER.test(version)) throw new Error('--version needs a semver version such as 1.0.0, not ' + version + '.');
+    manifest.version = version;
+  }
+  version = manifest.version;
   if (expectTag !== null && expectTag !== TAG_PREFIX + version) {
-    throw new Error('Tag ' + expectTag + ' does not match micro-consent-dropins/release/package.json version ' + version
-      + '. Tag ' + TAG_PREFIX + version + ', or change the version first.');
+    throw new Error('Tag ' + expectTag + ' does not match the version being built, ' + version
+      + '. Build it with --version ' + expectTag.replace(TAG_PREFIX, '') + '.');
   }
   outDir = path.resolve(outDir || path.join(projectDir, 'var', 'check-release'));
   fs.rmSync(outDir, {recursive: true, force: true});
@@ -280,10 +290,11 @@ if (require.main === module) {
   const options = {};
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--out' && args[i + 1]) options.outDir = args[++i];
+    else if (args[i] === '--version' && args[i + 1]) options.version = args[++i];
     else if (args[i] === '--expect-tag' && args[i + 1]) options.expectTag = args[++i];
     else if (args[i] === '--no-minify') options.minify = false;
     else {
-      console.error('Usage: node scripts/build-check.cjs [--out DIR] [--expect-tag consent-vX.Y.Z] [--no-minify]');
+      console.error('Usage: node scripts/build-check.cjs [--out DIR] [--version X.Y.Z] [--expect-tag consent-vX.Y.Z] [--no-minify]');
       process.exit(2);
     }
   }

@@ -15,6 +15,7 @@ const {promisify} = require('node:util');
 const vm = require('node:vm');
 const zlib = require('node:zlib');
 const {build, crc32, TAG_PREFIX, STYLE_DECLARATION} = require('../../scripts/build-check.cjs');
+const {nextVersion, npmVersions} = require('../../scripts/check-release-version.cjs');
 
 const projectDir = path.resolve(__dirname, '../..');
 const manifest = require('../../micro-consent-dropins/release/package.json');
@@ -170,10 +171,45 @@ test('the release build makes one self-contained file, the npm package, the zip 
   assert.deepEqual(fs.readFileSync(path.join(again, zipName)), archive);
 });
 
-test('a release tag must match the package version', async (t) => {
+test('a release tag must match the version being built', async (t) => {
   const out = temporary(t, 'check-tag-');
   await assert.rejects(build({outDir: out, minify: false, expectTag: TAG_PREFIX + '999.0.0', report: () => {}}), /does not match/);
   await build({outDir: out, minify: false, expectTag: TAG_PREFIX + manifest.version, report: () => {}});
+});
+
+test('a release build takes its version from the workflow, not package.json', async (t) => {
+  const out = temporary(t, 'check-version-');
+  await assert.rejects(build({outDir: out, minify: false, version: '1.2', report: () => {}}), /semver/);
+  const result = await build({outDir: out, minify: false, version: '7.8.9', expectTag: TAG_PREFIX + '7.8.9', report: () => {}});
+  assert.equal(result.manifest.version, '7.8.9');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(out, 'package/package.json'), 'utf8')).version, '7.8.9');
+  assert.match(fs.readFileSync(path.join(out, 'dist/subschema-check.js'), 'utf8').split('\n')[0], / 7\.8\.9 \(CHECK by Subschema\)/);
+  assert.ok(fs.existsSync(path.join(out, 'subschema-check-7.8.9.zip')));
+  // The repository's package.json is left alone.
+  assert.equal(JSON.parse(fs.readFileSync(path.join(projectDir, 'micro-consent-dropins/release/package.json'), 'utf8')).version, manifest.version);
+});
+
+test('the next version raises the highest released one', () => {
+  const released = ['consent-v0.1.0', 'refs/tags/consent-v0.1.1', '0.1.1', 'consent-v0.10.0', '2.0.0-beta.1', 'v2026.12.01', 'not-a-version'];
+  assert.equal(nextVersion(released, 'patch'), '0.10.1');
+  assert.equal(nextVersion(released, 'minor'), '0.11.0');
+  assert.equal(nextVersion(released, 'major'), '1.0.0');
+  assert.equal(nextVersion(['0.9.9', '0.10.0'], 'patch'), '0.10.1');
+  // Nothing released yet: the first version is the one in package.json.
+  assert.equal(nextVersion([], 'patch', '0.1.0'), '0.1.0');
+  assert.equal(nextVersion(['1.0.0-rc.1'], 'minor', '0.1.0'), '0.1.0');
+  assert.throws(() => nextVersion(['0.1.0'], 'huge'), /patch, minor or major/);
+  // npm prints a string for one version and an array for several.
+  assert.deepEqual(npmVersions('"0.1.0"'), ['0.1.0']);
+  assert.deepEqual(npmVersions('["0.1.0","0.1.1"]'), ['0.1.0', '0.1.1']);
+  assert.deepEqual(npmVersions(''), []);
+});
+
+test('the version script prints the next version', async () => {
+  const script = path.join(projectDir, 'scripts/check-release-version.cjs');
+  const {stdout} = await execFile(process.execPath, [script, 'next', '--bump', 'minor', '--npm-json', '["0.1.0","0.1.3"]', 'consent-v0.1.0']);
+  assert.equal(stdout.trim(), '0.2.0');
+  await assert.rejects(execFile(process.execPath, [script, 'next', '--bump', 'sideways', 'consent-v0.1.0']), /patch, minor or major/);
 });
 
 test('the build stops when the core no longer declares the inlined stylesheet once', async (t) => {
@@ -302,7 +338,7 @@ test('the release workflow hands npm publish a file path, never a bare relative 
   }
 });
 
-test('a manual run publishes only when "Publish to npm" is ticked', () => {
+test('a manual run publishes only when "Publish to npm" is ticked, and picks its own version', () => {
   const workflow = fs.readFileSync(path.join(projectDir, '.github/workflows/consent-release.yml'), 'utf8');
   // The switch is off unless someone ticks it.
   assert.match(workflow, /workflow_dispatch:\n    inputs:\n      publish:\n(?:        .*\n)*?        type: boolean\n        default: false\n/);
@@ -313,7 +349,14 @@ test('a manual run publishes only when "Publish to npm" is ticked', () => {
   // A ticked run refuses a version that is already tagged or on npm, and
   // tags before it publishes, so a refused tag leaves nothing on npm.
   assert.match(workflow, /PUBLISH_INPUT: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.publish && 'true' \|\| 'false' \}\}/);
-  assert.match(workflow, /already exists/);
-  assert.match(workflow, /is already published/);
+  // It picks the next version from the tags and npm, builds that version and
+  // refuses a commit that is already released.
+  assert.match(workflow, /      bump:\n(?:        .*\n)*?        type: choice\n        options: \[patch, minor, major\]\n        default: patch\n/);
+  assert.match(workflow, /node scripts\/check-release-version\.cjs next --bump "\$BUMP"/);
+  assert.match(workflow, /--version "\$RELEASE_VERSION" --expect-tag "\$RELEASE_TAG"/);
+  assert.match(workflow, /title=Already released/);
+  assert.doesNotMatch(workflow, /Bump the version in/);
+  // Publishing runs one at a time, so two runs never pick the same version.
+  assert.match(workflow, /&& 'consent-release-publish' \|\|/);
   assert.ok(workflow.indexOf('name: Create the release tag (manual runs)') < workflow.indexOf('name: Publish to npm'));
 });

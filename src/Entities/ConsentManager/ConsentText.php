@@ -52,6 +52,14 @@ final class ConsentText
                         $path.'.category_tags must contain {tags}, where the tag names go.',
                     );
                 }
+                if ($key === 'do_not_sell_categories'
+                    && !str_contains($result[$key], '{categories}')
+                ) {
+                    throw new \InvalidArgumentException(
+                        $path.'.do_not_sell_categories must contain {categories}, '
+                        .'where the category names go.',
+                    );
+                }
             }
         }
 

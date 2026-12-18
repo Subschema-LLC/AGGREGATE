@@ -28,7 +28,12 @@ final class PreviewTag
     public const STAND_IN_HOST = 'https://preview.invalid/';
 
     /**
-     * @param array{enabled: bool, variables: array<string, string>, tags: list<array>} $settings
+     * @param array{
+     *     enabled: bool,
+     *     variables: array<string, string>,
+     *     variable_defaults?: array<string, scalar|null>,
+     *     tags: list<array>
+     * } $settings
      * @return array{
      *     config: array,
      *     custom: list<string>,
@@ -123,13 +128,13 @@ final class PreviewTag
             ];
         }
 
+        $config = ['enabled' => true, 'variables' => $settings['variables']];
+        if (($settings['variable_defaults'] ?? []) !== []) {
+            $config['variable_defaults'] = $settings['variable_defaults'];
+        }
+
         return [
-            'config' => [
-                'enabled' => true,
-                'variables' => $settings['variables'],
-                'tags' => $tags,
-                'namespace' => $namespace,
-            ],
+            'config' => $config + ['tags' => $tags, 'namespace' => $namespace],
             'custom' => $tag['type'] === 'custom' ? [$tag['id']] : [],
             'probes' => $probes,
             'notes' => $notes,

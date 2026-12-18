@@ -6,11 +6,12 @@ workflow and update checker only look at `v*` tags, so the two never mix.
 
 | File | Purpose |
 | --- | --- |
-| `release/package.json` | npm name and version of the package. The version here is the release version. |
+| `release/package.json` | npm name of the package and the first release's version. Later versions are picked by the release workflow; don't bump this by hand. |
 | `release/README.md` | README in the npm package and the zip. `{{version}}`, `{{name}}`, `{{basename}}`, `{{sha256}}` and `{{sri}}` are filled in by the build. |
 | `release/fetch-subschema-check.sh` | Build step for client sites: download a pinned version and check it against `consent.lock`. Shipped in the package and the zip. |
-| `../scripts/build-check.cjs` | Builds `dist/`, the npm package folder, the zip, checksums and release notes. |
-| `../.github/workflows/consent-release.yml` | Tests, builds and publishes on a `consent-v*` tag; a dry run on pull requests. |
+| `../scripts/build-check.cjs` | Builds `dist/`, the npm package folder, the zip, checksums and release notes, for the version it is given. |
+| `../scripts/check-release-version.cjs` | Picks the next version from the `consent-v*` tags and npm, as `scripts/release-version.py` does for Aggregate. |
+| `../.github/workflows/consent-release.yml` | Picks the version, tests, builds, tags and publishes on a manual run; a dry run on pull requests. |
 
 ## Where a release goes
 
@@ -55,9 +56,14 @@ version (and `npm deprecate` the bad one).
    check would then need to come out.
 3. **Protect the tags.** Pushing a `consent-v*` tag publishes to npm, so add a
    tag ruleset that lets only maintainers create `consent-v*` tags. The
-   workflow also publishes only for repository admins. For the "Publish to
-   npm" switch (below), the ruleset must also let the workflow's own token
-   create `consent-v*` tags, or the run stops before anything is published.
+   workflow also publishes only for repository admins. The release run
+   (below) creates the tag itself with the workflow's own token, so the
+   ruleset's bypass list must include GitHub Actions (Settings > Rules >
+   Rulesets > the ruleset > Bypass list > Add bypass > GitHub Actions, set to
+   Always allow). If GitHub Actions isn't offered there, turn off "Restrict
+   creations" in the ruleset instead and keep the other rules; the workflow
+   still publishes only for repository admins. Without one of the two, the
+   run stops before anything is published.
 4. **Cloudflare R2 (optional).** Create a bucket and an R2 API token with
    Object Read & Write on that bucket only, then add the repository secrets
    `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`.
@@ -67,39 +73,47 @@ version (and `npm deprecate` the bad one).
 
 ## Cutting a release
 
-1. Change `version` in `release/package.json` in a pull request. The pull
-   request runs the build and an `npm publish --dry-run`.
-2. After it merges, publish it from GitHub: Actions > "CHECK by Subschema
-   package" > Run workflow, pick the default branch, tick "Publish to npm" and
-   run it. The run reads the version from `release/package.json`, stops if
-   `consent-v<version>` already exists or that version is already on npm, then
-   tags the run's commit, publishes and makes the GitHub release in the same
-   run. Unticked, a manual run is only a dry run.
+Like Aggregate's own release, the workflow picks the version and makes the tag.
+Nobody bumps `release/package.json` or pushes a tag.
 
-   Or tag that commit yourself and push the tag:
+1. Merge the changes into the default branch. Pull requests that touch the
+   drop-in run the build and an `npm publish --dry-run`.
+2. Actions > "CHECK by Subschema package" > Run workflow. Pick the default
+   branch, tick "Publish to npm", and choose which part of the version to
+   raise:
+   - **patch** (the default): fixes, `0.1.0` to `0.1.1`.
+   - **minor**: new features, `0.1.0` to `0.2.0`.
+   - **major**: changes that need sites to change their setup, `0.1.0` to `1.0.0`.
 
-   ```sh
-   git tag consent-v0.1.0 <commit>
-   git push origin consent-v0.1.0
-   ```
+   Unticked, a manual run is only a dry run.
+3. The run finds the highest version already tagged `consent-v*` or on npm,
+   raises the part you chose, and shows the version it picked in the run
+   summary. It stops if the commit is already released. It then runs the
+   tests, builds that version, tags the run's commit `consent-v<version>`,
+   publishes to npm, creates the GitHub release and uploads to R2 if set up,
+   all in this one run. Releases run one at a time, so two runs never pick the
+   same version.
+4. With npm's staged publishing on, the new version waits on npmjs.com under
+   the package's Staged Packages tab until you approve it there (with your
+   two-factor code). jsDelivr and unpkg have it only after that.
 
-3. The workflow checks the tag matches the version, runs the tests, builds,
-   publishes to npm, creates the GitHub release and uploads to R2 if set up. A
-   rerun skips anything already published after checking it is the same file.
+The version in `release/package.json` stays at the first release's version.
+Only a local build without `--version` uses it.
 
-   A rerun uses the workflow file from the tagged commit. If the fix for a
-   failed run is in the workflow itself and nothing reached npm, move the tag
-   to a commit that has the fix and push it again (an admin can, past the tag
-   ruleset):
+If a run fails after it made its tag, rerun that run's failed jobs: the rerun
+keeps the same version and skips anything already published after checking it
+is the same file. A new run on the same commit stops with "Already released".
+If nothing reached npm and the fix is in the workflow itself, merge the fix and
+run the workflow again; it picks the next version, and the unused tag can be
+deleted by an admin. Once a version is on npm, never move its tag.
 
-   ```sh
-   git fetch origin
-   git push origin :refs/tags/consent-v0.1.0
-   git tag -f consent-v0.1.0 <fixed commit>
-   git push origin consent-v0.1.0
-   ```
+An admin can still publish a chosen version by pushing its tag; the run builds
+exactly that version:
 
-   Once a version is on npm, never move its tag; bump the version instead.
+```sh
+git tag consent-v1.0.0 <commit>
+git push origin consent-v1.0.0
+```
 
 4. Check the CDN copies (see below).
 

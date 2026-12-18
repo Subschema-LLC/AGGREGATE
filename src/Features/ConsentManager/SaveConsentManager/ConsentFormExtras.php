@@ -8,7 +8,7 @@ use App\Entities\ConsentManager\ConsentButtons;
 
 /**
  * Extracts optional layout, custom categories, external tags and the tracker
- * list switch from consent form inputs.
+ * list and Do Not Sell switches from consent form inputs.
  */
 final class ConsentFormExtras
 {
@@ -33,20 +33,23 @@ final class ConsentFormExtras
             $extras['external_tags'] = self::externalTagRows($form['external_tags']);
         }
         if (array_key_exists('tracker_list', $form)) {
-            $extras['tracker_list'] = self::trackerList($form['tracker_list']);
+            $extras['tracker_list'] = self::switchOn($form['tracker_list'], 'tracker list');
+        }
+        if (array_key_exists('do_not_sell', $form)) {
+            $extras['do_not_sell'] = self::switchOn($form['do_not_sell'], 'Do Not Sell');
         }
 
         return $extras;
     }
 
-    /** The tracker list view: on, or removed (off is its default). */
-    private static function trackerList(mixed $value): ?array
+    /** An optional banner view: on, or removed (off is its default). */
+    private static function switchOn(mixed $value, string $name): ?array
     {
         if (!is_array($value) || array_diff(array_keys($value), ['enabled']) !== []
             || !in_array($value['enabled'] ?? '0', ['0', '1'], true)
         ) {
             throw new \InvalidArgumentException(
-                'The tracker list setting was malformed. Nothing was saved.',
+                'The '.$name.' setting was malformed. Nothing was saved.',
             );
         }
 

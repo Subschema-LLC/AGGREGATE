@@ -75,6 +75,7 @@ tag_manager:
   enabled: false
   variables: {}
   # variables: { order_total: ecommerce.total_minor, first_sku: 'ecommerce.items[0].sku' }
+  # variable_defaults: { first_sku: null }   # used only when the pushed value is missing
   tags: []
   # tags:
   #   - { id: metrics, src: 'https://stats.example.com/client.js', enabled: true, consent: analytics }

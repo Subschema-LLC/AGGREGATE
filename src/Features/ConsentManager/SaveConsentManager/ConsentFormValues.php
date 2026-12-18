@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Features\ConsentManager\SaveConsentManager;
 
 use App\Entities\ConsentManager\ConsentButtons;
+use App\Entities\ConsentManager\ConsentDoNotSell;
 use App\Entities\ConsentManager\ConsentRegions;
 use App\Entities\ConsentManager\ConsentText;
 use App\Entities\ConsentManager\ConsentTheme;
@@ -63,6 +64,11 @@ final class ConsentFormValues
             'category_tags' => self::tagNamesByCategory($consent['external_tags'] ?? []),
             'privacy_requests' => ConsentFormPrivacyRequests::values($consent),
             'tracker_list' => ($consent['tracker_list']['enabled'] ?? false) === true,
+            'do_not_sell' => ($consent['do_not_sell']['enabled'] ?? false) === true,
+            'do_not_sell_categories' => array_values(array_intersect(
+                $consent['do_not_sell']['categories'] ?? ConsentDoNotSell::DEFAULT_CATEGORIES,
+                array_keys($labels),
+            )),
         ];
     }
 
