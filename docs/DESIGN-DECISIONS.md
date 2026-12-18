@@ -132,7 +132,7 @@ around.
 **Trade-off.** Aggregate cannot check how a grant was obtained, so a misconfigured
 region or consent manager collects enhanced data without valid consent. The
 defaults stay conservative: banners are `explicit_eu`, Global Privacy Control
-withholds default grants, and no signal means anonymous mode. Explicit types
+withholds default grants and keeps marketing off, and no signal means anonymous mode. Explicit types
 never apply default grants.
 
 **What would change it.** Adopters needing Aggregate itself to refuse enhanced

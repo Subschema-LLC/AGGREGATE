@@ -778,8 +778,12 @@ test('default-on categories are configurable for implicit_us and never apply to 
 test('Global Privacy Control withholds default-on categories unless the banner is told not to respect it', () => {
   const app = runtime({gpc: true, categories: ['analytics', 'marketing'], config: {consentType: 'implicit_us', defaultGranted: ['analytics', 'marketing']}});
   assert.deepEqual(stateOf(app), {analytics: false, marketing: false});
+  const marketingBox = app.allNodes.find((node) => node.id === 'ac-consent-marketing');
+  assert.equal(marketingBox.checked, false);
+  assert.equal(marketingBox.disabled, true, 'GPC locks the marketing box, as in CHECK');
+  assert.equal(app.allNodes.find((node) => node.id === 'ac-consent-analytics').disabled, false);
   app.findText('Accept all optional categories').dispatchEvent({type: 'click'});
-  assert.deepEqual(stateOf(app), {analytics: true, marketing: true}, 'the visitor can still accept');
+  assert.deepEqual(stateOf(app), {analytics: true, marketing: false}, 'the visitor can accept analytics; GPC keeps marketing off');
 
   const ignored = runtime({gpc: true, config: {consentType: 'implicit_us', respectGpc: false}});
   assert.equal(stateOf(ignored).analytics, true);
