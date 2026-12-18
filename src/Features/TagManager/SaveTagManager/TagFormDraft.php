@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Features\TagManager\SaveTagManager;
 
 use App\Entities\TagManager\TagManager;
+use App\Entities\TagManager\TagVariableDefaults;
 use App\Entities\TagManager\TagVariables;
 
 /**
@@ -12,6 +13,32 @@ use App\Entities\TagManager\TagVariables;
  */
 final class TagFormDraft
 {
+    /**
+     * The saved variables as the Variables tab's rows, each default written as
+     * its Default box shows it.
+     *
+     * @param array<string, mixed> $settings
+     * @return list<array{alias: string, path: string, default: string}>
+     */
+    public static function variableRows(array $settings): array
+    {
+        $defaults = is_array($settings['variable_defaults'] ?? null)
+            ? $settings['variable_defaults']
+            : [];
+        $rows = [];
+        foreach ((array) ($settings['variables'] ?? []) as $alias => $path) {
+            $rows[] = [
+                'alias' => (string) $alias,
+                'path' => (string) $path,
+                'default' => array_key_exists($alias, $defaults)
+                    ? TagVariableDefaults::toField($defaults[$alias])
+                    : '',
+            ];
+        }
+
+        return $rows;
+    }
+
     /**
      * @param array<string, mixed> $form
      * @param array<string, mixed> $settings
@@ -40,9 +67,12 @@ final class TagFormDraft
                 $variable = [
                     'alias' => $text($row['alias'] ?? null),
                     'path' => $text($row['path'] ?? null),
+                    'default' => $text($row['default'] ?? null, 600),
                     'remove' => ($row['remove'] ?? null) === '1',
                 ];
-                if ($variable['alias'] !== '' || $variable['path'] !== '') {
+                if ($variable['alias'] !== '' || $variable['path'] !== ''
+                    || $variable['default'] !== ''
+                ) {
                     $variableRows[] = $variable;
                 }
             }

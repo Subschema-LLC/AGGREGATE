@@ -49,9 +49,47 @@ final class TagManagerTest extends TestCase
     public function testRejectsUnknownRootKeys(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('tag_manager must contain only enabled, variables and tags.');
+        $this->expectExceptionMessage('tag_manager must contain only enabled, variables, variable_defaults and tags.');
 
         TagManager::validate(['enabled' => true, 'extra' => 123], $this->properties, $this->syntax);
+    }
+
+    public function testKeepsVariableDefaultsAndLeavesOutAnEmptyMap(): void
+    {
+        $result = TagManager::validate(
+            ['enabled' => true, 'variables' => ['goal' => 'goal', 'plan' => 'props.plan'],
+                'variable_defaults' => ['goal' => null, 'plan' => 'free'], 'tags' => []],
+            $this->properties,
+            $this->syntax,
+        );
+        self::assertSame(['goal' => null, 'plan' => 'free'], $result['variable_defaults']);
+        self::assertSame(['enabled', 'variables', 'variable_defaults', 'tags'], array_keys($result));
+
+        $browser = TagManager::toBrowserConfig($result, true);
+        self::assertSame(['goal' => null, 'plan' => 'free'], $browser['variable_defaults']);
+        self::assertArrayNotHasKey(
+            'variable_defaults',
+            TagManager::toBrowserConfig(array_replace($result, ['enabled' => false]), true),
+        );
+
+        $empty = TagManager::validate(
+            ['enabled' => true, 'variables' => ['goal' => 'goal'], 'variable_defaults' => [], 'tags' => []],
+            $this->properties,
+            $this->syntax,
+        );
+        self::assertArrayNotHasKey('variable_defaults', $empty);
+    }
+
+    public function testRejectsADefaultForAnUndeclaredVariable(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Each variable default must name a variable declared under variables.');
+
+        TagManager::validate(
+            ['enabled' => true, 'variables' => [], 'variable_defaults' => ['goal' => null], 'tags' => []],
+            $this->properties,
+            $this->syntax,
+        );
     }
 
     public function testRejectsNonBooleanEnabled(): void

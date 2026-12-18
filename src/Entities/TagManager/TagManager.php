@@ -6,20 +6,30 @@ namespace App\Entities\TagManager;
 
 /**
  * Root entity for tag manager configuration, validation and projection.
+ *
+ * @phpstan-type Settings array{
+ *     enabled: bool,
+ *     variables: array<string, string>,
+ *     variable_defaults?: array<string, scalar|null>,
+ *     tags: list<array>
+ * }
  */
 final class TagManager
 {
     public const MAX_TAGS = 20;
     public const DEFAULTS = ['enabled' => false, 'variables' => [], 'tags' => []];
+    private const KEYS = ['enabled', 'variables', 'variable_defaults', 'tags'];
 
     /**
-     * @param array<string, string> $variables
-     * @param list<Tag>            $tags
+     * @param array<string, string>                     $variables
+     * @param list<Tag>                                 $tags
+     * @param array<string, string|int|float|bool|null> $variableDefaults
      */
     private function __construct(
         public readonly bool $enabled,
         public readonly array $variables,
         public readonly array $tags,
+        public readonly array $variableDefaults = [],
     ) {
     }
 
@@ -29,16 +39,20 @@ final class TagManager
         CustomCodeSyntax $syntax,
     ): self {
         if (!is_array($candidate)
-            || array_diff(array_keys($candidate), ['enabled', 'variables', 'tags']) !== []
+            || array_diff(array_keys($candidate), self::KEYS) !== []
         ) {
             throw new \InvalidArgumentException(
-                'tag_manager must contain only enabled, variables and tags.',
+                'tag_manager must contain only enabled, variables, variable_defaults and tags.',
             );
         }
         $enabled = array_key_exists('enabled', $candidate) ? $candidate['enabled'] : false;
         $rawTags = array_key_exists('tags', $candidate) ? $candidate['tags'] : [];
         $variables = TagVariables::validate(
             array_key_exists('variables', $candidate) ? $candidate['variables'] : [],
+        );
+        $variableDefaults = TagVariableDefaults::validate(
+            $candidate['variable_defaults'] ?? [],
+            $variables,
         );
         if (!is_bool($enabled)) {
             throw new \InvalidArgumentException(
@@ -101,11 +115,11 @@ final class TagManager
         $tagArrays = array_map(static fn (Tag $t): array => $t->toArray(), $tags);
         TagChains::validate($tagArrays);
 
-        return new self($enabled, $variables, $tags);
+        return new self($enabled, $variables, $tags, $variableDefaults);
     }
 
     /**
-     * @return array{enabled: bool, variables: array<string, string>, tags: list<array>}
+     * @return Settings
      */
     public static function validate(
         mixed $candidate,
@@ -116,15 +130,17 @@ final class TagManager
     }
 
     /**
-     * @return array{enabled: bool, variables: array<string, string>, tags: list<array>}
+     * @return Settings
      */
     public function toArray(): array
     {
-        return [
-            'enabled' => $this->enabled,
-            'variables' => $this->variables,
-            'tags' => array_map(static fn (Tag $t): array => $t->toArray(), $this->tags),
-        ];
+        $settings = ['enabled' => $this->enabled, 'variables' => $this->variables];
+        if ($this->variableDefaults !== []) {
+            $settings['variable_defaults'] = $this->variableDefaults;
+        }
+        $settings['tags'] = array_map(static fn (Tag $t): array => $t->toArray(), $this->tags);
+
+        return $settings;
     }
 
     /**
@@ -146,13 +162,9 @@ final class TagManager
     }
 
     /**
-     * @param array{enabled: bool, variables: array<string, string>, tags: list<array>} $settings
-     * @return array{
-     *     enabled: bool,
-     *     variables: array<string, string>,
-     *     tags: list<array>,
-     *     namespace?: string
-     * }
+     * @param Settings $settings
+     * @return array{enabled: bool, variables: array<string, string>,
+     *     variable_defaults?: array<string, scalar|null>, tags: list<array>, namespace?: string}
      */
     public static function toBrowserConfig(
         array $settings,

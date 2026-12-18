@@ -24,6 +24,15 @@ final class TagManagerForm
         return FeatureTagForm::draft($form, $settings, $variableRows);
     }
 
+    /**
+     * @param array<string, mixed> $settings
+     * @return list<array{alias: string, path: string, default: string}>
+     */
+    public static function variableRows(array $settings): array
+    {
+        return FeatureTagForm::variableRows($settings);
+    }
+
     /** @param array<string, mixed> $row */
     public static function isBlankRow(array $row): bool
     {
@@ -32,7 +41,12 @@ final class TagManagerForm
 
     /**
      * @param array<string, mixed> $submitted
-     * @return array{enabled: bool, variables: array<string, string>, tags: list<array>}
+     * @return array{
+     *     enabled: bool,
+     *     variables: array<string, string>,
+     *     variable_defaults?: array<string, scalar|null>,
+     *     tags: list<array>
+     * }
      */
     public static function settings(
         array $submitted,
