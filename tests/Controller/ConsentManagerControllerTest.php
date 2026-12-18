@@ -97,12 +97,12 @@ final class ConsentManagerControllerTest extends TestCase
         self::assertStringNotContainsString('private-admin-token', (string) $response->getContent());
     }
 
-    public function testSettingsAreSplitIntoBannerPrivacyRequestAndTrackerListTabsOfOneForm(): void
+    public function testSettingsAreSplitIntoTheBannerAndItsExtraViewsAsTabsOfOneForm(): void
     {
         $page = new Crawler((string) $this->index([])->getContent());
         $form = $page->filter('form#consent-manager-form');
 
-        self::assertSame(['banner', 'privacy-requests', 'tracker-list'], $form->filter('[role="tablist"] [role="tab"]')
+        self::assertSame(['banner', 'privacy-requests', 'tracker-list', 'do-not-sell'], $form->filter('[role="tablist"] [role="tab"]')
             ->each(static fn (Crawler $tab): string => (string) $tab->attr('data-tab-name')));
         self::assertSame('true', $form->filter('#tab-banner')->attr('aria-selected'));
         self::assertNull($form->filter('#pane-banner')->attr('hidden'));
@@ -112,6 +112,8 @@ final class ConsentManagerControllerTest extends TestCase
         self::assertCount(1, $form->filter('#pane-banner #consent-default-region'));
         self::assertCount(1, $form->filter('#pane-privacy-requests #consent-requests-enabled'));
         self::assertCount(1, $form->filter('#pane-tracker-list #consent-tracker-list-enabled'));
+        self::assertNotNull($form->filter('#pane-do-not-sell')->attr('hidden'));
+        self::assertCount(1, $form->filter('#pane-do-not-sell #consent-do-not-sell-enabled'));
         self::assertCount(1, $form->filter('button[type="submit"]'), 'one save button for every tab');
     }
 
@@ -682,5 +684,34 @@ final class ConsentManagerControllerTest extends TestCase
         $request = $this->post($form);
         $this->controller($request)->save($request);
         self::assertArrayNotHasKey('tracker_list', Yaml::parseFile($this->sitePath($this->siteId))['consent_manager']);
+    }
+
+    public function testTheDoNotSellViewIsSavedPreviewedAndKeepsTheCategoriesTheYamlNames(): void
+    {
+        $page = new Crawler((string) $this->index(['site' => $this->siteId])->getContent());
+        self::assertNull($page->filter('#consent-do-not-sell-enabled')->attr('checked'));
+        self::assertNotNull($page->filter('[data-pages--consent-manager--index-target="doNotSellPreview"]')->attr('hidden'));
+        self::assertNotNull($page->filter('[data-pages--consent-manager--index-target="doNotSellLink"]')->attr('hidden'));
+
+        $form = $this->defaults();
+        $form['do_not_sell'] = ['enabled' => '1'];
+        $form['text']['do_not_sell_link'] = 'Your California choices';
+        $request = $this->post($form);
+        $this->controller($request)->save($request);
+        self::assertSame([], $request->getSession()->getFlashBag()->get('error'));
+        $saved = Yaml::parseFile($this->sitePath($this->siteId))['consent_manager'];
+        self::assertSame(['enabled' => true], $saved['do_not_sell']);
+        self::assertSame('Your California choices', $saved['text']['do_not_sell_link']);
+
+        $page = $this->view($request, $this->siteId);
+        self::assertNotNull($page->filter('#consent-do-not-sell-enabled')->attr('checked'));
+        self::assertNull($page->filter('[data-pages--consent-manager--index-target="doNotSellPreview"]')->attr('hidden'));
+        self::assertSame('Your California choices', $page->filter('[data-pages--consent-manager--index-target="doNotSellLink"]')->text());
+        self::assertSame('Turned off when you opt out: Marketing', $page->filter('[data-dns-categories]')->text());
+
+        $form['do_not_sell'] = ['enabled' => '0'];
+        $request = $this->post($form);
+        $this->controller($request)->save($request);
+        self::assertArrayNotHasKey('do_not_sell', Yaml::parseFile($this->sitePath($this->siteId))['consent_manager']);
     }
 }

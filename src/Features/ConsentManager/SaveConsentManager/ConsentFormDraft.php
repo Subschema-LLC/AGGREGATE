@@ -44,9 +44,11 @@ final class ConsentFormDraft
             $submitted['privacy_requests'] ?? null,
             $form['privacy_requests'],
         );
-        $trackerList = $submitted['tracker_list']['enabled'] ?? null;
-        if (in_array($trackerList, ['0', '1'], true)) {
-            $form['tracker_list'] = $trackerList === '1';
+        foreach (['tracker_list', 'do_not_sell'] as $view) {
+            $switch = $submitted[$view]['enabled'] ?? null;
+            if (in_array($switch, ['0', '1'], true)) {
+                $form[$view] = $switch === '1';
+            }
         }
 
         return $form;

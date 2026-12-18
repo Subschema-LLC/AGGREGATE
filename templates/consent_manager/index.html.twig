@@ -66,14 +66,15 @@
             <input type="hidden" name="_csrf_token" value="{{ csrf_token('consent_manager_settings') }}">
             <input type="hidden" name="site" value="{{ selected_site }}">
 
-            {# One form across the three tabs: a hidden tab's fields still save. #}
+            {# One form across the four tabs: a hidden tab's fields still save. #}
             {{ component('Ui:ToggleTabs', {
                 label: 'Consent manager sections',
                 current: 'banner',
                 items: [
                     {id: 'banner', label: 'Banner', icon: 'fas fa-window-maximize'},
                     {id: 'privacy-requests', label: 'Privacy requests (DSAR)', icon: 'fas fa-envelope-open-text'},
-                    {id: 'tracker-list', label: 'Tracker list', icon: 'fas fa-list'}
+                    {id: 'tracker-list', label: 'Tracker list', icon: 'fas fa-list'},
+                    {id: 'do-not-sell', label: 'Do Not Sell or Share', icon: 'fas fa-ban'}
                 ]
             }) }}
 
@@ -563,9 +564,43 @@
                 <p class="help">Keep the introduction honest: the list shows only what these settings name. Tag manager tags have no separate display name, so the list shows each tag’s ID.</p>
             </fieldset></div>
             </div>
+            <div id="pane-do-not-sell" class="workspace-pane nested-toggle-pane" role="tabpanel" aria-labelledby="tab-do-not-sell" data-toggle-pane="do-not-sell" data-pane-name="do-not-sell" hidden>
+            <div class="box"><fieldset class="consent-settings-fieldset">
+                <legend class="title is-5">Do Not Sell or Share</legend>
+                <p class="help mb-4">Optional. Adds a “Do Not Sell or Share My Personal Information” link to the banner’s footer. It opens a California view inside the banner, the way the privacy request form does. Its button turns off the categories this website sells or shares (marketing and advertising unless the YAML names others) and keeps the visitor’s other choices. When privacy requests offer the opt-out type, the view also links to that form. Showing this view does not by itself make a website compliant with any law.{% if docs_url('tracking.consent-manager') %} <a href="{{ docs_url('tracking.consent-manager') }}" target="_blank" rel="noopener noreferrer">Extra views in the consent manager guide<span class="is-sr-only"> (opens in a new tab)</span></a>{% endif %}</p>
+                <div class="field">
+                    <input type="hidden" name="do_not_sell[enabled]" value="0">
+                    <label class="checkbox" for="consent-do-not-sell-enabled">
+                        <input type="checkbox" id="consent-do-not-sell-enabled" name="do_not_sell[enabled]" value="1"{% if form.do_not_sell %} checked{% endif %}>
+                        Show the Do Not Sell or Share link
+                    </label>
+                </div>
+                <div class="field consent-view-link">
+                    <p class="help mb-2" id="consent-do-not-sell-link-help">To open the view from your website’s own footer or privacy policy, add this link. It works whether or not the banner is showing, and needs no script.{% if docs_url('tracking.consent-manager') %} <a href="{{ docs_url('tracking.consent-manager') }}#links-from-your-own-pages" target="_blank" rel="noopener noreferrer">Other ways to open it<span class="is-sr-only"> (opens in a new tab)</span></a>{% endif %}</p>
+                    <pre class="mb-2" tabindex="0" aria-label="Do Not Sell or Share link" aria-describedby="consent-do-not-sell-link-help"><code id="consent-do-not-sell-link-snippet">&lt;a href="#aggregate-do-not-sell"&gt;Do Not Sell or Share My Personal Information&lt;/a&gt;</code></pre>
+                    {{ component('Ui:CopyButton', {target: 'consent-do-not-sell-link-snippet', status: 'consent-do-not-sell-link-status', label: 'Copy link', success: 'Link copied.', class: 'button is-small'}) }}
+                    <p id="consent-do-not-sell-link-status" class="help" role="status" aria-live="polite"></p>
+                </div>
+                <div class="columns is-multiline">
+                    {% for key, label in {do_not_sell_link: 'Link in the banner', do_not_sell_title: 'View title', do_not_sell_categories: 'Categories it turns off ({categories} is replaced)', do_not_sell_opted_out: 'Visitor has opted out', do_not_sell_not_opted_out: 'Visitor has not opted out', do_not_sell_button: 'Opt-out button', do_not_sell_request: 'Link to the opt-out request', do_not_sell_back: 'Back button'} %}
+                        <div class="column is-half">
+                            <label class="label" for="consent-text-{{ key }}">{{ label }}</label>
+                            <div class="control"><input class="input" id="consent-text-{{ key }}" name="text[{{ key }}]" value="{{ form.text[key] }}" placeholder="{{ default_text[key] }}" maxlength="120" data-default="{{ default_text[key] }}"></div>
+                        </div>
+                    {% endfor %}
+                </div>
+                {% for key, label in {do_not_sell_intro: 'Introduction', do_not_sell_no_categories: 'When no category is sold or shared', do_not_sell_gpc: 'When the browser sends Global Privacy Control', do_not_sell_scope: 'What the choice covers'} %}
+                    <div class="field">
+                        <label class="label" for="consent-text-{{ key }}">{{ label }}</label>
+                        <div class="control"><textarea class="textarea" id="consent-text-{{ key }}" name="text[{{ key }}]" rows="2" maxlength="1000" placeholder="{{ default_text[key] }}" data-default="{{ default_text[key] }}">{{ form.text[key] }}</textarea></div>
+                    </div>
+                {% endfor %}
+                <p class="help">Keep the wording honest: the choice is saved in one browser and turns off only the categories this banner controls.</p>
+            </fieldset></div>
+            </div>
 
             <button class="button is-primary consent-save-button" type="submit">Save consent manager settings</button>
-            <p class="help mt-2">Saves all three tabs.</p>
+            <p class="help mt-2">Saves all four tabs.</p>
         {% endblock %}
         {% endcomponent %}
         </div>
@@ -589,7 +624,7 @@
                         <div class="ac-consent-actions" data-pages--consent-manager--index-target="buttons">
                             {% for name in form.show|split(',') %}<button type="button" data-button="{{ name }}">{{ form.text[name] }}</button>{% endfor %}
                         </div>
-                        <div class="ac-consent-links" data-pages--consent-manager--index-target="privacy"{% if not form.privacy_policy_url and not form.privacy_requests.enabled and not form.tracker_list %} hidden{% endif %}><a href="#"{% if not form.privacy_policy_url %} hidden{% endif %}>{{ form.text.privacy_link }}</a><button type="button" class="ac-consent-link"{% if not form.privacy_requests.enabled %} hidden{% endif %} data-pages--consent-manager--index-target="requestLink">{{ form.text.request_link }}</button><button type="button" class="ac-consent-link"{% if not form.tracker_list %} hidden{% endif %} data-pages--consent-manager--index-target="trackerLink">{{ form.text.tracker_list_link }}</button></div>
+                        <div class="ac-consent-links" data-pages--consent-manager--index-target="privacy"{% if not form.privacy_policy_url and not form.privacy_requests.enabled and not form.tracker_list and not form.do_not_sell %} hidden{% endif %}><a href="#"{% if not form.privacy_policy_url %} hidden{% endif %}>{{ form.text.privacy_link }}</a><button type="button" class="ac-consent-link"{% if not form.privacy_requests.enabled %} hidden{% endif %} data-pages--consent-manager--index-target="requestLink">{{ form.text.request_link }}</button><button type="button" class="ac-consent-link"{% if not form.tracker_list %} hidden{% endif %} data-pages--consent-manager--index-target="trackerLink">{{ form.text.tracker_list_link }}</button><button type="button" class="ac-consent-link"{% if not form.do_not_sell %} hidden{% endif %} data-pages--consent-manager--index-target="doNotSellLink">{{ form.text.do_not_sell_link }}</button></div>
                     </section>
                     <button type="button" class="ac-consent-open{% if form.reopen == 'bottom-right' %} ac-consent-open--right{% endif %}" style="{{ theme_style|trim }}"{% if form.reopen == 'hidden' %} hidden{% endif %} data-pages--consent-manager--index-target="reopen">{{ form.text.reopen }}</button>
                 </div>
@@ -629,6 +664,21 @@
                                 {% endfor %}
                             </div>
                             <div class="ac-consent-actions"><button type="button" data-tracker-text="tracker_list_back">{{ form.text.tracker_list_back }}</button></div>
+                        </section>
+                    </div>
+                </div>
+                <div data-pages--consent-manager--index-target="doNotSellPreview"{% if not form.do_not_sell %} hidden{% endif %}>
+                    <p class="help mt-4 mb-3">The California view, which replaces the choices when a visitor follows the link. It shows a visitor who has not opted out; on the website it also says when the browser sends Global Privacy Control.</p>
+                    {% set sale_labels = form.do_not_sell_categories|map(c => form.categories[c] ?? c) %}
+                    <div class="consent-request-preview" inert>
+                        <section class="ac-consent" style="{{ theme_style|trim }}" data-pages--consent-manager--index-target="doNotSellBanner">
+                            <h2 data-dns-text="do_not_sell_title">{{ form.text.do_not_sell_title }}</h2>
+                            <p data-dns-text="do_not_sell_intro">{{ form.text.do_not_sell_intro }}</p>
+                            <p data-dns-categories="{{ form.do_not_sell_categories|join(',') }}" data-dns-labels="{{ sale_labels|json_encode }}">{% if sale_labels is empty %}{{ form.text.do_not_sell_no_categories }}{% else %}{{ form.text.do_not_sell_categories|replace({'{categories}': sale_labels|join(', ')}) }}{% endif %}</p>
+                            <p data-dns-text="do_not_sell_not_opted_out">{{ form.text.do_not_sell_not_opted_out }}</p>
+                            <p data-dns-text="do_not_sell_scope">{{ form.text.do_not_sell_scope }}</p>
+                            <div class="ac-consent-actions"><button type="button" data-dns-text="do_not_sell_button">{{ form.text.do_not_sell_button }}</button><button type="button" data-dns-text="do_not_sell_back">{{ form.text.do_not_sell_back }}</button></div>
+                            <div class="ac-consent-links" data-dns-request{% if not form.privacy_requests.enabled or 'opt_out' not in form.privacy_requests.kinds %} hidden{% endif %}><button type="button" class="ac-consent-link" data-dns-text="do_not_sell_request">{{ form.text.do_not_sell_request }}</button></div>
                         </section>
                     </div>
                 </div>

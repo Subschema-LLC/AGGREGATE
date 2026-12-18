@@ -18,7 +18,7 @@ export function contrastRatio(first, second) {
 
 /** Live preview of the built-in banner. Nothing here is saved; the form is. */
 export default class extends Controller {
-    static targets = ['banner', 'close', 'title', 'description', 'details', 'privacy', 'categories', 'legend', 'buttons', 'reopen', 'contrast', 'colorValue', 'nameInput', 'barNote', 'requestLink', 'requestPreview', 'requestBanner', 'trackerLink', 'trackerPreview', 'trackerBanner'];
+    static targets = ['banner', 'close', 'title', 'description', 'details', 'privacy', 'categories', 'legend', 'buttons', 'reopen', 'contrast', 'colorValue', 'nameInput', 'barNote', 'requestLink', 'requestPreview', 'requestBanner', 'trackerLink', 'trackerPreview', 'trackerBanner', 'doNotSellLink', 'doNotSellPreview', 'doNotSellBanner'];
 
     connect() {
         this.update();
@@ -67,9 +67,15 @@ export default class extends Controller {
             this.trackerLinkTarget.hidden = !trackers;
             this.trackerLinkTarget.textContent = this.text('text[tracker_list_link]');
         }
-        this.privacyTarget.hidden = privacyLink.hidden && !requests && !trackers;
+        const doNotSell = this.element.querySelector('#consent-do-not-sell-enabled')?.checked === true;
+        if (this.hasDoNotSellLinkTarget) {
+            this.doNotSellLinkTarget.hidden = !doNotSell;
+            this.doNotSellLinkTarget.textContent = this.text('text[do_not_sell_link]');
+        }
+        this.privacyTarget.hidden = privacyLink.hidden && !requests && !trackers && !doNotSell;
         this.updateRequestPreview(requests);
         this.updateTrackerPreview(trackers);
+        this.updateDoNotSellPreview(doNotSell, requests);
 
         const show = (this.field('buttons[show]')?.value || 'reject,accept,save').split(',');
         this.categoriesTarget.hidden = !show.includes('save');
@@ -109,7 +115,7 @@ export default class extends Controller {
         for (const input of this.element.querySelectorAll('input[type="color"][data-theme-key]')) {
             const key = input.dataset.themeKey;
             colors[key] = input.value.toUpperCase();
-            const nodes = [this.bannerTarget, this.reopenTarget, ...this.requestBannerTargets, ...this.trackerBannerTargets];
+            const nodes = [this.bannerTarget, this.reopenTarget, ...this.requestBannerTargets, ...this.trackerBannerTargets, ...this.doNotSellBannerTargets];
             for (const node of nodes) node.style.setProperty('--ac-' + key.replaceAll('_', '-'), input.value);
         }
         for (const code of this.colorValueTargets) code.textContent = colors[code.dataset.themeKey] || '';
@@ -145,6 +151,28 @@ export default class extends Controller {
             const label = this.text(`text[categories][${node.dataset.categoryLabel}]`);
             if (label) node.textContent = label;
         }
+    }
+
+    // The California view as visitors see it, for a visitor who has not opted out.
+    updateDoNotSellPreview(enabled, requests) {
+        if (!this.hasDoNotSellPreviewTarget) return;
+        const preview = this.doNotSellPreviewTarget;
+        preview.hidden = !enabled;
+        for (const node of preview.querySelectorAll('[data-dns-text]')) {
+            node.textContent = this.text(`text[${node.dataset.dnsText}]`);
+        }
+        const line = preview.querySelector('[data-dns-categories]');
+        if (line) {
+            const names = line.dataset.dnsCategories ? line.dataset.dnsCategories.split(',') : [];
+            const saved = JSON.parse(line.dataset.dnsLabels || '[]');
+            const labels = names.map((name, i) => this.text(`text[categories][${name}]`) || saved[i]);
+            line.textContent = labels.length
+                ? this.text('text[do_not_sell_categories]').replace('{categories}', labels.join(', '))
+                : this.text('text[do_not_sell_no_categories]');
+        }
+        const request = preview.querySelector('[data-dns-request]');
+        const optOut = this.element.querySelector('[data-request-kind="opt_out"]')?.checked === true;
+        if (request) request.hidden = !(requests && optOut);
     }
 
     contrastMessage(colors) {
