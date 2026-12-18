@@ -356,6 +356,13 @@ test('a manual run publishes only when "Publish to npm" is ticked, and picks its
   assert.match(workflow, /--version "\$RELEASE_VERSION" --expect-tag "\$RELEASE_TAG"/);
   assert.match(workflow, /title=Already released/);
   assert.doesNotMatch(workflow, /Bump the version in/);
+  // A missing tag must read as missing: git/ref answers a 404 body, which an
+  // earlier version read as an existing tag and stopped the 0.2.0 release.
+  assert.doesNotMatch(workflow, /git\/ref\/tags\//);
+  assert.match(workflow, /matching-refs\/tags\/\$RELEASE_TAG" \\\n\s+--jq '\.\[\] \| select\(\.ref == "refs\/tags\/" \+ env\.RELEASE_TAG\) \| \.object\.sha'/);
+  // It publishes from the publishing branch in config/release.yaml (master),
+  // like Aggregate's releases, or the default branch.
+  assert.match(workflow, /config\/release\.yaml\)"\n\s+if \[ "\$GITHUB_REF" != "refs\/heads\/\$\{publishing_branch:-master\}" \] && \[ "\$GITHUB_REF" != "refs\/heads\/\$DEFAULT_BRANCH" \]/);
   // Publishing runs one at a time, so two runs never pick the same version.
   assert.match(workflow, /&& 'consent-release-publish' \|\|/);
   assert.ok(workflow.indexOf('name: Create the release tag (manual runs)') < workflow.indexOf('name: Publish to npm'));
