@@ -135,6 +135,7 @@ final class TagManagerControllerTest extends TestCase
         yield 'path site' => [array_replace($valid, ['site' => '../../private'])];
         yield 'variables string' => [array_replace($valid, ['variables' => 'site.plan'])];
         yield 'variable row shape' => [array_replace($valid, ['variables' => [['alias' => 'plan', 'path' => []]]])];
+        yield 'variable default not text' => [array_replace($valid, ['variables' => [['alias' => 'plan', 'path' => 'site.plan', 'default' => []]]])];
         yield 'variable extra key' => [array_replace($valid, ['variables' => [['alias' => 'plan', 'path' => 'site.plan', 'code' => 'alert(1)']]])];
         yield 'variable duplicate' => [array_replace($valid, ['variables' => [['alias' => 'plan', 'path' => 'site.plan'], ['alias' => 'plan', 'path' => 'site.other']]])];
         yield 'variable getter expression' => [array_replace($valid, ['variables' => [['alias' => 'plan', 'path' => 'site.plan()']]])];
@@ -225,6 +226,41 @@ final class TagManagerControllerTest extends TestCase
         self::assertSame('["Aggregate"]', $row->attr('data-components--tag-manager--tag-row-namespaces-value'));
         self::assertCount(1, $row->filter('#tag-1-args-status[hidden][role="status"]'), 'the editor shows the warning as you type');
         self::assertSame('tag-1-args-help tag-1-args-status', $row->filter('#tag-1-args')->attr('aria-describedby'));
+    }
+
+    public function testVariableDefaultsAreSavedFromTheFormAndShownAgain(): void
+    {
+        $form = $this->siteForm();
+        $form['variables'][] = ['alias' => 'goal', 'path' => 'goal', 'default' => 'null'];
+        $form['variables'][] = ['alias' => 'tier', 'path' => 'props.tier', 'default' => 'free'];
+        $form['variables'][] = ['alias' => 'word', 'path' => 'props.word', 'default' => '"null"'];
+        $form['variables'][] = ['alias' => 'none', 'path' => 'props.none', 'default' => ''];
+        $request = $this->request($form);
+        $this->controller($request)->save($request);
+
+        self::assertSame([], $request->getSession()->getFlashBag()->peek('error'));
+        $saved = Yaml::parseFile($this->sitePath($this->siteId))['tag_manager'];
+        self::assertSame(['goal' => null, 'tier' => 'free', 'word' => 'null'], $saved['variable_defaults']);
+
+        $view = $this->view($request, ['site' => $this->siteId]);
+        $values = [];
+        foreach (['plan', 'goal', 'tier', 'word', 'none'] as $index => $alias) {
+            self::assertSame($alias, $view->filter('#variable-'.$index.'-alias')->attr('value'));
+            $values[$alias] = $view->filter('#variable-'.$index.'-default')->attr('value');
+        }
+        self::assertSame(['plan' => '', 'goal' => 'null', 'tier' => 'free', 'word' => '"null"', 'none' => ''], $values);
+    }
+
+    public function testAVariableDefaultThatIsTooLongIsRefusedAndNothingIsSaved(): void
+    {
+        $before = file_get_contents($this->sitePath($this->siteId));
+        $form = $this->siteForm();
+        $form['variables'][] = ['alias' => 'tier', 'path' => 'props.tier', 'default' => str_repeat('x', 501)];
+        $request = $this->request($form);
+        $this->controller($request)->save($request);
+
+        self::assertCount(1, $request->getSession()->getFlashBag()->peek('error'));
+        self::assertSame($before, file_get_contents($this->sitePath($this->siteId)));
     }
 
     public function testAnAggregateEventIsSavedFromTheFormAndShownAgainAsJson(): void

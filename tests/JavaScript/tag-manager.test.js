@@ -169,6 +169,63 @@ test('missing methods and variables skip a call until a later matching event wit
   assert.deepEqual(calls, [['submit', null], ['submit', 'after-library']]);
 });
 
+test('a variable default stands in for a missing value, in latest and event reads', () => {
+  const calls = [];
+  const page = runtime({globals: {Library: {track: (...args) => calls.push(args)}}, config: {enabled: true,
+    variables: {name: 'name', goal: 'goal', plan: 'props.plan'},
+    variable_defaults: {goal: null, plan: 'free'},
+    tags: [callTag('general', {type: 'data_layer', event: 'ls360_event'},
+      [{name: {$var: 'name', from: 'event'}, goal: {$var: 'goal', from: 'event'}, plan: {$var: 'plan', from: 'event'}}])]}});
+  page.window.dataLayer.push({event: 'ls360_event', name: 'signup', goal: 'lead', props: {plan: 'team'}});
+  page.window.dataLayer.push({event: 'ls360_event', name: 'search', props: {}});
+  page.window.dataLayer.push({event: 'ls360_event', name: 'nested', props: {plan: {tier: 'object'}}});
+  page.window.dataLayer.push({event: 'ls360_event', goal: 'no-name'});
+  assert.deepEqual(clean(calls), [
+    [{name: 'signup', goal: 'lead', plan: 'team'}],
+    [{name: 'search', goal: null, plan: 'free'}],
+    [{name: 'nested', goal: null, plan: 'free'}]
+  ], 'a variable without a default still skips the event');
+});
+
+test('a pushed null is a value, and a null default cannot fill a script URL', () => {
+  const calls = [];
+  const page = runtime({globals: {Library: {track: (...args) => calls.push(args)}}, config: {enabled: true,
+    variables: {plan: 'plan', id: 'event.detail.id'}, variable_defaults: {plan: 'free', id: null},
+    tags: [
+      callTag('call', {type: 'data_layer', event: 'go'}, [{$var: 'plan', from: 'event'}]),
+      scriptTag('url', {type: 'document_event', event: 'buy'}, 'none', 'https://scripts.example/a.js?id={{id}}')
+    ]}});
+  page.window.dataLayer.push({event: 'go', plan: null});
+  page.dispatch('buy', {});
+  assert.deepEqual(calls, [[null]]);
+  assert.equal(page.appended.length, 0);
+  const text = runtime({config: {enabled: true, variables: {id: 'event.detail.id'}, variable_defaults: {id: 'none'},
+    tags: [scriptTag('url', {type: 'document_event', event: 'buy'}, 'none', 'https://scripts.example/a.js?id={{id}}')]}});
+  text.dispatch('buy', {});
+  assert.equal(text.appended[0].src, 'https://scripts.example/a.js?id=none');
+});
+
+test('custom JavaScript reads a variable default through tag.get', () => {
+  const page = runtime({globals: {calls: []}, config: {enabled: true, variables: {plan: 'account.plan'},
+    variable_defaults: {plan: 'free'}, tags: [customTag('ready', {type: 'dom_ready'})]},
+  custom: {ready: "window.calls.push(tag.get('plan'), tag.get('plan', 'event'));"}});
+  page.dispatch('DOMContentLoaded');
+  assert.deepEqual(clean(page.window.calls), ['free', 'free']);
+});
+
+test('invalid variable defaults stop the manager from serving tags', () => {
+  for (const variable_defaults of [{other: 'x'}, {plan: {}}, {plan: []}, {plan: 'x'.repeat(501)}, ['x'], 'x']) {
+    const page = runtime({config: {enabled: true, variables: {plan: 'plan'}, variable_defaults,
+      tags: [scriptTag('ready', {type: 'dom_ready'})]}});
+    page.dispatch('DOMContentLoaded');
+    assert.equal(page.appended.length, 0, JSON.stringify(variable_defaults));
+  }
+  const empty = runtime({config: {enabled: true, variables: {plan: 'plan'}, variable_defaults: [],
+    tags: [scriptTag('ready', {type: 'dom_ready'})]}});
+  empty.dispatch('DOMContentLoaded');
+  assert.equal(empty.appended.length, 1);
+});
+
 test('lifecycle call tags run once and respect consent granted after document readiness', () => {
   const calls = [];
   const page = runtime({globals: {Library: {track: () => calls.push('called')}}, config: {enabled: true, tags: [

@@ -78,10 +78,7 @@ final class TagManagerController extends AbstractController
             $configurationError = 'Script configuration could not be loaded. Correct its YAML before saving. Invalid configuration is not served to visitors.';
             $this->logFailure('load', $e);
         }
-        $variableRows = [];
-        foreach ($settings['variables'] as $alias => $path) {
-            $variableRows[] = ['alias' => $alias, 'path' => $path];
-        }
+        $variableRows = TagManagerForm::variableRows($settings);
 
         $submitted = $this->takeSubmittedForm($request, $siteId);
         $restored = $submitted !== null && $configurationError === null;

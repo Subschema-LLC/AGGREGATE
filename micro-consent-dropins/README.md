@@ -99,6 +99,8 @@ hosting the file on your own domain is the better choice when you can. See
 | `externalTags` | `[]`. Tags your website loads itself; see [layout and other tags](#layout-and-other-tags). |
 | `declaration` | `[]`. Cookies and similar storage, at most 100 rows; see [cookie declaration](#cookie-declaration). |
 | `trackers` | `[]`. Trackers listed by built-in vendor or by name, at most 100; see [tracker list](#tracker-list). |
+| `doNotSellLink` | `false`. `true` adds a "Do Not Sell or Share" link to the footers and its [view](#do-not-sell-or-share-view). |
+| `termsAcceptance` | `false`. `{categories, sendToProvider}` lets the website record that a signed-in visitor accepted its terms; see [Terms acceptance for signed-in visitors](#terms-acceptance-for-signed-in-visitors). |
 | `gtmWaitMs` | `2000`. Only in [GTM mode](#google-tag-manager-mode): how long to wait for the template before this page config takes over; 0–30000. |
 
 An unknown or invalid setting keeps every optional category denied and shows a
@@ -171,7 +173,7 @@ queued commands run in order, and later pushes run at once:
   ['onChange', function (state) { /* same state as getState() */ }],
   ['alias', 'SiteConsent'], // also expose the API as window.SiteConsent
   ['open'],                 // open the preferences
-  ['open', 'trackers', 'analytics'] // the tracker list at a category ('requests' for the form)
+  ['open', 'trackers', 'analytics'] // the tracker list at a category ('requests' for the form, 'california' for the Do Not Sell view)
 );
 ```
 
@@ -213,7 +215,7 @@ or the template; the server's wording settings do not include them yet.
 
 ## Tracker list
 
-As in Aggregate's built-in banner, the preferences dialog has a **Trackers** tab
+As in Aggregate's built-in banner, the preferences dialog has a **Trackers** view
 whenever `trackers`, `externalTags` or `declaration` lists anything. It groups
 what those settings name by category, "Runs without a consent choice" first,
 and says whether each category is allowed now. It reads only the settings, so it
@@ -256,8 +258,8 @@ complete.
 
 Visitors reach it from "Trackers on this website" in the banner's footer (beside
 "Make a privacy request" when a request form is set), and from "Trackers and
-cookies" under each category that lists something, which opens the tab at that
-category. Your own pages can open it, and the request form, without a script:
+cookies" under each category that lists something, which opens the view at that
+category. Each view has a **Back** button that returns to the preferences. Your own pages can open it, and the request form, without a script:
 
 ```html
 <a href="#subschema-check-tracker-list">Trackers on this website</a>
@@ -267,11 +269,14 @@ category. Your own pages can open it, and the request form, without a script:
 ```
 
 A page address ending in either fragment opens it on load and when the fragment
-changes. A hook whose tab is off (nothing listed, or no request provider) leaves
-the link alone. The wording keys are `trackersTab`, `trackerListLink`,
+changes. A hook whose view is off (nothing listed, or no request provider) leaves
+the link alone. The wording keys are `trackerListLink`,
 `requestLink`, `trackerListIntro`, `trackerListNoConsent`, `trackerListEmpty`,
 `trackerListAllowed`, `trackerListDenied`, `trackerListCookies`,
-`trackerListPolicy` and `categoryTrackersLink`; `regionLabel` labels the region choice.
+`trackerListPolicy`, `trackerListBack` and `categoryTrackersLink`; `requestBack` labels
+the request form's Back button and `regionLabel` the region choice. `trackersTab`,
+`settingsLabel`, `preferencesTab` and `requestsTab` are still accepted but no
+longer shown: the dialog's tabs became these footer links.
 
 ### Built-in vendors
 
@@ -634,9 +639,104 @@ gate the provider's loader. Review each tag's consent checks, network behavior,
 retention and international transfers. This is not an IAB TCF implementation or
 a certification that a provider honors the choices.
 
+## Do Not Sell or Share view
+
+With `doNotSellLink: true`, the banner's and the preferences' footers get a "Do
+Not Sell or Share My Personal Information" link. It opens a view inside the
+banner, the way the privacy request form does, that:
+
+- says which categories an opt-out turns off (in CHECK, `marketing` when it is
+  configured), and whether this browser has opted out;
+- notes when the browser sends Global Privacy Control, which already counts as an
+  opt-out when `respectGpc` is on;
+- has a button that records the opt-out (`doNotSell: true`, marketing denied)
+  and keeps every other category as it was, a Back button, and, when a request
+  form is set, a link that opens the form with "Opt out of sale, sharing, or targeted advertising"
+  chosen.
+
+```html
+<a href="#subschema-check-do-not-sell">Do Not Sell or Share My Personal Information</a>
+<button type="button" data-subschema-check-do-not-sell>Do Not Sell or Share</button>
+```
+
+A page address ending in that fragment opens the view, as the other hooks do;
+with `doNotSellLink` off the hooks are left alone. The queue takes
+`['open', 'california']` and the API `openDoNotSell()`. The wording keys are
+`doNotSellLink`, `doNotSellTitle`, `doNotSellIntro`, `doNotSellCategories` (must
+keep `{categories}`), `doNotSellNoCategories`, `doNotSellOptedOut`,
+`doNotSellNotOptedOut`, `doNotSellGpc`, `doNotSellScope`, `doNotSellButton`,
+`doNotSellRequest` and `doNotSellBack`.
+
+The opt-out is saved in this browser only, and the view says so. Whether a
+website needs this link, and whether its wording and connected tools meet any
+law, is for the website's operator and their counsel to decide: CHECK does not
+guarantee compliance (see [DISCLAIMER.md](DISCLAIMER.md)).
+
+## Terms acceptance for signed-in visitors
+
+A website whose visitors sign in and accept its terms can tell the banner so,
+as Aggregate's built-in banner can. After a signed-in visitor accepts, the
+website's page calls `SubschemaCheck.recordTermsAcceptance()` with the version
+of the terms. The banner then:
+
+- allows the categories accepting the terms allows (analytics unless
+  `termsAcceptance.categories` names others), keeps the visitor's other choices
+  and their opt-out, and saves the result like any other choice;
+- keeps a receipt in this browser: a random receipt ID, the terms version, the
+  time, the categories allowed and any withheld;
+- when the Aggregate tracker is on the page (`aggregateNamespace`), sends it a
+  `terms_accepted` event with no visitor or session ID;
+- with `sendToProvider: true`, sends the acceptance, with the email address the
+  page passes, to the [request form's provider](#optional-privacy-request-form-formspree-or-grant):
+  Formspree gets the fields `request_type` (`terms_accepted`), `email`,
+  `terms_version`, `categories`, `receipt_id` and `accepted_at`; GRANT gets the
+  same as JSON at `{grantUrl}/intake/consent-records`;
+- fires `subschema-check:terms-accepted` on `document` with the receipt, so the
+  website can store it with the visitor's account.
+
+```javascript
+window.SubschemaCheckConfig = {
+  // ...
+  formspreeEndpoint: 'https://formspree.io/f/yourFormId',
+  termsAcceptance: {categories: ['analytics'], sendToProvider: true}
+};
+
+// After the visitor signs in and accepts the terms on your page.
+SubschemaCheck.recordTermsAcceptance({
+  termsVersion: '2026-12',          // 1-64 letters, digits, . : _ or -
+  email: 'pat@example.com',         // optional; sent only to the provider, never kept in the browser
+  categories: ['analytics']         // optional; a subset of termsAcceptance.categories
+}).then(function (receipt) {
+  // receipt.receiptId, termsVersion, acceptedAt, categories, withheld, and
+  // sent: {aggregate: 'sent' | 'queued' | 'unavailable', provider: 'sent' | 'failed' | 'no_email' | 'off'}
+});
+```
+
+`termsAcceptance.categories` must name categories the banner asks about, and
+`sendToProvider` needs `formspreeEndpoint`, or `grantUrl` and `grantSiteKey`;
+anything else fails closed like the other settings. A terms version is recorded
+once per browser: a later call with the same version returns the first receipt
+with `repeated: true` and changes nothing, so the visitor's later choices stand.
+The method rejects before the settings arrive, when `termsAcceptance` is off,
+and when the version, email address or categories are not valid.
+
+Global Privacy Control and the visitor's own opt-out keep marketing off here as
+everywhere else in CHECK, so it lands under `withheld`. Aggregate's built-in
+banner does the same. The `terms_accepted` event keeps its `terms_version` and
+`terms_categories` properties only when the Aggregate data model defines both
+with `consent_required: false`. GRANT must offer the consent records intake
+before sending to it does anything useful; until then the receipt's `provider`
+reads `failed`.
+
+The receipt shows what the browser recorded. It is not proof of who accepted.
+Whether accepting the terms is a valid basis for allowing any category is for
+the website's operator and their counsel to decide: CHECK does not guarantee
+compliance (see [DISCLAIMER.md](DISCLAIMER.md)).
+
 ## Optional privacy-request form (Formspree or GRANT)
 
-The banner can offer a **Privacy request** tab whose form sends a visitor's
+The banner can offer a **Privacy request** view, opened from "Make a privacy
+request" in the footer, whose form sends a visitor's
 request to one provider you choose: your own **Formspree** form, or your
 **GRANT by Subschema** install. Leave `formspreeEndpoint`, `grantUrl` and
 `grantSiteKey` all `''` to leave the form off. Setting Formspree and GRANT
@@ -652,7 +752,7 @@ grantUrl: 'https://grant.example.com',
 grantSiteKey: 'gsk_0123456789abcdef0123456789abcdef01234567',
 ```
 
-Nothing is sent until a visitor submits the form, and opening the tab is not a
+Nothing is sent until a visitor submits the form, and opening the view is not a
 consent choice. A submission is one `POST` request without cookies or other
 credentials. It does not add page addresses, tracker IDs, website tokens,
 consent records, event data or any identifier, and the form stores nothing in
@@ -749,6 +849,9 @@ window.SubschemaCheck.open();
 window.SubschemaCheck.openRequests(); // Request UI is available only with a valid endpoint.
 window.SubschemaCheck.openPrivacyRequest(); // The same, by the built-in banner's name.
 window.SubschemaCheck.openTrackerList('marketing'); // The tracker list, optionally at a category.
+window.SubschemaCheck.openDoNotSell(); // The Do Not Sell or Share view, when doNotSellLink is true.
+window.SubschemaCheck.recordTermsAcceptance({termsVersion: '2026-12'}); // When termsAcceptance is set; a Promise of the receipt.
+window.SubschemaCheck.getTermsReceipt(); // The terms receipt saved in this browser, or null.
 unsubscribe();
 ```
 

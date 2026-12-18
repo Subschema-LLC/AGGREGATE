@@ -1101,17 +1101,19 @@
       return 'unknown';
     },
 
-    send: function(payload){
+    // anonymous: send as anonymous measurement, without identifiers, whatever
+    // the visitor's consent.
+    send: function(payload, anonymous){
       if (!this.config.websiteToken) return;
       payload.websiteToken = this.config.websiteToken;
       // Strict payloads carry no consent state, organization marker or IDs.
       if (withStandardProfile) {
         if (!strictCollection) {
-          payload.consentState = this.getConsentState();
+          payload.consentState = anonymous === true ? 'denied' : this.getConsentState();
           // Every standard-profile event says whether this browser carries the
           // organization-traffic marker on this website: true or false.
           payload.org_internal_traffic = this.isInternalTraffic();
-          var ids = this.ensureIds();
+          var ids = anonymous === true ? {visitorId: null, sessionId: null} : this.ensureIds();
           if (ids.visitorId) payload.visitorId = ids.visitorId;
           if (ids.sessionId) payload.sessionId = ids.sessionId;
         }
@@ -1191,7 +1193,7 @@
         var fields = Object.keys(event);
         var renamed = {name: 'eventName', goal: 'goalEvent', eventData: 'customData', properties: 'customData'};
         for (var i = 0; i < fields.length; i++) {
-          if (['eventName', 'customData', 'goalEvent', 'pagePath'].indexOf(fields[i]) !== -1) continue;
+          if (['eventName', 'customData', 'goalEvent', 'pagePath', 'anonymous'].indexOf(fields[i]) !== -1) continue;
           this.warn('emit() ignored ' + fields[i].slice(0, 64) + ': '
             + (['websiteToken', 'referrerChannel', 'deviceClass', 'viewportBucket', 'consentState', 'visitorId', 'sessionId', 'screenWidth', 'org_internal_traffic'].indexOf(fields[i]) !== -1
               ? 'the tracker sets it.'
@@ -1200,6 +1202,7 @@
         eventName = field('eventName');
         eventData = field('customData');
         goalEvent = field('goalEvent');
+        if (field('anonymous') === true) return this.emitAnonymous(eventName, eventData);
         if (typeof eventData !== 'undefined' && eventData !== null && (typeof eventData !== 'object' || Array.isArray(eventData))) {
           this.warn('emit() ignored customData: it must be an object of properties.');
         }
@@ -1246,6 +1249,50 @@
         this.send(payload);
       }
 
+      return true;
+    },
+
+    // An event sent as anonymous measurement whatever the visitor's consent:
+    // no visitor or session identifier, no screen width, no page sequence or
+    // query values, and only the properties listed as consent-free. For
+    // events that must never be tied to a browser, such as an acceptance of
+    // terms. It changes nothing stored in the browser.
+    emitAnonymous: function(eventName, eventData){
+      var safeEventName = this.sanitizeEventName(eventName);
+      if (!safeEventName) {
+        this.warn('emit() sent nothing: the event name is missing or not allowed. Use a fixed name such as "login": a letter, then letters, digits, _ . : or -, with no identifiers.');
+        return false;
+      }
+      if (strictCollection) {
+        this.send({pagePath: this.sanitizePagePath(), eventName: safeEventName, goalEvent: null}, true);
+        return true;
+      }
+      if (!withStandardProfile) return false;
+      var payload = {
+        pagePath: this.sanitizePagePath(),
+        referrerChannel: this.getReferrerChannel(),
+        deviceClass: this.getDeviceClass(),
+        viewportBucket: this.getViewportBucket(),
+        eventName: safeEventName,
+        goalEvent: null
+      };
+      var settings = this.config.customData;
+      if (eventData && typeof eventData === 'object' && !Array.isArray(eventData) && Array.isArray(settings.consentFreeProperties)) {
+        var clean = Object.create(null);
+        var count = 0;
+        var keys = Object.keys(eventData);
+        for (var i = 0; i < keys.length && count < 50; i++) {
+          var key = keys[i];
+          if (!this.isCustomDataKey(key) || ['org_internal_traffic', 'page_sequence', 'entry_channel'].indexOf(key) !== -1
+            || settings.consentFreeProperties.indexOf(key) === -1) continue;
+          var value = this.cleanCustomValue(key, eventData[key]);
+          if (typeof value === 'undefined') continue;
+          clean[key] = value;
+          count++;
+        }
+        if (count) payload.customData = clean;
+      }
+      this.send(payload, true);
       return true;
     },
 

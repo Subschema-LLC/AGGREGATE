@@ -86,6 +86,7 @@ window.Aggregate.emit({
 | `customData` | The event's own properties. Each is text, a number, `true`, `false` or `null`; a property that holds an object or a list is dropped. Which are kept depends on the [data model](DATA-MODEL.md) and consent. |
 | `goalEvent` | Optional. A goal from `config/goals.yaml`, checked by the server. |
 | `pagePath` | Optional. A virtual page path, such as `/checkout/step-2` for a step of a single-page checkout. It is cleaned like the page's own path and cannot carry a query or fragment. Without it, the tracker sends the page's path. Sensitive-path exclusions apply to the path sent. |
+| `anonymous` | Optional. `true` sends this one event as an anonymous-mode row even after enhanced consent: no visitor or session ID, no exact dimensions, and only the configured consent-free properties. `pagePath` and `goalEvent` are not sent with it, and nothing is stored in the browser. The built-in banner and CHECK use it for `terms_accepted`, so Aggregate counts terms acceptances without knowing whose they are. |
 
 The tracker sets every other field of the request: the referrer channel, device
 class, viewport, consent state, identifiers and the organization-traffic flag.

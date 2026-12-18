@@ -33,6 +33,15 @@ final class TagForm
         return TagFormDraft::draft($form, $settings, $variableRows);
     }
 
+    /**
+     * @param array<string, mixed> $settings
+     * @return list<array{alias: string, path: string, default: string}>
+     */
+    public static function variableRows(array $settings): array
+    {
+        return TagFormDraft::variableRows($settings);
+    }
+
     /** @param array<string, mixed> $row */
     public static function isBlankRow(array $row): bool
     {
@@ -46,7 +55,12 @@ final class TagForm
 
     /**
      * @param array<string, mixed> $submitted
-     * @return array{enabled: bool, variables: array<string, string>, tags: list<array>}
+     * @return array{
+     *     enabled: bool,
+     *     variables: array<string, string>,
+     *     variable_defaults?: array<string, scalar|null>,
+     *     tags: list<array>
+     * }
      */
     public static function settings(
         array $submitted,
@@ -66,13 +80,14 @@ final class TagForm
                 .'Nothing was saved.',
             );
         }
-        $variables = TagFormVariables::extract($submitted['variables'] ?? []);
+        [$variables, $defaults] = TagFormVariables::extract($submitted['variables'] ?? []);
         $tags = self::extractTags($submitted['tags']);
 
         return TagManager::validate(
             [
                 'enabled' => $submitted['enabled'] === '1',
                 'variables' => $variables,
+                'variable_defaults' => $defaults,
                 'tags' => $tags,
             ],
             $properties,

@@ -22,6 +22,8 @@
   var completed = Object.create(null);
   var executing = Object.create(null);
   var variablePaths = Object.create(null);
+  // A variable's default stands in when its path has no single value.
+  var variableDefaults = Object.create(null);
   var dataState = Object.create(null);
   var pushedEvents = new WeakMap();
   var subscribedCmp = null;
@@ -127,6 +129,15 @@
         if (!parts) return false;
         variablePaths[alias] = parts;
       }
+      var fallbacks = Object.prototype.hasOwnProperty.call(config, 'variable_defaults') ? config.variable_defaults : {};
+      if (!record(fallbacks) && !(Array.isArray(fallbacks) && fallbacks.length === 0)) return false;
+      var fallbackAliases = Object.keys(fallbacks);
+      for (var d = 0; d < fallbackAliases.length; d++) {
+        var fallback = own(fallbacks, fallbackAliases[d]);
+        if (!Object.prototype.hasOwnProperty.call(variablePaths, fallbackAliases[d]) || !scalar(fallback)
+            || (typeof fallback === 'string' && bytes(fallback) > 500)) return false;
+        variableDefaults[fallbackAliases[d]] = fallback;
+      }
       var ids = Object.create(null);
       var sources = Object.create(null);
       for (var i = 0; i < config.tags.length; i++) {
@@ -210,10 +221,17 @@
     return readPath(context, parts, 0, 'recent', null, false);
   }
 
+  // The variable's value, or its default when the path has no single value.
+  function variableValue(alias, context, source) {
+    var value = readVariable(alias, context, source);
+    if (value === MISSING && Object.prototype.hasOwnProperty.call(variableDefaults, alias)) return variableDefaults[alias];
+    return value;
+  }
+
   function scriptUrl(template, context) {
     var valid = true;
     var result = template.replace(/\{\{([A-Za-z][A-Za-z0-9_]{0,63})\}\}/g, function (match, alias) {
-      var value = readVariable(alias, context);
+      var value = variableValue(alias, context);
       if (value === MISSING || value === null) { valid = false; return ''; }
       return encodeURIComponent(String(value));
     });
@@ -237,7 +255,7 @@
         var from = Object.prototype.hasOwnProperty.call(input, 'from') ? own(input, 'from') : 'recent';
         if ((keys.length !== 1 && (keys.length !== 2 || !Object.prototype.hasOwnProperty.call(input, 'from')))
             || (from !== 'recent' && from !== 'event') || ++nodes > 128) throw new Error('Invalid variable reference');
-        var resolved = readVariable(own(input, '$var'), context, from);
+        var resolved = variableValue(own(input, '$var'), context, from);
         if (resolved === MISSING) throw new Error('Missing variable');
         return resolved;
       }
@@ -381,7 +399,7 @@
       event: Object.freeze(event),
       data: plain(when.type === 'data_layer' ? context : dataState) || {},
       get: function (alias, from) {
-        var value = readVariable(String(alias), context, from === 'event' ? 'event' : 'recent');
+        var value = variableValue(String(alias), context, from === 'event' ? 'event' : 'recent');
         return value === MISSING ? undefined : value;
       },
       consent: function (category) {

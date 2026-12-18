@@ -41,6 +41,16 @@ window.SubschemaCheckConfig = {
   // 'card' (a panel above the reopen button) or 'bar' (a full-width bar across
   // the bottom of the window, with the buttons on the right on wide screens).
   // layout: 'card',
+  // true adds a "Do Not Sell or Share My Personal Information" link to the
+  // banner's footer, which opens a view where visitors opt out of sale and
+  // sharing (marketing turns off). See the README before turning it on.
+  // doNotSellLink: false,
+  // Lets the website record that a signed-in visitor accepted its terms, with
+  // SubschemaCheck.recordTermsAcceptance({termsVersion, email}). It allows the
+  // categories listed (analytics by default) and keeps a receipt in this
+  // browser. sendToProvider: true also sends it to Formspree or GRANT. See the
+  // README before turning it on.
+  // termsAcceptance: {categories: ['analytics'], sendToProvider: false},
   // Tags your website loads itself, outside any tag manager. Each is named under
   // its category in the preferences and starts once that category is allowed.
   // Mark it in the page with type="text/plain" and its id, for example
@@ -154,7 +164,6 @@ window.SubschemaCheckConfig = {
     // Tracker list wording, and the region choice's label.
     // categoryTrackersLink: 'Trackers and cookies',
     // regionLabel: 'Region',
-    // trackersTab: 'Trackers',
     // trackerListLink: 'Trackers on this website',
     // requestLink: 'Make a privacy request',
     // trackerListIntro: 'These are the trackers and cookies this website’s operator listed in this banner, grouped by consent category. It may not be complete: anything the website loads outside these settings is not listed.',
@@ -163,6 +172,21 @@ window.SubschemaCheckConfig = {
     // trackerListAllowed: 'Allowed now',
     // trackerListDenied: 'Not allowed now',
     // trackerListCookies: 'Cookies and storage',
+    // trackerListBack: 'Back to privacy choices',
+    // requestBack: 'Back to privacy choices',
+    // Do Not Sell or Share view wording (used when doNotSellLink is true).
+    // doNotSellLink: 'Do Not Sell or Share My Personal Information',
+    // doNotSellTitle: 'Do Not Sell or Share My Personal Information',
+    // doNotSellIntro: 'You can opt out of this website selling or sharing your personal information, including sharing it for targeted advertising. Opting out turns off the categories below in this browser and tells this website’s connected tools.',
+    // doNotSellCategories: 'Turned off when you opt out: {categories}',
+    // doNotSellNoCategories: 'This website lists no optional category that it sells or shares. Opting out still records your choice in this browser.',
+    // doNotSellOptedOut: 'You have opted out in this browser.',
+    // doNotSellNotOptedOut: 'You have not opted out in this browser.',
+    // doNotSellGpc: 'Your browser sends Global Privacy Control, which this website treats as a request to opt out in this browser.',
+    // doNotSellScope: 'This choice is saved in this browser only. Make it again on other browsers and devices. To ask this website to stop selling or sharing personal information it already holds, send a privacy request.',
+    // doNotSellButton: 'Opt out of selling and sharing',
+    // doNotSellRequest: 'Send an opt-out request',
+    // doNotSellBack: 'Back to privacy choices',
   },
 
   // Colors as '#RRGGBB'. Text, links and button labels need 4.5:1 contrast

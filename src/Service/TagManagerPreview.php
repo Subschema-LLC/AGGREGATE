@@ -37,7 +37,12 @@ final class TagManagerPreview
     }
 
     /**
-     * @param array{enabled: bool, variables: array<string, string>, tags: list<array>} $settings
+     * @param array{
+     *     enabled: bool,
+     *     variables: array<string, string>,
+     *     variable_defaults?: array<string, scalar|null>,
+     *     tags: list<array>
+     * } $settings
      * @return array{
      *     config: array,
      *     custom: list<string>,
