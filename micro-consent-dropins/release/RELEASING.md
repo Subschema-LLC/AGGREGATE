@@ -76,11 +76,13 @@ version (and `npm deprecate` the bad one).
 Like Aggregate's own release, the workflow picks the version and makes the tag.
 Nobody bumps `release/package.json` or pushes a tag.
 
-1. Merge the changes into the default branch. Pull requests that touch the
-   drop-in run the build and an `npm publish --dry-run`.
-2. Actions > "CHECK by Subschema package" > Run workflow. Pick the default
-   branch, tick "Publish to npm", and choose which part of the version to
-   raise:
+1. Merge the changes into the branch you publish from: the publishing branch
+   in `config/release.yaml` (`master`, where Aggregate's releases run), or the
+   default branch (`development`). Pull requests that touch the drop-in run the
+   build and an `npm publish --dry-run`.
+2. Actions > "CHECK by Subschema package" > Run workflow. Pick `master` (or
+   the default branch), tick "Publish to npm", and choose which part of the
+   version to raise:
    - **patch** (the default): fixes, `0.1.0` to `0.1.1`.
    - **minor**: new features, `0.1.0` to `0.2.0`.
    - **major**: changes that need sites to change their setup, `0.1.0` to `1.0.0`.
