@@ -6,6 +6,7 @@ namespace App\Integrations\TrafficLogs;
 
 use App\Entities\TrafficClass\LogBatchStore;
 use App\Entities\TrafficClass\LogEventRecord;
+use App\Entities\TrafficClass\LogTimestamp;
 use App\Entities\TrafficClass\TrackingSource;
 use App\Entity\Event;
 use App\Service\AnalyticsDataLifecyclePolicy;
@@ -19,6 +20,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 /**
  * Saves deduplicated access-log batches using processing_tasks (task_type
  * "log_batch", lock_key "log_batch:<hmac>") in the same transaction as events.
+ * A batch's time is kept to the hour, like its events: a batch pushed as the
+ * request happens would otherwise record the visit's exact moment.
  */
 final class TaskLogBatchStore implements LogBatchStore
 {
@@ -57,7 +60,7 @@ final class TaskLogBatchStore implements LogBatchStore
                     $websiteToken,
                     self::TASK_TYPE.':'.$fingerprint,
                     TaskTrigger::command(),
-                    $now,
+                    LogTimestamp::startOfHour($now),
                     count($events),
                     null,
                     $fingerprint,

@@ -6,7 +6,8 @@ automation) from server or CDN access logs as anonymous rows in `events` with
 and exact timestamps are discarded in memory and never stored or logged. Paths go
 through the same cleaning as tracked ones, so segments that look like identifiers
 become `_redacted`, and paths covered by the website's `anonymous_excluded_paths`
-are skipped.
+are skipped. A batch's record in `processing_tasks` keeps its time to the hour too, so a
+batch pushed as a request happens does not show when that was.
 
 Log ingestion is **off by default**. Turn it on in YAML before importing files or
 sending batches:
@@ -124,34 +125,59 @@ parameter is checked against the key and rejected with `403` if it does not matc
 
 ## Cloudflare Worker recipe
 
-If your site already runs on Cloudflare Workers, forward only matching `GET` `2xx`
-requests asynchronously via `ctx.waitUntil(...)` after stripping query strings:
+If your site already runs on Cloudflare Workers, queue the matching `GET` `2xx` requests
+with [Cloudflare Queues](https://developers.cloudflare.com/queues/) after stripping query
+strings, and send them in batches. A request per visit would work, but it doubles the
+site's traffic to Aggregate for no gain:
 
 ```js
 const BOT_HINT = /bot|claude|gpt|perplexity|bytespider|diffbot|curl|python-requests/i;
 
-function forwardIfBot(request, response, env, ctx) {
+// Call this from fetch() once the response is known.
+function queueIfBot(request, response, env, ctx) {
   if (request.method !== 'GET' || response.status < 200 || response.status >= 300) return;
   const ua = request.headers.get('user-agent') || '';
   if (!BOT_HINT.test(ua)) return;
   const url = new URL(request.url);
-  const line = JSON.stringify({
+  ctx.waitUntil(env.LOG_QUEUE.send({
     ClientIP: request.headers.get('cf-connecting-ip') || '',
+    ClientRequestHost: url.host,
     ClientRequestMethod: 'GET',
     ClientRequestURI: url.pathname,
     ClientRequestUserAgent: ua,
     EdgeResponseStatus: response.status,
     EdgeStartTimestamp: new Date().toISOString(),
-  });
-  ctx.waitUntil(fetch(env.AGGREGATE_LOG_URL, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${env.AGGREGATE_LOG_KEY}`,
-      'Content-Type': 'application/x-ndjson',
-    },
-    body: line,
   }).catch(() => {}));
 }
+
+export default {
+  // async fetch(request, env, ctx) { ... },
+  async queue(batch, env) {
+    const response = await fetch(env.AGGREGATE_LOG_URL, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${env.AGGREGATE_LOG_KEY}`,
+        'Content-Type': 'application/x-ndjson',
+      },
+      body: batch.messages.map((message) => JSON.stringify(message.body)).join('\n'),
+    });
+    // Queues keeps the batch and tries again later.
+    if (!response.ok) throw new Error(`Aggregate answered ${response.status}`);
+  },
+};
 ```
 
-Store `AGGREGATE_LOG_KEY` as a Worker secret (`wrangler secret put AGGREGATE_LOG_KEY`).
+```toml
+# wrangler.toml
+[[queues.producers]]
+queue = "aggregate-logs"
+binding = "LOG_QUEUE"
+
+[[queues.consumers]]
+queue = "aggregate-logs"
+max_batch_size = 100
+max_batch_timeout = 60
+```
+
+Store `AGGREGATE_LOG_KEY` as a Worker secret (`wrangler secret put AGGREGATE_LOG_KEY`). The
+queue holds addresses and User-Agents in your Cloudflare account until a batch is sent.

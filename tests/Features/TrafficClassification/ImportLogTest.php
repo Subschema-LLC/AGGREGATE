@@ -107,6 +107,20 @@ SQL);
         $this->now = new \DateTimeImmutable('2026-12-24 12:30:00', new \DateTimeZone('UTC'));
     }
 
+    public function testABatchRecordKeepsItsTimeToTheHour(): void
+    {
+        $this->importer->import('site-a', [
+            $this->combined('24/Dec/2026:12:29:41 +0000', '/docs', 'GPTBot/1.0'),
+        ], new \DateTimeImmutable('2026-12-24 12:29:42', new \DateTimeZone('UTC')));
+
+        self::assertSame(
+            [['started_at' => '2026-12-24 12:00:00', 'finished_at' => '2026-12-24 12:00:00']],
+            $this->connection->fetchAllAssociative(
+                'SELECT started_at, finished_at FROM processing_tasks',
+            ),
+        );
+    }
+
     public function testAcceptsASenderWhoseClockRunsSlightlyAhead(): void
     {
         $now = new \DateTimeImmutable('2026-12-24 12:58:00', new \DateTimeZone('UTC'));
