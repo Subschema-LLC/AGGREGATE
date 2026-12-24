@@ -448,10 +448,11 @@ A view opens as a dialog in the middle of the dimmed page, wider than the banner
 - It is never wider than the window, so on a phone or at 400% zoom it scrolls
   down only.
 
-Both banners’ views were built to the parts of WCAG 2.1 levels A and AA that a banner can
-affect, and automated tests cover focus, names and messages. That is not a
-statement that your website conforms: your wording, colors and page matter
-too, and only people using assistive technology can confirm how it reads.
+Both banners’ views were checked against the WCAG 2.1 level A and AA criteria a
+banner can affect, with automated tests and in Chrome, but not with a screen
+reader. That is not a statement that your website conforms: your wording, colors
+and page matter too, and only people using assistive technology can confirm how
+it reads.
 
 ### Links from your own pages
 
