@@ -504,7 +504,7 @@ Linux, and [Plesk](../PLESK-DEPLOYMENT.md#several-servers) on Plesk.
 | Role | Serves | Runs |
 | --- | --- | --- |
 | `all` (default) | Everything, as one server always has | The scheduled task, queue consumers, migrations |
-| `administration` | The dashboard and setup, the home page, the reporting API, MCP, branding, `/api/health` | Migrations, updates, the scheduled task; the only server that changes configuration |
+| `administration` | The dashboard and setup, the home page, the reporting API, MCP, [`/api/logs/receive`](LOG-INGESTION.md), branding, `/api/health` | Migrations, updates, the scheduled task; the only server that changes configuration |
 | `collection` | `/api/receive`, the browser scripts, the organization-traffic pages, branding, `/api/health` | Nothing else |
 | `worker` | `/api/health` | Queue consumers (`messenger:consume`) |
 

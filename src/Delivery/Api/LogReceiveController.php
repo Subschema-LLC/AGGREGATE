@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Delivery\Api;
 
 use App\Features\TrafficClassification\ReceiveLogBatch\ReceiveLogBatch;
-use App\Service\Cluster\ClusterGate;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -17,6 +16,8 @@ use Symfony\Component\Routing\Attribute\Route;
  * HTTPS endpoint for pushed access-log batches (e.g. Cloudflare Logpush or Workers).
  * Accepts up to 5 MiB plain or gzipped NDJSON authenticated by a per-website
  * write-only key. Never logs request bodies, keys, IP addresses, or User-Agents.
+ * In a cluster the administration server serves it, because the keys are in
+ * config/secrets, which never leaves that server.
  */
 #[AsController]
 final class LogReceiveController
@@ -24,7 +25,6 @@ final class LogReceiveController
     public function __construct(
         private readonly ReceiveLogBatch $receiveBatch,
         private readonly LoggerInterface $logger,
-        private readonly ?ClusterGate $cluster = null,
     ) {
     }
 
@@ -33,12 +33,6 @@ final class LogReceiveController
     {
         if (!$this->receiveBatch->isEnabled()) {
             return new JsonResponse(['error' => 'Not found.'], Response::HTTP_NOT_FOUND);
-        }
-        if ($this->cluster?->pauseReason() !== null) {
-            return new JsonResponse(
-                ['error' => 'Collection is paused on this server.'],
-                Response::HTTP_SERVICE_UNAVAILABLE,
-            );
         }
 
         $contentLength = $request->headers->get('Content-Length');

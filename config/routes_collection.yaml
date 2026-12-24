@@ -6,10 +6,6 @@ receive_controller:
     resource: ../src/Controller/ReceiveController.php
     type: attribute
 
-log_receive_controller:
-    resource: ../src/Delivery/Api/LogReceiveController.php
-    type: attribute
-
 script_controller:
     resource: ../src/Controller/ScriptController.php
     type: attribute

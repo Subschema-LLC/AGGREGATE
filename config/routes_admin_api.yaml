@@ -1,8 +1,9 @@
 # Loaded by server role (src/Service/Cluster/ServerRole.php); see docs/CONFIGURATION.md.
 # Roles that administer: all and administration. The home page, the reporting
-# API, the MCP server with its OAuth endpoints, and the configuration the
-# cluster's other servers pull; MCP's consent page needs a
-# dashboard session, so it is in routes_dashboard.yaml.
+# API, the MCP server with its OAuth endpoints, pushed access logs, whose keys
+# never leave this server, and the configuration the cluster's other servers
+# pull; MCP's consent page needs a dashboard session, so it is in
+# routes_dashboard.yaml.
 
 home_controller:
     resource: ../src/Controller/HomeController.php
@@ -14,6 +15,10 @@ reporting_api_controller:
 
 mcp_controller:
     resource: ../src/Controller/McpController.php
+    type: attribute
+
+log_receive_controller:
+    resource: ../src/Delivery/Api/LogReceiveController.php
     type: attribute
 
 cluster_config_controller:

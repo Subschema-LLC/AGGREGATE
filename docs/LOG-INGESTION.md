@@ -86,6 +86,12 @@ Authorization: Bearer <key>
 Content-Type: application/x-ndjson
 ```
 
+With [several servers](CLUSTER.md), send to the administration server
+(`https://admin.example.com/api/logs/receive`), not to the collection address. It serves
+the endpoint because the keys are in `config/secrets/`, which never leaves it, so a key
+works, and stops working, the moment you create or revoke it. The balancer and the
+collection servers answer `404`. Import files there too.
+
 `X-Aggregate-Log-Key: <key>` is also accepted. An optional `?website=<token>` query
 parameter is checked against the key and rejected with `403` if it does not match.
 
@@ -99,8 +105,8 @@ parameter is checked against the key and rejected with `403` if it does not matc
   Logpush's test upload) are skipped and counted, returning `200 OK`.
 - **Duplicate batches:** resending an identical batch returns `200 OK` with
   `"duplicate": true` and saves zero new rows.
-- **Failures:** only server-side save failures return `500` (or `503` when a cluster
-  node is paused), so senders such as Logpush retry cleanly.
+- **Failures:** only server-side save failures return `500`, so senders such as Logpush
+  retry cleanly.
 - **Status codes:** `404` when `log_ingestion` is off, `401` for missing/invalid/expired
   keys, `403` for another website's key or an unregistered, strict or disabled website, `400` for invalid
   gzip, `413` above 5 MiB, `415` for unsupported `Content-Encoding`.
