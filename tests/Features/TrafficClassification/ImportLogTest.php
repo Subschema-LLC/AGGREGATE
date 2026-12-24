@@ -180,6 +180,24 @@ SQL);
         self::assertSame(2, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM events'));
     }
 
+    public function testBatchResentAfterRetentionCleanupAddsNothing(): void
+    {
+        $lines = [$this->combined('24/Dec/2026:10:00:00 +0000', '/old-after-purge', 'GPTBot/1.0')];
+
+        $first = $this->importer->import('site-a', $lines, $this->now, 10);
+        self::assertSame(1, $first['events_saved']);
+
+        // Simulate 91 days later after processing_tasks retention purged the log_batch row.
+        $this->connection->executeStatement("DELETE FROM processing_tasks WHERE task_type = 'log_batch'");
+        $later = $this->now->modify('+91 days');
+
+        $resent = $this->importer->import('site-a', $lines, $later, 10);
+
+        self::assertSame(0, $resent['events_saved']);
+        self::assertSame(1, $resent['skipped_old']);
+        self::assertSame(1, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM events'));
+    }
+
     private function combined(string $timestamp, string $target, string $userAgent): string
     {
         return sprintf(

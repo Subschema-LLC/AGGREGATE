@@ -238,6 +238,12 @@ resource and in each view's notes. They are the same rules as for
 
 - **`event_count` counts events**, such as page views, interactions and goal
   occurrences. It never counts people, visits or sessions.
+- **Keep `tracking_source` separate.** When
+  [access-log ingestion](LOG-INGESTION.md) is enabled, automated log requests
+  appear with `tracking_source = 'log'` and `log_*` event names. Page-view
+  queries (`event_name = 'view'`) stay unchanged, but totals across all events
+  include log rows unless filtered to `tracking_source = 'tracker'`. Never add
+  `tracker` and `log` rows together.
 - **A missing row means withheld or not complete yet, never zero.** Small
   counts are withheld for privacy, and the current hour and day are never
   included.

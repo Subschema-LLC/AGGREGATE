@@ -140,4 +140,55 @@ SQL);
         $rows = $this->db->fetchAllAssociative('SELECT tracking_source, event_count FROM bi_anonymous_events_v1');
         self::assertSame([['tracking_source' => 'tracker', 'event_count' => 5]], $rows);
     }
+
+    public function testTrackerFilteredViewsAreUnchangedAfterLogRowsArrive(): void
+    {
+        for ($i = 0; $i < 6; ++$i) {
+            $this->db->insert('events', [
+                'website_token' => 'site',
+                'created_at' => $this->yesterday.' 10:00:00',
+                'event_name' => 'view',
+                'url' => '/',
+                'referrer' => 'search',
+                'device_class' => 'desktop',
+                'viewport_bucket' => 'large',
+                'privacy_mode' => 'anonymous',
+                'tracking_source' => 'tracker',
+            ]);
+        }
+
+        $views = [
+            'bi_anonymous_events_v1',
+            'bi_anonymous_daily_v1',
+            'bi_anonymous_daily_rollup_v1',
+            'bi_anonymous_coverage_v1',
+        ];
+        $before = [];
+        foreach ($views as $view) {
+            $before[$view] = $this->db->fetchAllAssociative(
+                "SELECT * FROM {$view} WHERE tracking_source = 'tracker'",
+            );
+        }
+
+        for ($i = 0; $i < 8; ++$i) {
+            $this->db->insert('events', [
+                'website_token' => 'site',
+                'created_at' => $this->yesterday.' 10:00:00',
+                'event_name' => 'log_crawler',
+                'url' => '/',
+                'referrer' => 'direct',
+                'device_class' => 'bot',
+                'viewport_bucket' => 'unknown',
+                'privacy_mode' => 'anonymous',
+                'tracking_source' => 'log',
+            ]);
+        }
+
+        foreach ($views as $view) {
+            $after = $this->db->fetchAllAssociative(
+                "SELECT * FROM {$view} WHERE tracking_source = 'tracker'",
+            );
+            self::assertSame($before[$view], $after, $view);
+        }
+    }
 }
