@@ -119,7 +119,7 @@ class McpTools
             [
                 'name' => 'get_coverage',
                 'title' => 'Check how complete an event view is',
-                'description' => 'Reports, for each day and website, the share of events (anonymous and consented) an event view releases after withholding small counts: 90-100, 50-90, 10-50 or 0-10 percent. Use it before reporting totals or trends, so a low number reads as withheld rather than a real drop. Days missing from the result had too little traffic for a band.',
+                'description' => 'Reports, for each day, website and tracking_source, the share of events (anonymous and consented) an event view releases after withholding small counts: 90-100, 50-90, 10-50 or 0-10 percent. Use it before reporting totals or trends, so a low number reads as withheld rather than a real drop. Days missing from the result had too little traffic for a band.',
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
@@ -323,26 +323,20 @@ class McpTools
         if (!$principal->grant->mayRead(McpViewGuide::COVERAGE_VIEW, $this->privateAllowed())) {
             return 'Coverage is not available: this credential may not read '.McpViewGuide::COVERAGE_VIEW.'.';
         }
-        $website = null;
+        $only = [];
         foreach (self::filterList($arguments['filters'] ?? []) as [$column, $operator, $value]) {
-            if ($column === 'website_token' && $operator === 'eq') {
-                $website = $value;
+            if ($operator === 'eq') {
+                $only[$column] = $value;
             }
         }
         try {
-            $rows = $this->coverageRows($view, $arguments['date_range'], $website);
+            $rows = $this->coverageRows($view, $arguments['date_range'], $only['website_token'] ?? null);
         } catch (\Throwable) {
             // The rows were already answered; a missing summary must not fail the call.
             return 'Coverage could not be read for these days. Call get_coverage to check them.';
         }
-        $bands = array_count_values(array_map('strval', array_column($rows, 'coverage_band')));
-        ksort($bands);
 
-        return [
-            'days_with_a_band' => count($rows),
-            'bands' => $bands === [] ? new \ArrayObject() : $bands,
-            'note' => 'Counts of days (per website) by the share of their events this view releases. Days without a band had too little traffic to report one.',
-        ];
+        return McpViewGuide::coverageSummary($rows, $only['tracking_source'] ?? null);
     }
 
     /**
@@ -394,8 +388,8 @@ class McpTools
         }
         $query = ViewQuery::parse(McpViewGuide::COVERAGE_VIEW, [
             'filter' => $filter,
-            'fields' => 'website_token,event_day,coverage_band',
-            'sort' => 'event_day,website_token',
+            'fields' => 'website_token,event_day,tracking_source,coverage_band',
+            'sort' => 'event_day,website_token,tracking_source',
             'limit' => (string) self::MAX_ROWS,
         ], $columns, self::MAX_ROWS, self::MAX_ROWS);
         $types = array_column($columns, 'catalog_type', 'name');

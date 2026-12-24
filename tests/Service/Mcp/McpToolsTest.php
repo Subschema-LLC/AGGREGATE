@@ -9,6 +9,7 @@ use App\Service\CustomDataSettings;
 use App\Service\Glossary\BuiltinGlossaryCatalog;
 use App\Service\Mcp\McpPrincipal;
 use App\Service\Mcp\McpTools;
+use App\Service\Mcp\McpViewGuide;
 use App\Service\ReportingApi\ApiToken;
 use App\Service\ReportingApi\ReportingApiSettings;
 use App\Service\ReportingApi\ViewQueryRunner;
@@ -46,8 +47,8 @@ final class McpToolsTest extends TestCase
         $this->connection->executeStatement('CREATE VIEW bi_anonymous_daily_v1 AS SELECT website_token, event_day, event_name, page_group, referrer_channel, device_class, event_count FROM cells WHERE event_count >= 5');
         $this->connection->executeStatement('CREATE TABLE hours (website_token TEXT, event_hour TEXT, event_name TEXT, page_path TEXT, event_count INTEGER)');
         $this->connection->executeStatement('CREATE VIEW bi_anonymous_events_v1 AS SELECT website_token, event_hour, event_name, page_path, event_count FROM hours');
-        $this->connection->executeStatement('CREATE TABLE coverage (website_token TEXT, event_day TEXT, view_name TEXT, coverage_band TEXT)');
-        $this->connection->executeStatement('CREATE VIEW bi_anonymous_coverage_v1 AS SELECT website_token, event_day, view_name, coverage_band FROM coverage');
+        $this->connection->executeStatement('CREATE TABLE coverage (website_token TEXT, event_day TEXT, view_name TEXT, coverage_band TEXT, tracking_source TEXT DEFAULT \'tracker\')');
+        $this->connection->executeStatement('CREATE VIEW bi_anonymous_coverage_v1 AS SELECT website_token, event_day, view_name, coverage_band, tracking_source FROM coverage');
         $this->connection->executeStatement("CREATE VIEW bi_dim_device_class_v1 AS SELECT 'mobile' AS device_class, 'Mobile' AS device_class_label");
         $this->connection->executeStatement('CREATE TABLE raw (id INTEGER, website_token TEXT, created_at TEXT)');
         $this->connection->executeStatement('CREATE VIEW analytics_custom_events_v1 AS SELECT id, website_token, created_at FROM raw');
@@ -152,9 +153,29 @@ final class McpToolsTest extends TestCase
 
         $coverage = $this->call('get_coverage', ['view' => 'bi_anonymous_daily_v1', 'date_range' => ['from' => '2026-10-01', 'to' => '2026-10-31'], 'website_token' => 'site-a']);
         self::assertSame([
-            ['website_token' => 'site-a', 'event_day' => '2026-10-01', 'coverage_band' => '90-100'],
-            ['website_token' => 'site-a', 'event_day' => '2026-10-02', 'coverage_band' => '50-90'],
+            ['website_token' => 'site-a', 'event_day' => '2026-10-01', 'tracking_source' => 'tracker', 'coverage_band' => '90-100'],
+            ['website_token' => 'site-a', 'event_day' => '2026-10-02', 'tracking_source' => 'tracker', 'coverage_band' => '50-90'],
         ], $coverage['data']['rows']);
+    }
+
+    public function testCoverageKeepsTrackedAndAccessLogRowsApart(): void
+    {
+        foreach (['2026-10-01', '2026-10-03'] as $day) {
+            $this->connection->insert('coverage', ['website_token' => 'site-a', 'event_day' => $day, 'view_name' => 'bi_anonymous_daily_v1', 'coverage_band' => '0-10', 'tracking_source' => 'log']);
+        }
+        $range = ['from' => '2026-10-01', 'to' => '2026-10-03'];
+        $query = ['view' => 'bi_anonymous_daily_v1', 'date_range' => $range, 'group_by' => []];
+        $site = ['column' => 'website_token', 'operator' => 'eq', 'value' => 'site-a'];
+
+        $both = $this->call('query_view', $query + ['filters' => [$site]])['data']['coverage'];
+        self::assertSame(['50-90' => 1, '90-100' => 1], $both['bands']);
+        self::assertSame(['days_with_a_band' => 2, 'bands' => ['0-10' => 2]], $both['log']);
+
+        $rows = $this->call('get_coverage', ['view' => 'bi_anonymous_daily_v1', 'date_range' => $range])['data']['rows'];
+        $logOnly = McpViewGuide::coverageSummary($rows, 'log');
+        self::assertSame(['0-10' => 2], $logOnly['bands']);
+        self::assertArrayNotHasKey('log', $logOnly);
+        self::assertStringContainsString('never add tracker and log rows', McpViewGuide::instructions('Aggregate'));
     }
 
     /**

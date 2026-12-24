@@ -50,7 +50,7 @@ final class McpViewGuide
             'Small countries are pooled into continent:other or country:other rows rather than withheld. Days are UTC.',
         ],
         'bi_anonymous_coverage_v1' => [
-            'coverage_band is the share of the day\'s events, anonymous and consented, the named view releases: 90-100, 50-90, 10-50 or 0-10. Days with too little traffic for a band are left out. Use get_coverage rather than querying this view directly.',
+            'coverage_band is the share of the day\'s events, anonymous and consented, the named view releases: 90-100, 50-90, 10-50 or 0-10, with a row for each tracking_source. Days with too little traffic for a band are left out. Use get_coverage rather than querying this view directly.',
         ],
     ];
 
@@ -65,11 +65,44 @@ final class McpViewGuide
             '- Small counts are withheld for privacy, and the current hour and day are never included. A missing row means withheld or not complete yet, never zero. Say so rather than reporting zero or a drop.',
             '- Before reporting a total or a trend from an event view, call get_coverage for the same days. A low band means much of that day was withheld.',
             '- consent_mode says whether a row counts anonymous visitors, consented visitors, or both combined because one part was small. For totals, add up every consent_mode.',
+            '- tracking_source says how a row arrived: tracker for events the website sent, log for automated requests imported from an access log. The same request can be in both, so never add tracker and log rows together: filter to one, or group by tracking_source and report each on its own.',
             '- Each view stands alone. Never add, subtract or join results from different views, or try to work out a withheld count.',
             '- Times are labels in the time zone describe_view states for each column, without an offset.',
             '- For small sites, prefer bi_anonymous_daily_rollup_v1: its daily totals add up, and its (other) rows pool what more detailed rows withhold.',
             '- Start with list_views, then describe_view for the view you will query.',
         ]);
+    }
+
+    /**
+     * The coverage bands of a query's days, counted for each tracking source
+     * on its own: a good band for one says nothing about the other.
+     *
+     * @param list<array<string, mixed>> $rows get_coverage's rows
+     * @param mixed $source the one tracking_source the query asked for, if any
+     *
+     * @return array<string, mixed>
+     */
+    public static function coverageSummary(array $rows, mixed $source): array
+    {
+        $summary = [];
+        foreach ($rows as $row) {
+            $summary[(string) ($row['tracking_source'] ?? 'tracker')][] = (string) $row['coverage_band'];
+        }
+        $count = static function (array $bands): array {
+            $counts = array_count_values($bands);
+            ksort($counts);
+
+            return ['days_with_a_band' => count($bands), 'bands' => $counts === [] ? new \ArrayObject() : $counts];
+        };
+        $source = is_string($source) ? $source : null;
+        $result = $count($summary[$source ?? 'tracker'] ?? []);
+        if ($source === null && isset($summary['log'])) {
+            $result['log'] = $count($summary['log']);
+        }
+        $result['note'] = 'Counts of days (per website) by the share of their events this view releases. Days without a band had too little traffic to report one.'
+            .(isset($result['log']) ? ' "log" counts the same for access-log rows; the rest is for tracker rows.' : '');
+
+        return $result;
     }
 
     public static function grain(string $view): string
