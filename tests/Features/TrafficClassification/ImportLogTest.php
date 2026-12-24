@@ -151,8 +151,8 @@ SQL);
             ),
         ];
 
-        $first = $this->importer->import('site-a', $lines, $this->now, 10);
-        $second = $this->importer->import('site-a', $lines, $this->now, 10);
+        $first = $this->importer->import('site-a', $lines, $this->now);
+        $second = $this->importer->import('site-a', $lines, $this->now);
 
         self::assertSame(1, $first['batches_saved']);
         self::assertSame(0, $first['batches_duplicate']);
@@ -198,7 +198,7 @@ SQL);
             $lines[] = $this->combined('24/Dec/2026:10:00:00 +0000', $target, 'GPTBot/1.0');
         }
 
-        $summary = $this->importer->import('site-a', $lines, $this->now, 10);
+        $summary = $this->importer->import('site-a', $lines, $this->now);
 
         self::assertSame(3, $summary['skipped_lines'], 'both /private spellings and the invalid bytes');
         self::assertSame(
@@ -211,7 +211,7 @@ SQL);
     {
         $line = '203.0.113.10 - - [24/Dec/2026:10:00:00 +0000] "GET /pricing HTTP/1.1" 200 5';
 
-        $summary = $this->importer->import('site-a', [$line, $line], $this->now, 10);
+        $summary = $this->importer->import('site-a', [$line, $line], $this->now);
 
         self::assertSame(2, $summary['skipped_no_user_agent']);
         self::assertSame(0, $summary['automated_requests']);
@@ -226,7 +226,7 @@ SQL);
             $this->combined('24/Dec/2026:11:00:00 +0000', '/now', 'GPTBot/1.0'),
         ];
 
-        $summary = $this->importer->import('site-a', $lines, $this->now, 10);
+        $summary = $this->importer->import('site-a', $lines, $this->now);
 
         self::assertSame(1, $summary['skipped_old']);
         self::assertSame(1, $summary['skipped_future']);
@@ -235,31 +235,38 @@ SQL);
 
     public function testPartialRetrySkipsSavedBatchAndSavesNewBatch(): void
     {
-        $batchOne = [$this->combined('24/Dec/2026:10:00:00 +0000', '/one', 'GPTBot/1.0')];
+        $batchOne = array_fill(
+            0,
+            ImportLog::BATCH_SIZE,
+            $this->combined('24/Dec/2026:10:00:00 +0000', '/one', 'GPTBot/1.0'),
+        );
         $batchTwo = [$this->combined('24/Dec/2026:11:00:00 +0000', '/two', 'curl/8.5.0')];
 
-        $first = $this->importer->import('site-a', $batchOne, $this->now, 1);
-        $retry = $this->importer->import('site-a', [...$batchOne, ...$batchTwo], $this->now, 1);
+        $first = $this->importer->import('site-a', $batchOne, $this->now);
+        $retry = $this->importer->import('site-a', [...$batchOne, ...$batchTwo], $this->now);
 
-        self::assertSame(1, $first['events_saved']);
+        self::assertSame(ImportLog::BATCH_SIZE, $first['events_saved']);
         self::assertSame(1, $retry['batches_duplicate']);
         self::assertSame(1, $retry['batches_saved']);
         self::assertSame(1, $retry['events_saved']);
-        self::assertSame(2, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM events'));
+        self::assertSame(
+            ImportLog::BATCH_SIZE + 1,
+            (int) $this->connection->fetchOne('SELECT COUNT(*) FROM events'),
+        );
     }
 
     public function testBatchResentAfterRetentionCleanupAddsNothing(): void
     {
         $lines = [$this->combined('24/Dec/2026:10:00:00 +0000', '/old-after-purge', 'GPTBot/1.0')];
 
-        $first = $this->importer->import('site-a', $lines, $this->now, 10);
+        $first = $this->importer->import('site-a', $lines, $this->now);
         self::assertSame(1, $first['events_saved']);
 
         // Simulate 91 days later after processing_tasks retention purged the log_batch row.
         $this->connection->executeStatement("DELETE FROM processing_tasks WHERE task_type = 'log_batch'");
         $later = $this->now->modify('+91 days');
 
-        $resent = $this->importer->import('site-a', $lines, $later, 10);
+        $resent = $this->importer->import('site-a', $lines, $later);
 
         self::assertSame(0, $resent['events_saved']);
         self::assertSame(1, $resent['skipped_old']);

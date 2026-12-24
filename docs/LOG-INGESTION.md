@@ -48,7 +48,13 @@ each batch in `processing_tasks` using `log_batch`):
 php bin/console app:traffic:import-log /path/to/access.log --website=<token>
 ```
 
-Re-running the same file skips batches that were already saved.
+Re-running the same file skips batches that were already saved, because a batch is
+recognized by its exact lines. Three things make the same requests count twice, so avoid
+them:
+
+- importing a file the web server is still writing: wait until the log is rotated;
+- importing a file whose lines were edited, sorted or joined with another file since;
+- sending the same requests both as a file and to the HTTPS endpoint.
 
 ## HTTPS ingestion endpoint
 

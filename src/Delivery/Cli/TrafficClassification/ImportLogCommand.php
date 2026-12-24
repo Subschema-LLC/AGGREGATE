@@ -20,6 +20,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * The import runs as one "log_import" job in processing_tasks (with an audit
  * entry). Each batch is recorded as a "log_batch" row in the same transaction
  * as its anonymous events, so re-running the command skips batches already saved.
+ * Batches are recognized by their exact lines, so their size is not an option:
+ * another size would count the same file again.
  */
 #[AsCommand(
     name: 'app:traffic:import-log',
@@ -42,15 +44,12 @@ final class ImportLogCommand
         string $file,
         #[Option('Website token', shortcut: 'w')]
         string $website = '',
-        #[Option('Lines per deduplicated batch (1-5000)')]
-        int $batchSize = ImportLog::DEFAULT_BATCH_SIZE,
         #[Option('Classify without storing')]
         bool $dryRun = false,
         #[Option('Output the summary as JSON')]
         bool $json = false,
     ): int {
         $website = trim($website);
-        $batchSize = max(1, min(5000, $batchSize));
 
         if ($website === '') {
             $io->error('Specify --website=<token>.');
@@ -84,7 +83,6 @@ final class ImportLogCommand
                 $website,
                 self::lines($handle),
                 $now,
-                $batchSize,
                 $dryRun,
             );
             if ($taskId !== null) {

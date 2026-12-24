@@ -19,7 +19,8 @@ use App\Entities\TrafficClass\PublishedRanges;
  */
 final class ImportLog
 {
-    public const DEFAULT_BATCH_SIZE = 500;
+    /** Changing this counts again any file imported before the change. */
+    public const BATCH_SIZE = 500;
 
     public function __construct(
         private readonly PublishedRanges $ranges,
@@ -57,10 +58,8 @@ final class ImportLog
         string $websiteToken,
         iterable $lines,
         \DateTimeImmutable $now,
-        int $batchSize = self::DEFAULT_BATCH_SIZE,
         bool $dryRun = false,
     ): array {
-        $batchSize = max(1, min(5000, $batchSize));
         $nowUtc = $now->setTimezone(new \DateTimeZone('UTC'));
         $oldestAllowed = $nowUtc->modify('-'.$this->store->retentionDays().' days');
         $summary = [
@@ -85,7 +84,7 @@ final class ImportLog
             }
             $summary['total_lines']++;
             $batch[] = rtrim($rawLine, "\r\n");
-            if (count($batch) >= $batchSize) {
+            if (count($batch) >= self::BATCH_SIZE) {
                 $this->processBatch(
                     $websiteToken,
                     $batch,
