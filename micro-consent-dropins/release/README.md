@@ -135,8 +135,16 @@ serves the banner (the package's `jsdelivr` and `unpkg` fields point at
 third-party host sees your visitors' IP addresses, so a copy on your own domain
 is the better choice for a consent banner when you can host one.
 
+**Tracker check (optional, for testers):** `dist/subschema-check-trackers.min.js` holds the
+console report that `trackerCheck` turns on. The banner loads it from its own folder,
+only for a tester, and checks its integrity hash. The CDN tags above find it by
+themselves. If you host the banner, copy this file from the same version beside it;
+with the fetch script, use a second lock file whose `file` is
+`subschema-check-trackers.min.js` and whose `sha256` is in its `.sha256` file. The banner
+works without it.
+
 **Manual download:** `subschema-check-{{version}}.zip` on the GitHub release
-`consent-v{{version}}` holds the file, its checksum, this README, the license
+`consent-v{{version}}` holds the banner, the tracker check, their checksums, this README, the license
 and an editable config.
 
 ## Install

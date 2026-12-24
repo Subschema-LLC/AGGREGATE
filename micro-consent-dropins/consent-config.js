@@ -73,6 +73,13 @@ window.SubschemaCheckConfig = {
   //   {name: '_ga', provider: 'Google', category: 'analytics',
   //    purpose: 'Distinguishes visitors for Google Analytics.', duration: '2 years'}
   // declaration: [],
+  // For testers: with a value here, opening a page with
+  // ?check_trackers=<the value> prints in the browser console what the page
+  // requests or stores that the two lists above don't cover. It is not a scan
+  // of the website. Needs subschema-check-trackers.min.js beside the banner. See
+  // "Tracker check" in the README:
+  //   {value: 'spring-check', expected: ['fonts.gstatic.com']}
+  // trackerCheck: {},
   // Only with data-subschema-check-mode="gtm" on the banner's script tag: how
   // many milliseconds (0-30000) to wait for the GTM template's settings before
   // these page settings take over, for example when a blocker stopped GTM.
