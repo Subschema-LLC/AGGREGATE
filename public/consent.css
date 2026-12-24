@@ -25,14 +25,14 @@
     color: var(--ac-text);
     font: 15px/1.55 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     max-height: calc(100vh - 2.5rem);
-    max-width: min(34rem, calc(100vw - 2rem));
+    max-width: min(34rem, calc(100% - 2rem));
     overflow-y: auto;
     padding: 1.35rem 1.45rem;
     position: fixed;
     right: 1.25rem;
     text-align: left;
     transition: transform 0.2s ease, opacity 0.2s ease;
-    width: min(34rem, calc(100vw - 2rem));
+    width: min(34rem, calc(100% - 2rem));
     z-index: 2147483000;
 }
 
@@ -64,13 +64,12 @@
 .ac-consent-region label {
     font-size: 0.75rem;
     font-weight: 600;
-    opacity: 0.8;
     text-transform: uppercase;
 }
 
 .ac-consent-region select {
     background: var(--ac-background);
-    border: 1px solid color-mix(in srgb, var(--ac-border) 30%, transparent);
+    border: 1px solid var(--ac-text);
     border-radius: 6px;
     color: var(--ac-text);
     font: inherit;
@@ -97,7 +96,6 @@
     font-size: 0.875rem;
     line-height: 1.55;
     margin: 0.5rem 0;
-    opacity: 0.92;
 }
 
 .ac-consent a {
@@ -105,11 +103,10 @@
     font-weight: 500;
     text-decoration: underline;
     text-underline-offset: 2px;
-    transition: opacity 0.15s ease;
 }
 
 .ac-consent a:hover {
-    opacity: 0.8;
+    text-decoration-thickness: 2px;
 }
 
 /* Author display rules below would otherwise show elements the script hides. */
@@ -172,8 +169,6 @@
 .ac-consent .ac-consent-links > a:hover,
 .ac-consent .ac-consent-link:hover {
     box-shadow: none;
-    filter: none;
-    opacity: 1;
     text-decoration-thickness: 2px;
     transform: none;
 }
@@ -194,7 +189,7 @@
 .ac-consent input[type="text"],
 .ac-consent textarea {
     background: var(--ac-background);
-    border: 1px solid var(--ac-border);
+    border: 1px solid var(--ac-text);
     border-radius: 6px;
     box-sizing: border-box;
     color: var(--ac-text);
@@ -228,10 +223,9 @@
 
 .ac-consent .ac-consent-request-result {
     font-weight: 600;
-    opacity: 1;
 }
 
-/* The tracker list: a heading per consent category, then its trackers. */
+/* The tracker list: a heading per consent category, then its trackers and cookies. */
 .ac-consent .ac-consent-tracker-groups h3 {
     font-size: 0.875rem;
     font-weight: 600;
@@ -248,13 +242,21 @@
     margin: 0.15rem 0;
 }
 
+.ac-consent .ac-consent-tracker-policy {
+    margin-left: 0.4rem;
+}
+
+.ac-consent .ac-consent-tracker-cookies {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    margin: 0.4rem 0 0.15rem;
+}
+
 .ac-consent .ac-consent-tracker-state {
     font-weight: 400;
-    opacity: 0.8;
 }
 
 .ac-consent fieldset {
-    background-color: color-mix(in srgb, var(--ac-text) 3%, transparent);
     border: 1px solid color-mix(in srgb, var(--ac-border) 16%, transparent);
     border-radius: 10px;
     margin: 0.85rem 0;
@@ -266,7 +268,6 @@
     font-size: 0.8125rem;
     font-weight: 600;
     letter-spacing: 0.03em;
-    opacity: 0.85;
     padding: 0 0.4rem;
     text-transform: uppercase;
 }
@@ -280,12 +281,11 @@
     gap: 0.6rem;
     margin: 0.35rem 0;
     padding: 0.35rem 0.45rem;
-    transition: background-color 0.12s ease;
     user-select: none;
 }
 
 .ac-consent-category:hover {
-    background-color: color-mix(in srgb, var(--ac-accent) 8%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ac-accent) 40%, transparent);
 }
 
 /* The website's other tags in a category, on their own line under its label. */
@@ -293,10 +293,15 @@
     flex-wrap: wrap;
 }
 
+/* A long label wraps beside its box, not under it. */
+.ac-consent-category > span:not(.ac-consent-category-tags) {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
 .ac-consent-category-tags {
     flex-basis: 100%;
     font-size: 0.8125rem;
-    opacity: 0.85;
     padding-left: 1.65rem;
 }
 
@@ -330,17 +335,16 @@
     justify-content: center;
     line-height: 1.3;
     padding: 0.55rem 1rem;
-    transition: transform 0.1s ease, filter 0.15s ease, box-shadow 0.15s ease;
+    transition: transform 0.1s ease, box-shadow 0.15s ease;
 }
 
 .ac-consent button:hover {
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
-    filter: brightness(0.96);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
     transform: translateY(-1px);
 }
 
 .ac-consent button:active {
-    filter: brightness(0.92);
+    box-shadow: none;
     transform: translateY(0);
 }
 
@@ -367,21 +371,25 @@
 }
 
 .ac-consent .ac-consent-close:hover {
-    background: color-mix(in srgb, var(--ac-text) 8%, transparent);
-    box-shadow: none;
-    filter: none;
+    box-shadow: inset 0 0 0 1.5px var(--ac-text);
     transform: none;
 }
 
 .ac-consent a:focus-visible,
 .ac-consent button:focus-visible,
 .ac-consent input:focus-visible,
+.ac-consent select:focus-visible,
 .ac-consent textarea:focus-visible,
 .ac-consent-request-result:focus-visible,
 .ac-consent-open:focus-visible,
 .ac-consent h2:focus-visible {
     outline: 2px solid var(--ac-accent);
     outline-offset: 3px;
+}
+
+/* On the page itself the outline needs its own background to show against. */
+.ac-consent-open:focus-visible {
+    box-shadow: 0 0 0 7px var(--ac-background);
 }
 
 .ac-consent-open {
@@ -400,18 +408,16 @@
     left: 1rem;
     padding: 0.45rem 0.95rem;
     position: fixed;
-    transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
     z-index: 2147482999;
 }
 
 .ac-consent-open:hover {
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
-    filter: brightness(0.96);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
     transform: translateY(-1px);
 }
 
 .ac-consent-open:active {
-    filter: brightness(0.92);
     transform: translateY(0);
 }
 
@@ -486,12 +492,146 @@
     }
 }
 
+/* An extra view (request form, tracker list, California view): a dialog in the
+   middle of a dimmed page, wider than the banner. It is never wider than the
+   window, so at 320px or 400% zoom it scrolls down only. */
+.ac-consent.ac-consent--view {
+    height: fit-content;
+    inset: 0;
+    margin: auto;
+    max-height: calc(100vh - 2rem);
+    max-width: min(48rem, calc(100% - 2rem));
+    overflow-wrap: anywhere;
+    width: min(48rem, calc(100% - 2rem));
+}
+
+.ac-consent-backdrop {
+    background: rgb(0 0 0 / 45%);
+    inset: 0;
+    position: fixed;
+    z-index: 2147482999;
+}
+
+.ac-consent-backdrop[hidden] {
+    display: none;
+}
+
+.ac-consent .ac-consent-view h2 {
+    padding-right: 0;
+}
+
+.ac-consent-view .ac-consent-actions button {
+    flex: 1 1 auto;
+}
+
+.ac-consent .ac-consent-view-close {
+    margin-top: 0.75rem;
+}
+
+/* Do Not Sell or Share: whether this browser has opted out, under the view's
+   title. Opted out fills the panel and adds a check mark, so the state never
+   rests on color alone; its two colors are the link color and the background,
+   which the theme check keeps at 4.5:1. */
+.ac-consent .ac-consent-opt-out {
+    align-items: flex-start;
+    border: 1.5px solid var(--ac-text);
+    border-radius: 8px;
+    display: flex;
+    gap: 0.75rem;
+    margin: 0.75rem 0;
+    padding: 0.7rem 0.85rem;
+}
+
+.ac-consent .ac-consent-opt-out p {
+    margin: 0.2rem 0 0;
+}
+
+.ac-consent .ac-consent-opt-out .ac-consent-opt-out-label {
+    font-size: 0.9375rem;
+    margin: 0;
+}
+
+.ac-consent .ac-consent-opt-out-icon {
+    display: none;
+}
+
+.ac-consent .ac-consent-opt-out--on {
+    background: var(--ac-accent);
+    border-color: var(--ac-accent);
+    color: var(--ac-background);
+}
+
+.ac-consent .ac-consent-opt-out--on .ac-consent-opt-out-label {
+    font-size: 1.0625rem;
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+.ac-consent .ac-consent-opt-out--on .ac-consent-opt-out-icon {
+    border: 2px solid currentColor;
+    border-radius: 50%;
+    display: block;
+    flex: none;
+    height: 1.5rem;
+    position: relative;
+    width: 1.5rem;
+}
+
+.ac-consent .ac-consent-opt-out--on .ac-consent-opt-out-icon::after {
+    border: solid currentColor;
+    border-width: 0 2.5px 2.5px 0;
+    content: "";
+    height: 0.7rem;
+    left: 50%;
+    position: absolute;
+    top: 45%;
+    transform: translate(-50%, -50%) rotate(45deg);
+    width: 0.35rem;
+}
+
+.ac-consent .ac-consent-opt-out .ac-consent-opt-out-label:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
 .ac-consent-status {
     clip-path: inset(50%);
     height: 1px;
     overflow: hidden;
     position: absolute;
     width: 1px;
+}
+
+/* The cookie declaration on the website's own page. It sits outside the banner
+   and takes the page's text styles. */
+.ac-consent-declaration-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.ac-consent-declaration {
+    border-collapse: collapse;
+    width: 100%;
+}
+
+.ac-consent-declaration caption {
+    font-weight: 600;
+    padding: 0.5rem 0;
+    text-align: left;
+}
+
+.ac-consent-declaration th,
+.ac-consent-declaration td {
+    border: 1px solid currentColor;
+    padding: 0.5rem 0.6rem;
+    text-align: left;
+    vertical-align: top;
+}
+
+@media (max-width: 36rem) {
+    .ac-consent-view .ac-consent-actions {
+        flex-direction: column;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
