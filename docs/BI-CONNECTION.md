@@ -616,8 +616,8 @@ You can query these read-only SQL views about website traffic:
   combined. Sum across it for totals; a missing anonymous or consented row
   may be inside a combined row.
 - The hourly, daily, roll-up and coverage views end with tracking_source:
-  tracker, or log for automated requests imported from an access log. Say
-  which you used; coverage has one band per source.
+  tracker, or log for automated requests imported from an access log. Never
+  add the two: filter to tracker for totals. Coverage has one band per source.
 Rules:
 - Total with SUM(event_count), never COUNT(*).
 - event_count counts events or goal occurrences, not people, visitors or visits.
