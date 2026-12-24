@@ -1,0 +1,18 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Entities\TrafficClass;
+
+/**
+ * Checks whether automated access-log ingestion is permitted for a website.
+ */
+interface LogIngestionAccess
+{
+    /**
+     * Returns null when log ingestion is allowed, or a concise reason why it
+     * is refused (feature flag off, invalid scope, strict profile, or tracking
+     * disabled).
+     */
+    public function rejectionReason(string $websiteToken): ?string;
+}

@@ -10,6 +10,7 @@ use App\Entities\TrafficClass\KnownAgents;
 use App\Entities\TrafficClass\LogAutomation;
 use App\Entities\TrafficClass\LogBatchStore;
 use App\Entities\TrafficClass\LogEventRecord;
+use App\Entities\TrafficClass\LogIngestionAccess;
 use App\Entities\TrafficClass\LogLineParser;
 use App\Entities\TrafficClass\LogRequestFilter;
 use App\Entities\TrafficClass\LogTimestamp;
@@ -29,7 +30,13 @@ final class ImportLog
         private readonly PublishedRanges $ranges,
         private readonly BotUserAgents $bots,
         private readonly LogBatchStore $store,
+        private readonly ?LogIngestionAccess $access = null,
     ) {
+    }
+
+    public function rejectionReason(string $websiteToken): ?string
+    {
+        return $this->access?->rejectionReason($websiteToken);
     }
 
     /**

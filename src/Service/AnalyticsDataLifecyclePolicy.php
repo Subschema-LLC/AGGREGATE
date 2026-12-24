@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Entities\Lifecycle\PolicyValueParser;
+
 /**
  * Validated archive, deletion and record purge settings shared by the Data
  * lifecycle page, YAML, environment variables and app:analytics:maintain.
@@ -18,6 +20,7 @@ final class AnalyticsDataLifecyclePolicy
     public const KEY_RETENTION_ENABLED = 'analytics_retention_enabled';
     public const KEY_ANONYMOUS_RETENTION_DAYS = 'analytics_anonymous_retention_days';
     public const KEY_ENHANCED_RETENTION_DAYS = 'analytics_enhanced_retention_days';
+    public const KEY_LOG_RETENTION_DAYS = 'analytics_log_retention_days';
     public const KEY_ARCHIVE_RETENTION_DAYS = 'analytics_archive_retention_days';
     public const KEY_MAINTENANCE_BATCH_SIZE = 'analytics_maintenance_batch_size';
     /** Job-run entries (category task) of the audit trail. */
@@ -33,6 +36,7 @@ final class AnalyticsDataLifecyclePolicy
     public const DEFAULT_RETENTION_ENABLED = false;
     public const DEFAULT_ANONYMOUS_RETENTION_DAYS = 365;
     public const DEFAULT_ENHANCED_RETENTION_DAYS = 90;
+    public const DEFAULT_LOG_RETENTION_DAYS = 90;
     public const DEFAULT_ARCHIVE_RETENTION_DAYS = 730;
     public const DEFAULT_MAINTENANCE_BATCH_SIZE = 1000;
     public const DEFAULT_AUDIT_TRAIL_RETENTION_DAYS = 365;
@@ -56,6 +60,7 @@ final class AnalyticsDataLifecyclePolicy
         self::KEY_RETENTION_ENABLED => self::DEFAULT_RETENTION_ENABLED,
         self::KEY_ANONYMOUS_RETENTION_DAYS => self::DEFAULT_ANONYMOUS_RETENTION_DAYS,
         self::KEY_ENHANCED_RETENTION_DAYS => self::DEFAULT_ENHANCED_RETENTION_DAYS,
+        self::KEY_LOG_RETENTION_DAYS => self::DEFAULT_LOG_RETENTION_DAYS,
         self::KEY_ARCHIVE_RETENTION_DAYS => self::DEFAULT_ARCHIVE_RETENTION_DAYS,
         self::KEY_MAINTENANCE_BATCH_SIZE => self::DEFAULT_MAINTENANCE_BATCH_SIZE,
         self::KEY_AUDIT_TRAIL_RETENTION_DAYS => self::DEFAULT_AUDIT_TRAIL_RETENTION_DAYS,
@@ -71,6 +76,7 @@ final class AnalyticsDataLifecyclePolicy
         self::KEY_RETENTION_ENABLED => 'retention_enabled',
         self::KEY_ANONYMOUS_RETENTION_DAYS => 'anonymous_retention_days',
         self::KEY_ENHANCED_RETENTION_DAYS => 'enhanced_retention_days',
+        self::KEY_LOG_RETENTION_DAYS => 'log_retention_days',
         self::KEY_ARCHIVE_RETENTION_DAYS => 'archive_retention_days',
         self::KEY_MAINTENANCE_BATCH_SIZE => 'batch_size',
         self::KEY_AUDIT_TRAIL_RETENTION_DAYS => 'audit_trail_retention_days',
@@ -106,6 +112,11 @@ final class AnalyticsDataLifecyclePolicy
     public function getEnhancedRetentionDays(): int
     {
         return $this->toArray()[self::KEY_ENHANCED_RETENTION_DAYS];
+    }
+
+    public function getLogRetentionDays(): int
+    {
+        return $this->toArray()[self::KEY_LOG_RETENTION_DAYS];
     }
 
     public function getArchiveRetentionDays(): int
@@ -170,6 +181,7 @@ final class AnalyticsDataLifecyclePolicy
      *     retention_enabled: bool,
      *     anonymous_retention_days: int,
      *     enhanced_retention_days: int,
+     *     log_retention_days: int,
      *     archive_retention_days: int,
      *     batch_size: int,
      *     audit_trail_retention_days: int,
@@ -242,62 +254,18 @@ final class AnalyticsDataLifecyclePolicy
 
         $values = array_replace(self::DEFAULTS, $values);
         $validated = [
-            self::KEY_ARCHIVING_ENABLED => self::parseBoolean($values[self::KEY_ARCHIVING_ENABLED], self::KEY_ARCHIVING_ENABLED),
-            self::KEY_ARCHIVE_AFTER_DAYS => self::parseInteger(
-                $values[self::KEY_ARCHIVE_AFTER_DAYS],
-                self::KEY_ARCHIVE_AFTER_DAYS,
-                self::MIN_DAYS,
-                self::MAX_DAYS,
-            ),
-            self::KEY_RETENTION_ENABLED => self::parseBoolean($values[self::KEY_RETENTION_ENABLED], self::KEY_RETENTION_ENABLED),
-            self::KEY_ANONYMOUS_RETENTION_DAYS => self::parseInteger(
-                $values[self::KEY_ANONYMOUS_RETENTION_DAYS],
-                self::KEY_ANONYMOUS_RETENTION_DAYS,
-                self::MIN_DAYS,
-                self::MAX_DAYS,
-            ),
-            self::KEY_ENHANCED_RETENTION_DAYS => self::parseInteger(
-                $values[self::KEY_ENHANCED_RETENTION_DAYS],
-                self::KEY_ENHANCED_RETENTION_DAYS,
-                self::MIN_DAYS,
-                self::MAX_DAYS,
-            ),
-            self::KEY_ARCHIVE_RETENTION_DAYS => self::parseInteger(
-                $values[self::KEY_ARCHIVE_RETENTION_DAYS],
-                self::KEY_ARCHIVE_RETENTION_DAYS,
-                self::MIN_DAYS,
-                self::MAX_DAYS,
-            ),
-            self::KEY_MAINTENANCE_BATCH_SIZE => self::parseInteger(
-                $values[self::KEY_MAINTENANCE_BATCH_SIZE],
-                self::KEY_MAINTENANCE_BATCH_SIZE,
-                self::MIN_BATCH_SIZE,
-                self::MAX_BATCH_SIZE,
-            ),
-            self::KEY_AUDIT_TRAIL_RETENTION_DAYS => self::parseInteger(
-                $values[self::KEY_AUDIT_TRAIL_RETENTION_DAYS],
-                self::KEY_AUDIT_TRAIL_RETENTION_DAYS,
-                self::MIN_RECORD_DAYS,
-                self::MAX_DAYS,
-            ),
-            self::KEY_AUDIT_TRAIL_ADMIN_RETENTION_DAYS => self::parseInteger(
-                $values[self::KEY_AUDIT_TRAIL_ADMIN_RETENTION_DAYS],
-                self::KEY_AUDIT_TRAIL_ADMIN_RETENTION_DAYS,
-                self::MIN_RECORD_DAYS,
-                self::MAX_DAYS,
-            ),
-            self::KEY_PROCESSING_TASKS_RETENTION_DAYS => self::parseInteger(
-                $values[self::KEY_PROCESSING_TASKS_RETENTION_DAYS],
-                self::KEY_PROCESSING_TASKS_RETENTION_DAYS,
-                self::MIN_RECORD_DAYS,
-                self::MAX_DAYS,
-            ),
-            self::KEY_QUEUE_RETENTION_DAYS => self::parseInteger(
-                $values[self::KEY_QUEUE_RETENTION_DAYS],
-                self::KEY_QUEUE_RETENTION_DAYS,
-                self::MIN_DAYS,
-                self::MAX_QUEUE_RETENTION_DAYS,
-            ),
+            self::KEY_ARCHIVING_ENABLED => PolicyValueParser::boolean($values[self::KEY_ARCHIVING_ENABLED], self::KEY_ARCHIVING_ENABLED),
+            self::KEY_ARCHIVE_AFTER_DAYS => PolicyValueParser::integer($values[self::KEY_ARCHIVE_AFTER_DAYS], self::KEY_ARCHIVE_AFTER_DAYS, self::MIN_DAYS, self::MAX_DAYS),
+            self::KEY_RETENTION_ENABLED => PolicyValueParser::boolean($values[self::KEY_RETENTION_ENABLED], self::KEY_RETENTION_ENABLED),
+            self::KEY_ANONYMOUS_RETENTION_DAYS => PolicyValueParser::integer($values[self::KEY_ANONYMOUS_RETENTION_DAYS], self::KEY_ANONYMOUS_RETENTION_DAYS, self::MIN_DAYS, self::MAX_DAYS),
+            self::KEY_ENHANCED_RETENTION_DAYS => PolicyValueParser::integer($values[self::KEY_ENHANCED_RETENTION_DAYS], self::KEY_ENHANCED_RETENTION_DAYS, self::MIN_DAYS, self::MAX_DAYS),
+            self::KEY_LOG_RETENTION_DAYS => PolicyValueParser::integer($values[self::KEY_LOG_RETENTION_DAYS], self::KEY_LOG_RETENTION_DAYS, self::MIN_DAYS, self::MAX_DAYS),
+            self::KEY_ARCHIVE_RETENTION_DAYS => PolicyValueParser::integer($values[self::KEY_ARCHIVE_RETENTION_DAYS], self::KEY_ARCHIVE_RETENTION_DAYS, self::MIN_DAYS, self::MAX_DAYS),
+            self::KEY_MAINTENANCE_BATCH_SIZE => PolicyValueParser::integer($values[self::KEY_MAINTENANCE_BATCH_SIZE], self::KEY_MAINTENANCE_BATCH_SIZE, self::MIN_BATCH_SIZE, self::MAX_BATCH_SIZE),
+            self::KEY_AUDIT_TRAIL_RETENTION_DAYS => PolicyValueParser::integer($values[self::KEY_AUDIT_TRAIL_RETENTION_DAYS], self::KEY_AUDIT_TRAIL_RETENTION_DAYS, self::MIN_RECORD_DAYS, self::MAX_DAYS),
+            self::KEY_AUDIT_TRAIL_ADMIN_RETENTION_DAYS => PolicyValueParser::integer($values[self::KEY_AUDIT_TRAIL_ADMIN_RETENTION_DAYS], self::KEY_AUDIT_TRAIL_ADMIN_RETENTION_DAYS, self::MIN_RECORD_DAYS, self::MAX_DAYS),
+            self::KEY_PROCESSING_TASKS_RETENTION_DAYS => PolicyValueParser::integer($values[self::KEY_PROCESSING_TASKS_RETENTION_DAYS], self::KEY_PROCESSING_TASKS_RETENTION_DAYS, self::MIN_RECORD_DAYS, self::MAX_DAYS),
+            self::KEY_QUEUE_RETENTION_DAYS => PolicyValueParser::integer($values[self::KEY_QUEUE_RETENTION_DAYS], self::KEY_QUEUE_RETENTION_DAYS, self::MIN_DAYS, self::MAX_QUEUE_RETENTION_DAYS),
         ];
 
         if ($validated[self::KEY_RETENTION_ENABLED]) {
@@ -321,51 +289,5 @@ final class AnalyticsDataLifecyclePolicy
         }
 
         return $validated;
-    }
-
-    private static function parseBoolean(mixed $value, string $key): bool
-    {
-        if (is_bool($value)) {
-            return $value;
-        }
-        if (is_int($value) && ($value === 0 || $value === 1)) {
-            return $value === 1;
-        }
-        if (is_string($value)) {
-            $value = strtolower(trim($value));
-            if (in_array($value, ['1', 'true', 'yes', 'on'], true)) {
-                return true;
-            }
-            if (in_array($value, ['0', 'false', 'no', 'off'], true)) {
-                return false;
-            }
-        }
-
-        throw new \InvalidArgumentException(sprintf(
-            '%s must be a boolean (true/false, yes/no, on/off, or 1/0).',
-            $key,
-        ));
-    }
-
-    private static function parseInteger(mixed $value, string $key, int $minimum, int $maximum): int
-    {
-        if (is_int($value)) {
-            $integer = $value;
-        } elseif (is_string($value) && preg_match('/^[0-9]+$/D', trim($value)) === 1) {
-            $integer = (int) trim($value);
-        } else {
-            throw new \InvalidArgumentException(sprintf('%s must be a whole number.', $key));
-        }
-
-        if ($integer < $minimum || $integer > $maximum) {
-            throw new \InvalidArgumentException(sprintf(
-                '%s must be between %d and %d.',
-                $key,
-                $minimum,
-                $maximum,
-            ));
-        }
-
-        return $integer;
     }
 }

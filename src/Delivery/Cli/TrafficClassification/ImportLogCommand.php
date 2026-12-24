@@ -57,6 +57,12 @@ final class ImportLogCommand
 
             return Command::FAILURE;
         }
+        $rejection = $this->importLog->rejectionReason($website);
+        if ($rejection !== null) {
+            $io->error($rejection);
+
+            return Command::FAILURE;
+        }
         if (!is_file($file) || !is_readable($file)) {
             $io->error(sprintf('Log file is missing or not readable: %s', $file));
 

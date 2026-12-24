@@ -66,6 +66,7 @@ final class AnalyticsMaintenanceRunner
         $archiveCutoff = $this->calendarCutoff($now, $settings['archive_after_days']);
         $anonymousCutoff = $this->calendarCutoff($now, $settings['anonymous_retention_days']);
         $enhancedCutoff = $this->calendarCutoff($now, $settings['enhanced_retention_days']);
+        $logCutoff = $this->calendarCutoff($now, $settings['log_retention_days']);
         $archiveRetentionCutoff = $this->calendarCutoff($now, $settings['archive_retention_days']);
         $taskCutoff = $taskDays > 0 ? $this->calendarCutoff($now, $taskDays) : null;
         $auditCutoff = $auditDays > 0 ? $this->calendarCutoff($now, $auditDays) : null;
@@ -79,12 +80,8 @@ final class AnalyticsMaintenanceRunner
                 $archivingEnabled,
                 $retentionEnabled,
                 $archivingEnabled ? $this->archive->countBefore($archiveCutoff) : 0,
-                $retentionEnabled
-                    ? $this->retention->countRawEventsBefore($anonymousCutoff, $enhancedCutoff)
-                    : 0,
-                $retentionEnabled
-                    ? $this->retention->countArchiveCellsBefore($archiveRetentionCutoff)
-                    : 0,
+                $retentionEnabled ? $this->retention->countRawEventsBefore($anonymousCutoff, $enhancedCutoff, $logCutoff) : 0,
+                $retentionEnabled ? $this->retention->countArchiveCellsBefore($archiveRetentionCutoff) : 0,
                 $recordPurgeEnabled,
                 $taskCutoff !== null ? $this->tasks->countBefore($taskCutoff) : 0,
                 ($auditCutoff !== null ? $this->audit->countBefore($auditCutoff, true) : 0)
@@ -119,13 +116,7 @@ final class AnalyticsMaintenanceRunner
             // the archived_at predicate also protects old events that arrive
             // from an async queue after this run's archive high-water mark.
             $deletedRawEvents = $retentionEnabled
-                ? $this->retention->deleteRawEventsBefore(
-                    $anonymousCutoff,
-                    $enhancedCutoff,
-                    $settings['batch_size'],
-                    $archivingEnabled,
-                    $heartbeat,
-                )
+                ? $this->retention->deleteRawEventsBefore($anonymousCutoff, $enhancedCutoff, $settings['batch_size'], $archivingEnabled, $heartbeat, $logCutoff)
                 : 0;
             $deletedArchiveCells = $retentionEnabled
                 ? $this->retention->deleteArchiveCellsBefore(
