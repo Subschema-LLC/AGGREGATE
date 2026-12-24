@@ -1,0 +1,29 @@
+{# Asking visitors again and terms acceptance, in the consent behavior box. #}
+{% set guide = docs_url('tracking.consent-manager') %}
+<div class="columns is-multiline mt-2">
+    <div class="column is-half">
+        <label class="label" for="consent-lifetime-days">Ask again after (days)</label>
+        <div class="control"><input class="input" type="number" id="consent-lifetime-days" name="consent_lifetime_days" value="{{ form.consent_lifetime_days }}" min="1" max="365" step="1" aria-describedby="consent-lifetime-days-help"></div>
+        <p class="help" id="consent-lifetime-days-help">1 to 365. Leave empty to keep a choice until the visitor changes it or clears the browser’s storage.</p>
+    </div>
+    <div class="column is-half">
+        <label class="label" for="consent-revision">Revision</label>
+        <div class="control"><input class="input" id="consent-revision" name="revision" value="{{ form.revision }}" maxlength="64" aria-describedby="consent-revision-help"></div>
+        <p class="help" id="consent-revision-help">Change this text, for example to today’s date, to ask every visitor again after your trackers or purposes change.</p>
+    </div>
+</div>
+<div class="field">
+    <input type="hidden" name="terms_acceptance[enabled]" value="0">
+    <label class="checkbox" for="consent-terms-enabled">
+        <input type="checkbox" id="consent-terms-enabled" name="terms_acceptance[enabled]" value="1"{% if form.terms_acceptance.enabled %} checked{% endif %} aria-describedby="consent-terms-help">
+        Record terms acceptance for signed-in visitors
+    </label>
+    <p class="help" id="consent-terms-help">Your website’s own code reports the acceptance; this adds nothing to the banner.{% if guide %} <a href="{{ guide }}#terms-acceptance-for-signed-in-visitors" target="_blank" rel="noopener noreferrer">Terms acceptance in the consent manager guide<span class="is-sr-only"> (opens in a new tab)</span></a>{% endif %}</p>
+</div>
+<div class="field">
+    <input type="hidden" name="terms_acceptance[send_to_grant]" value="0">
+    <label class="checkbox" for="consent-terms-grant">
+        <input type="checkbox" id="consent-terms-grant" name="terms_acceptance[send_to_grant]" value="1"{% if form.terms_acceptance.send_to_grant %} checked{% endif %}>
+        Also send the record to GRANT
+    </label>
+</div>

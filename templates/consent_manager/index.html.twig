@@ -278,6 +278,7 @@
                     </label>
                     <p class="help">When a visitor’s browser sends this signal, nothing is on by default, even in implicit mode. The visitor can still accept.</p>
                 </div>
+                {{ include('consent_manager/_renewal.html.twig') }}
             </fieldset></div>
 
             <div class="box"><fieldset class="consent-settings-fieldset">
@@ -563,6 +564,7 @@
                 {% endfor %}
                 <p class="help">Keep the introduction honest: the list shows only what these settings name. Tag manager tags have no separate display name, so the list shows each tag’s ID.</p>
             </fieldset></div>
+            {{ include('consent_manager/_listed_trackers.html.twig') }}
             </div>
             <div id="pane-do-not-sell" class="workspace-pane nested-toggle-pane" role="tabpanel" aria-labelledby="tab-do-not-sell" data-toggle-pane="do-not-sell" data-pane-name="do-not-sell" hidden>
             <div class="box"><fieldset class="consent-settings-fieldset">

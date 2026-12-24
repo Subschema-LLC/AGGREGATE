@@ -231,7 +231,7 @@
     opacity: 1;
 }
 
-/* The tracker list: a heading per consent category, then its trackers. */
+/* The tracker list: a heading per consent category, then its trackers and cookies. */
 .ac-consent .ac-consent-tracker-groups h3 {
     font-size: 0.875rem;
     font-weight: 600;
@@ -246,6 +246,16 @@
 
 .ac-consent .ac-consent-tracker-groups li {
     margin: 0.15rem 0;
+}
+
+.ac-consent .ac-consent-tracker-policy {
+    margin-left: 0.4rem;
+}
+
+.ac-consent .ac-consent-tracker-cookies {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    margin: 0.4rem 0 0.15rem;
 }
 
 .ac-consent .ac-consent-tracker-state {
@@ -492,6 +502,32 @@
     overflow: hidden;
     position: absolute;
     width: 1px;
+}
+
+/* The cookie declaration on the website's own page. It sits outside the banner
+   and takes the page's text styles. */
+.ac-consent-declaration-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.ac-consent-declaration {
+    border-collapse: collapse;
+    width: 100%;
+}
+
+.ac-consent-declaration caption {
+    font-weight: 600;
+    padding: 0.5rem 0;
+    text-align: left;
+}
+
+.ac-consent-declaration th,
+.ac-consent-declaration td {
+    border: 1px solid currentColor;
+    padding: 0.5rem 0.6rem;
+    text-align: left;
+    vertical-align: top;
 }
 
 @media (prefers-reduced-motion: reduce) {

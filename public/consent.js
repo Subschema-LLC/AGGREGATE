@@ -8,6 +8,160 @@
   var scriptNonce = currentScript && currentScript.nonce;
   var scriptSource = currentScript && currentScript.src;
 
+  // BEGIN tracker check switch: the hosted banner, public/consent.js, holds a copy. Edit it in micro-consent-dropins/js/consent-ui.js, then run node scripts/sync-check-vendors.cjs.
+  // ?check_trackers=<value> turns on a console report of the scripts, requests,
+  // cookies and storage this page uses that the banner's settings don't list.
+  // The value is a switch, not a password: anyone can read it in the page, so
+  // the check only reads, writes to this visitor's console and keeps one
+  // sessionStorage key while the tab is open. It never changes consent and sends
+  // nothing. Without the parameter or that key this returns null and costs one
+  // look at each. With one of them, recording starts at once, because the value
+  // to compare can come later (from GTM); a value that doesn't match stops it.
+  // Detection and the report are in the check's own file, tracker-check.js.
+  //
+  // banner: name (how the report calls the banner), log(level, message), script
+  // and nonce (of the banner's script tag), file {name, integrity, help}, later()
+  // (true while settings can still arrive), view() (the settings, state and
+  // consent type the report reads) and chosen() (whether the visitor has chosen).
+  function trackerCheckSwitch(banner) {
+    var sessionKey = 'subschema_check_trackers';
+    var given = null, stopped = false, running = false, final = false, settings = null, undo = [];
+    try {
+      var typed = /[?&]check_trackers=([^&]*)/.exec(window.location.search);
+      given = typed ? decodeURIComponent(typed[1]) : window.sessionStorage.getItem(sessionKey);
+      if (!typed && /check_trackers=/.test(window.location.hash)) banner.log('warn', 'Tracker check: check_trackers has no effect after the # in the address. Put ?check_trackers=<value> before the #.');
+    } catch (error) {}
+    if (!given) return null;
+    function forget() { try { window.sessionStorage.removeItem(sessionKey); } catch (error) {} }
+    if (given === 'off') { forget(); banner.log('info', 'Tracker check: off in this tab.'); return null; }
+    function field(object, key) {
+      return object && typeof object === 'object' && Object.prototype.hasOwnProperty.call(object, key) ? object[key] : undefined;
+    }
+    function now() { try { return window.performance.now(); } catch (error) { return 0; } }
+    function storageKeys(area) { try { return Object.keys(window[area]); } catch (error) { return []; } }
+    var evidence = {
+      name: banner.name, startedAt: now(), local: storageKeys('localStorage'), session: storageKeys('sessionStorage'),
+      cookies: (function () { try { return document.cookie.split(/; */).map(function (pair) { return pair.split('=')[0]; }); } catch (error) { return []; } })(),
+      // Cookie and storage writes since then, each with the call stack that names its script.
+      writes: [],
+      // Each consent state with its time, on the clock request start times use.
+      consent: [],
+      // The website's own waiting tags that the banner has started.
+      tags: [],
+      script: banner.script, sessionKey: sessionKey, now: now,
+      settings: function () { return settings; },
+      banner: banner.view,
+      changed: null
+    };
+    function noteWrite(kind, name) {
+      if (!stopped && typeof name === 'string' && evidence.writes.length < 500) {
+        evidence.writes.push({kind: kind, name: name, at: now(), stack: String(new Error().stack)});
+      }
+    }
+    // Replaces a browser setter with one that notes the write and then does it.
+    function watch(owner, name, slot, note) {
+      try {
+        var original = Object.getOwnPropertyDescriptor(owner.prototype, name);
+        var watched = Object.getOwnPropertyDescriptor(owner.prototype, name);
+        if (!original.configurable || typeof original[slot] !== 'function') return;
+        watched[slot] = function () {
+          try { note.apply(this, arguments); } catch (error) {}
+          return original[slot].apply(this, arguments);
+        };
+        Object.defineProperty(owner.prototype, name, watched);
+        undo.push(function () {
+          // Leave a setter that another script has wrapped since.
+          if (Object.getOwnPropertyDescriptor(owner.prototype, name)[slot] === watched[slot]) Object.defineProperty(owner.prototype, name, original);
+        });
+      } catch (error) {}
+    }
+    watch(window.Document, 'cookie', 'set', function (value) {
+      if (typeof value === 'string' && !/;\s*(max-age=(0|-)|expires=[^;]*\b1970\b)/i.test(value)) noteWrite('cookie', value.split('=')[0].trim());
+    });
+    watch(window.CookieStore, 'set', 'value', function (name) { noteWrite('cookie', typeof name === 'string' ? name : field(name, 'name')); });
+    watch(window.Storage, 'setItem', 'value', function (name) { noteWrite(this === window.sessionStorage ? 'session' : 'local', name); });
+    function stop(reason) {
+      stopped = true;
+      forget();
+      undo.forEach(function (restore) { try { restore(); } catch (error) {} });
+      banner.log('warn', 'Tracker check: ' + reason);
+    }
+    function load() {
+      var address, file = field(settings, 'file');
+      try { address = new URL(file === undefined ? banner.file.name : file, banner.script || window.location.href).href; }
+      catch (error) { stop('its file address is not valid.'); return; }
+      // The check's file hands itself over through this global, which is gone again before it runs.
+      window.subschemaCheckTrackerCheck = function (start) { delete window.subschemaCheckTrackerCheck; if (!stopped) start(evidence); };
+      var loader = document.createElement('script');
+      loader.async = true;
+      if (banner.nonce) loader.nonce = banner.nonce;
+      if (banner.file.integrity) { loader.integrity = banner.file.integrity; loader.crossOrigin = 'anonymous'; }
+      loader.onerror = function () { stop('could not load ' + address + '. ' + banner.file.help); };
+      loader.src = address;
+      document.head.appendChild(loader);
+    }
+    window.setTimeout(function () {
+      if (running || stopped) return;
+      if (banner.later()) banner.log('warn', 'Tracker check: no settings from GTM yet, so nothing is reported.');
+      else stop('off for this website: no value is set.');
+    }, 5000);
+    return {
+      evidence: evidence,
+      // Settings from GTM's trackerCheck command, which win, or from the banner's own.
+      use: function (next, wins) {
+        if (stopped || (final && !wins)) return;
+        var value = field(next, 'value');
+        final = wins; settings = next;
+        if (typeof value !== 'string' || value === 'off' || !/^[A-Za-z0-9_-]{1,64}$/.test(value)) { stop('off for this website: its value must be 1 to 64 letters, digits, - or _, and not "off".'); return; }
+        if (value !== given) { stop('the value in the address is not this website’s value.'); return; }
+        try { window.sessionStorage.setItem(sessionKey, given); } catch (error) {}
+        if (!running) { running = true; load(); }
+      },
+      // The banner has its settings, or null. With last, no others are coming.
+      settle: function (next, last) {
+        if (next) this.use(next, false);
+        else if (last && !final && !stopped) stop('off for this website: no value is set.');
+      },
+      consent: function () {
+        var next = {at: now(), state: banner.view().state, chosen: banner.chosen()}, last = evidence.consent[evidence.consent.length - 1];
+        if (stopped || (last && last.chosen === next.chosen && JSON.stringify(last.state) === JSON.stringify(next.state))) return;
+        evidence.consent.push(next);
+        if (evidence.changed) evidence.changed();
+      }
+    };
+  }
+  // END tracker check switch
+  // Off unless a tester opens the page with ?check_trackers=<value>. The check's
+  // own file comes from this script's address with tracker_check=1 added.
+  var trackerCheck = trackerCheckSwitch({
+    name: 'Consent manager lite', script: scriptSource, nonce: scriptNonce,
+    file: {name: 'consent.js?tracker_check=1&min=1', integrity: '', help: 'Allow it in your content security policy, and check that this website’s tracker check is still on.'},
+    log: function (level, message) { try { window.console[level]('Consent manager lite: ' + message); } catch (error) {} },
+    later: function () { return false; },
+    view: trackerCheckView,
+    chosen: function () { return chosen; }
+  });
+  // This banner's settings in the shape the check reads. The tag manager's tags,
+  // trackers, external_tags and declaration are what the website lists. The rest
+  // is Aggregate's own: the names it stores, and the addresses it serves.
+  function trackerCheckView() {
+    var settings = own(consentConfig, 'trackerCheck');
+    var origin = '';
+    try { origin = new URL(own(settings, 'file') || scriptSource, scriptSource).href.split('/cmp-lite/')[0].replace(/\/consent(-manager)?(\.min)?\.js.*$/, ''); } catch (error) {}
+    function rows(names, category) { return names.map(function (name) { return {name: name, category: category}; }); }
+    return {
+      state: state(), consentType: consentType(),
+      own: (origin ? ['/cmp-lite/', '/tms-lite/', '/lib.js', '/consent.', '/consent-manager.js', '/aggregate.', '/tag-manager.', '/api/receive'].map(function (path) { return origin + path; }) : [])
+        .concat([privacyRequests && privacyRequests.url, termsAcceptance && termsAcceptance.grant && termsAcceptance.grant.url]),
+      config: {
+        storageKey: storageKey, aggregateNamespace: consentConfig.namespace,
+        trackers: (own(settings, 'tags') || []).concat(listedTrackers), externalTags: externalTags,
+        declaration: declaration.concat(rows(['aggregate_visitor_id', 'aggregate_session_id', 'aggregate_session'], 'analytics'),
+          rows(['aggregate_page_sequence:*', 'aggregate_attribution:*'], 'necessary'))
+      }
+    };
+  }
+
   // Wording, colors and buttons come from the website's consent_manager YAML,
   // validated by the server. Anything missing or malformed uses these defaults.
   // Keep in step with ConsentAppearance::DEFAULT_TEXT (a test compares them).
@@ -60,6 +214,15 @@
     "trackerListAllowed": "Allowed now",
     "trackerListDenied": "Not allowed now",
     "trackerListBack": "Back to privacy choices",
+    "trackerListCookies": "Cookies and storage",
+    "trackerListPolicy": "Cookies and privacy",
+    "declarationCaption": "Cookies and similar storage",
+    "declarationName": "Name",
+    "declarationProvider": "Provider",
+    "declarationCategory": "Category",
+    "declarationPurpose": "Purpose",
+    "declarationDuration": "Duration",
+    "declarationNecessary": "Necessary",
     "doNotSellLink": "Do Not Sell or Share My Personal Information",
     "doNotSellTitle": "Do Not Sell or Share My Personal Information",
     "doNotSellIntro": "You can opt out of this website selling or sharing your personal information, including sharing it for targeted advertising. Opting out turns off the categories below in this browser and tells this website’s connected tools.",
@@ -201,6 +364,18 @@
     });
     return {tags: list};
   })();
+  // Trackers and cookies the operator lists by hand, as CHECK's trackers and
+  // declaration settings. The server checked the rows and filled in what a
+  // built-in vendor supplies; necessary means they wait for no choice.
+  function listing(key, fields) {
+    var value = own(consentConfig, key);
+    return (Array.isArray(value) ? value : []).filter(function (row) {
+      return fields.every(function (field) { return typeof own(row, field) === 'string' && row[field].trim() !== ''; })
+        && /^[a-z][a-z0-9_-]{0,31}$/.test(row.category);
+    });
+  }
+  var listedTrackers = listing('trackers', ['name', 'category']);
+  var declaration = listing('declaration', ['name', 'provider', 'category', 'purpose', 'duration']);
   // The optional California view and its footer link: the categories this
   // website sells or shares, which opting out turns off. Without a list,
   // marketing and advertising, where the website has them.
@@ -353,11 +528,44 @@
       && Object.prototype.hasOwnProperty.call(value, category) && typeof value[category] === 'boolean');
   }
 
+  // When a saved choice is asked for again: consentLifetimeDays after it was
+  // made, or once revision changes. The date and revision sit beside the choice,
+  // under their own key and only while one of the settings is on. A choice from
+  // before then has no date, so its days start now, and no revision, so a
+  // website that sets one asks everyone once.
+  var renewalKey = storageKey + ':saved';
+  var lifetimeDays = own(consentConfig, 'consentLifetimeDays');
+  if (!(typeof lifetimeDays === 'number' && lifetimeDays >= 1 && lifetimeDays <= 365 && lifetimeDays % 1 === 0)) lifetimeDays = null;
+  var revision = typeof own(consentConfig, 'revision') === 'string' ? consentConfig.revision : null;
+  function savedRecord() {
+    if (lifetimeDays === null && revision === null) return null;
+    try { return JSON.parse(window.localStorage.getItem(renewalKey)); } catch (error) { return null; }
+  }
+  function savedDate() {
+    var at = own(savedRecord(), 'at');
+    return typeof at === 'number' && isFinite(at) && at > 0 ? at : null;
+  }
+  function rememberSaved(at) {
+    if (lifetimeDays === null && revision === null) return;
+    try { window.localStorage.setItem(renewalKey, JSON.stringify({at: at, revision: revision})); } catch (error) {}
+  }
+  // Removes a choice that is due, so the visitor counts as new.
+  function dropDueChoice() {
+    if ((lifetimeDays === null && revision === null) || window.localStorage.getItem(storageKey) === null) return;
+    var at = savedDate(), age = Date.now() - at;
+    if ((revision !== null && own(savedRecord(), 'revision') !== revision)
+      || (lifetimeDays !== null && at !== null && (age < 0 || age >= lifetimeDays * 86400000))) {
+      window.localStorage.removeItem(storageKey);
+      window.localStorage.removeItem(renewalKey);
+    } else if (at === null) rememberSaved(Date.now());
+  }
+
   function hasSavedChoice(category) {
     return savedMap !== null && hasChoice(savedMap, category);
   }
 
   try {
+    dropDueChoice();
     var saved = JSON.parse(window.localStorage.getItem(storageKey));
     if (typeof saved === 'boolean' || (saved && typeof saved === 'object' && !Array.isArray(saved))) {
       // If storage cannot be updated, do not restore an old affirmative choice.
@@ -409,6 +617,12 @@
       return window.__aggregateCmpEvents;
     } catch (error) { return {}; }
   })();
+  // at and expires are known only while consentLifetimeDays or revision is on.
+  function savedState() {
+    var at = savedMap === null ? null : savedDate();
+    function date(time) { return time === null ? null : new Date(time).toISOString(); }
+    return {exists: savedMap !== null, at: date(at), expires: date(at === null || lifetimeDays === null ? null : at + lifetimeDays * 86400000)};
+  }
   function cmpSnapshot() {
     var granted = {necessary: true};
     categories.forEach(function (category) { granted[category] = choices[category] === true; });
@@ -425,7 +639,7 @@
       source: cmpSource,
       categories: granted,
       signals: signals,
-      saved: {exists: savedMap !== null, at: null, expires: null},
+      saved: savedState(),
       decidedAt: cmpDecidedAt
     };
   }
@@ -572,6 +786,7 @@
   Object.defineProperty(cmpApi, 'state', {enumerable: true, get: cmpSnapshot});
 
   function notify() {
+    if (trackerCheck) trackerCheck.consent();
     var tracker = window[consentConfig.namespace];
     if (!tracker || (typeof tracker !== 'object' && typeof tracker !== 'function')) {
       tracker = {};
@@ -636,6 +851,7 @@
     if (placeholder.nonce) script.nonce = placeholder.nonce;
     var external = !!script.getAttribute('src');
     if (!external) script.text = placeholder.text;
+    else if (trackerCheck) trackerCheck.evidence.tags.push({id: placeholder.getAttribute('data-consent-tag'), src: script.src});
     var wait = external && !placeholder.hasAttribute('async');
     if (wait) {
       tagRunning = true;
@@ -666,6 +882,7 @@
     notify();
     try {
       window.localStorage.setItem(storageKey, JSON.stringify(state()));
+      rememberSaved(Date.now());
       storageAvailable = true;
     } catch (error) {
       storageAvailable = false;
@@ -905,6 +1122,7 @@
   if (!window.AggregateCMP) window.AggregateCMP = cmpApi;
   gcmDefault();
   notify();
+  if (trackerCheck) trackerCheck.settle(own(consentConfig, 'trackerCheck') || null, true);
   document.dispatchEvent(new CustomEvent('aggregate:consent-ready'));
   cmpStart();
 
@@ -1073,17 +1291,26 @@
   // whether each category is allowed now, read-only.
   var trackerBody;
   function trackerGroups() {
-    var tags = (trackerList ? trackerList.tags : []).concat(externalTags);
+    var tags = (trackerList ? trackerList.tags : []).concat(listedTrackers, externalTags);
+    function group(row) { return row.category === 'none' || (row.category === 'necessary' && categories.indexOf('necessary') === -1) ? null : row.category; }
     return [null].concat(categories).map(function (category) {
-      var names = [];
+      // Each name once, with the first policy link a row with that name gives.
+      var names = [], links = [];
       if (category === null) names.push(text('trackerListAnonymous'));
       if (category === 'analytics') names.push(text('trackerListEnhanced'));
       tags.forEach(function (tag) {
-        var tagCategory = tag.category === 'none' ? null : tag.category;
-        if (tagCategory === category && names.indexOf(tag.name) === -1) names.push(tag.name);
+        if (group(tag) !== category) return;
+        var at = names.indexOf(tag.name);
+        if (at === -1) at = names.push(tag.name) - 1;
+        if (!links[at]) links[at] = policyLink(tag.url);
       });
-      return {category: category, names: names};
+      return {category: category, names: names, links: links,
+        cookies: declaration.filter(function (row) { return group(row) === category; })};
     });
+  }
+  function policyLink(value) {
+    try { return typeof value === 'string' && new URL(value).protocol === 'https:' ? value : ''; }
+    catch (error) { return ''; }
   }
   function renderTrackerList() {
     if (!trackerBody) return;
@@ -1097,8 +1324,73 @@
       }
       trackerBody.appendChild(title);
       var list = element('ul');
-      (group.names.length ? group.names : [text('trackerListEmpty')]).forEach(function (name) { list.appendChild(element('li', name)); });
-      trackerBody.appendChild(list);
+      (group.names.length || group.cookies.length ? group.names : [text('trackerListEmpty')]).forEach(function (name, index) {
+        var item = element('li', name);
+        // The vendor's own page on its cookies, in a new tab so the dialog stays.
+        if (group.links[index]) {
+          var policy = element('a', text('trackerListPolicy'));
+          policy.className = 'ac-consent-tracker-policy';
+          policy.href = group.links[index];
+          policy.target = '_blank';
+          policy.rel = 'noopener noreferrer';
+          policy.referrerPolicy = 'no-referrer';
+          policy.setAttribute('aria-label', name + ': ' + text('trackerListPolicy'));
+          item.appendChild(policy);
+        }
+        list.appendChild(item);
+      });
+      if (list.children.length) trackerBody.appendChild(list);
+      if (group.cookies.length) {
+        var cookiesTitle = element('p', text('trackerListCookies'));
+        cookiesTitle.className = 'ac-consent-tracker-cookies';
+        trackerBody.appendChild(cookiesTitle);
+        var stored = element('ul');
+        group.cookies.forEach(function (row) {
+          stored.appendChild(element('li', row.name + ' (' + row.provider + ', ' + row.duration + '): ' + row.purpose));
+        });
+        trackerBody.appendChild(stored);
+      }
+    });
+  }
+  // The declaration as a full table, in any element the website marks with
+  // data-aggregate-cookie-declaration, such as on its cookie policy page.
+  // Anything already inside is replaced. Every value is set as plain text.
+  function renderDeclarations() {
+    if (!declaration.length) return;
+    var found;
+    try { found = document.querySelectorAll('[data-aggregate-cookie-declaration]'); } catch (error) { return; }
+    Array.prototype.forEach.call(found || [], function (target) {
+      while (target.firstChild) target.removeChild(target.firstChild);
+      // The table scrolls sideways on a narrow screen; the region lets keyboards scroll it.
+      var wrap = element('div');
+      wrap.className = 'ac-consent-declaration-wrap';
+      wrap.setAttribute('role', 'region');
+      wrap.setAttribute('aria-label', text('declarationCaption'));
+      wrap.tabIndex = 0;
+      var table = element('table');
+      table.className = 'ac-consent-declaration';
+      table.appendChild(element('caption', text('declarationCaption')));
+      var head = element('thead'), titles = element('tr');
+      ['declarationName', 'declarationProvider', 'declarationCategory', 'declarationPurpose', 'declarationDuration'].forEach(function (key) {
+        var cell = element('th', text(key));
+        cell.setAttribute('scope', 'col');
+        titles.appendChild(cell);
+      });
+      head.appendChild(titles);
+      table.appendChild(head);
+      var body = element('tbody');
+      ['necessary'].concat(categories.filter(function (category) { return category !== 'necessary'; })).forEach(function (category) {
+        declaration.forEach(function (entry) {
+          if (entry.category !== category) return;
+          var row = element('tr');
+          [entry.name, entry.provider, categories.indexOf(category) === -1 ? text('declarationNecessary') : categoryLabel(category),
+            entry.purpose, entry.duration].forEach(function (value) { row.appendChild(element('td', value)); });
+          body.appendChild(row);
+        });
+      });
+      table.appendChild(body);
+      wrap.appendChild(table);
+      target.appendChild(wrap);
     });
   }
   function buildTrackerView() {
@@ -1490,6 +1782,7 @@
     document.body.appendChild(preferenceButton);
     document.body.appendChild(panel);
     document.body.appendChild(status);
+    renderDeclarations();
     openFromHash();
   }
 
