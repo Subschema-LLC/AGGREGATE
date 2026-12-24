@@ -714,4 +714,51 @@ final class ConsentManagerControllerTest extends TestCase
         $this->controller($request)->save($request);
         self::assertArrayNotHasKey('do_not_sell', Yaml::parseFile($this->sitePath($this->siteId))['consent_manager']);
     }
+
+    public function testListedTrackersCookiesAndTheCheckAreSavedShownAndRestoredAfterAnError(): void
+    {
+        $form = $this->defaults();
+        $form['trackers'] = "google-analytics\r\n\r\nChat widget | functional | https://example.com/privacy";
+        $form['declaration'] = '_ga | Google Analytics | analytics | Counts visits \| pages | 2 years';
+        $form['tracker_check'] = ['value' => 'shop-check', 'site_hosts' => 'cdn.example.com', 'expected' => '', 'match' => 'Chat widget | chat.example.net, ws.example.net | chat_*'];
+        $form['consent_lifetime_days'] = '180';
+        $form['revision'] = '2026-12';
+        $form['terms_acceptance'] = ['enabled' => '1', 'send_to_grant' => '0'];
+        $request = $this->post($form);
+        $this->controller($request)->save($request);
+        self::assertSame([], $request->getSession()->getFlashBag()->get('error'));
+        $saved = Yaml::parseFile($this->sitePath($this->siteId))['consent_manager'];
+        self::assertSame([['vendor' => 'google-analytics'], ['name' => 'Chat widget', 'category' => 'functional', 'url' => 'https://example.com/privacy']], $saved['trackers']);
+        self::assertSame('Counts visits | pages', $saved['declaration'][0]['purpose']);
+        self::assertSame(['value' => 'shop-check', 'site_hosts' => ['cdn.example.com'], 'match' => [['tracker' => 'Chat widget', 'hosts' => ['chat.example.net', 'ws.example.net'], 'cookies' => ['chat_*']]]], $saved['tracker_check']);
+        self::assertSame(180, $saved['consent_lifetime_days']);
+        self::assertSame('2026-12', $saved['revision']);
+        self::assertSame(['enabled' => true], $saved['terms_acceptance']);
+
+        $page = $this->view($request, $this->siteId);
+        self::assertSame("google-analytics\nChat widget | functional | https://example.com/privacy", $page->filter('#consent-trackers')->text(null, false));
+        self::assertSame('_ga | Google Analytics | analytics | Counts visits \| pages | 2 years', $page->filter('#consent-declaration')->text());
+        self::assertSame('shop-check', $page->filter('#consent-tracker-check-value')->attr('value'));
+        self::assertSame('Chat widget | chat.example.net, ws.example.net | chat_*', $page->filter('#consent-tracker-check-match')->text());
+        self::assertSame('180', $page->filter('#consent-lifetime-days')->attr('value'));
+        self::assertNotNull($page->filter('#consent-terms-enabled')->attr('checked'));
+
+        self::assertStringContainsString('Google Analytics', $page->filter('.ac-consent-tracker-groups')->text());
+
+        // A rejected save keeps what was typed and stores nothing.
+        $rejected = ['trackers' => 'no-such-vendor', 'tracker_check' => ['value' => 'other']] + $form;
+        $request = $this->post($rejected);
+        $this->controller($request)->save($request);
+        self::assertStringContainsString('google-analytics', $request->getSession()->getFlashBag()->get('error')[0]);
+        self::assertSame($saved, Yaml::parseFile($this->sitePath($this->siteId))['consent_manager']);
+        $page = $this->view($request, $this->siteId);
+        self::assertSame('no-such-vendor', $page->filter('#consent-trackers')->text());
+        self::assertSame('other', $page->filter('#consent-tracker-check-value')->attr('value'));
+
+        $form = ['trackers' => '', 'declaration' => '', 'tracker_check' => ['value' => ''], 'consent_lifetime_days' => '', 'revision' => '', 'terms_acceptance' => ['enabled' => '0']] + $form;
+        $request = $this->post($form);
+        $this->controller($request)->save($request);
+        $saved = Yaml::parseFile($this->sitePath($this->siteId))['consent_manager'];
+        self::assertSame([], array_intersect(['trackers', 'declaration', 'tracker_check', 'consent_lifetime_days', 'revision', 'terms_acceptance'], array_keys($saved)));
+    }
 }

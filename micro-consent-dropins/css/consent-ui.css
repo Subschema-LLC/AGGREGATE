@@ -35,12 +35,12 @@
     bottom: 1.25rem;
     margin: 0;
     max-height: calc(100vh - 2.5rem);
-    max-width: min(34rem, calc(100vw - 2rem));
+    max-width: min(34rem, calc(100% - 2rem));
     overflow-y: auto;
     position: fixed;
     right: 1.25rem;
     transition: transform 0.2s ease, opacity 0.2s ease;
-    width: min(34rem, calc(100vw - 2rem));
+    width: min(34rem, calc(100% - 2rem));
     z-index: 2147483000;
 }
 @keyframes mcSlideUp {
@@ -49,10 +49,10 @@
 }
 
 .mc-region { align-items: center; display: flex; gap: 0.5rem; justify-content: flex-end; margin-bottom: 0.75rem; padding-right: 2.25rem; }
-.mc-region label { font-size: 0.75rem; font-weight: 600; opacity: 0.8; text-transform: uppercase; }
+.mc-region label { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; }
 .mc-region select {
     background: var(--mc-background);
-    border: 1px solid color-mix(in srgb, var(--mc-border) 30%, transparent);
+    border: 1px solid var(--mc-text);
     border-radius: 6px;
     color: var(--mc-text);
     font: inherit;
@@ -64,9 +64,9 @@
 .mc-banner h2 { padding-right: 2.25rem; }
 /* Below the region row the heading is clear of the close button. */
 .mc-banner .mc-region + h2 { padding-right: 0; }
-.mc-root p { color: inherit; font-size: 0.875rem; line-height: 1.55; margin: 0.5rem 0; opacity: 0.92; }
-.mc-root a { color: var(--mc-accent); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; transition: opacity 0.15s ease; }
-.mc-root a:hover { opacity: 0.8; }
+.mc-root p { color: inherit; font-size: 0.875rem; line-height: 1.55; margin: 0.5rem 0; }
+.mc-root a { color: var(--mc-accent); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+.mc-root a:hover { text-decoration-thickness: 2px; }
 
 /* The privacy notice link: a quieter footer row under the choice buttons, so the
    choices lead and the link reads as more information. */
@@ -78,7 +78,6 @@
     gap: 0.5rem 1.5rem;
     line-height: 1.4;
     margin: 1rem 0 0;
-    opacity: 1;
     padding-top: 0.85rem;
 }
 .mc-root .mc-links > a {
@@ -101,7 +100,7 @@
     transition: transform 0.15s ease;
     width: 0.4em;
 }
-.mc-root .mc-links > a:hover { opacity: 1; text-decoration-thickness: 2px; }
+.mc-root .mc-links > a:hover { text-decoration-thickness: 2px; }
 .mc-root .mc-links > a:hover::after { transform: translateX(2px) rotate(45deg); }
 /* Opens a tab of the dialog in place: a button that reads as a link, not a choice. */
 .mc-root .mc-link {
@@ -144,7 +143,7 @@
 .mc-tracker-groups ul { font-size: 0.8125rem; margin: 0; padding-left: 1.1rem; }
 .mc-tracker-groups li { margin: 0.15rem 0; }
 .mc-tracker-groups .mc-tracker-policy { margin-left: 0.4rem; }
-.mc-tracker-state { font-weight: 400; opacity: 0.8; }
+.mc-tracker-state { font-weight: 400; }
 .mc-root .mc-tracker-cookies { font-size: 0.8125rem; font-weight: 600; margin: 0.4rem 0 0.15rem; }
 /* In the dialog the region choice sits above the intro, clear of nothing. */
 .mc-dialog .mc-region { justify-content: flex-start; padding-right: 0; }
@@ -166,11 +165,11 @@
     line-height: 1.3;
     padding: 0.55rem 1rem;
     text-align: center;
-    transition: transform 0.1s ease, filter 0.15s ease, box-shadow 0.15s ease;
+    transition: transform 0.1s ease, box-shadow 0.15s ease;
 }
-.mc-button:hover { box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08); filter: brightness(0.96); transform: translateY(-1px); }
-.mc-button:active { filter: brightness(0.92); transform: translateY(0); }
-.mc-button:disabled { cursor: not-allowed; filter: none; opacity: 0.6; transform: none; }
+.mc-button:hover { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); transform: translateY(-1px); }
+.mc-button:active { box-shadow: none; transform: translateY(0); }
+.mc-button:disabled { cursor: not-allowed; box-shadow: none; opacity: 0.6; transform: none; }
 .mc-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1rem; }
 .mc-actions .mc-button { flex: 1 1 auto; }
 
@@ -195,10 +194,12 @@
     width: 2rem;
     z-index: 1;
 }
-.mc-close:hover { background: rgb(0 0 0 / 6%); background: color-mix(in srgb, var(--mc-text) 8%, transparent); }
+.mc-close:hover { box-shadow: inset 0 0 0 1.5px var(--mc-text); }
 
 .mc-root a:focus-visible, .mc-root button:focus-visible, .mc-root input:focus-visible, .mc-root select:focus-visible,
 .mc-root textarea:focus-visible, .mc-root h2:focus-visible { outline: 2px solid var(--mc-accent); outline-offset: 3px; }
+/* On the page itself the outline needs its own background to show against. */
+.mc-root .mc-open:focus-visible { box-shadow: 0 0 0 7px var(--mc-background); }
 
 /* The reopen button: a pill in the bottom-left corner, shown once the banner is closed. */
 .mc-button.mc-open {
@@ -209,29 +210,30 @@
     left: 1rem;
     padding: 0.45rem 0.95rem;
     position: fixed;
-    transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
     z-index: 2147482999;
 }
-.mc-button.mc-open:hover { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22); }
+.mc-button.mc-open:hover { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); }
 .mc-button.mc-open--right { left: auto; right: 1rem; }
 
 /* The preferences dialog: the same panel, centered over a dimmed page. */
-.mc-dialog { font: inherit; margin: auto; max-height: calc(100vh - 2rem); overflow-y: auto; width: min(34rem, calc(100vw - 2rem)); z-index: 2147483001; }
+.mc-dialog { font: inherit; margin: auto; max-height: calc(100vh - 2rem); overflow-y: auto; width: min(34rem, calc(100% - 2rem)); z-index: 2147483001; }
 .mc-dialog[open] { animation: mcSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1); height: fit-content; inset: 1rem; position: fixed; }
 .mc-dialog::backdrop { background: rgb(0 0 0 / 45%); }
 .mc-dialog > .mc-button { margin-top: 0.75rem; }
 /* A view (request form, tracker list, California view) replaces the
-   preferences, with its own heading, until Back. */
+   preferences, with its own heading, until Back. The dialog is wider for it, and
+   never wider than the window, so at 320px or 400% zoom it scrolls down only. */
+.mc-dialog.mc-dialog--view { max-width: min(48rem, calc(100% - 2rem)); overflow-wrap: anywhere; width: min(48rem, calc(100% - 2rem)); }
 .mc-view > .mc-actions + .mc-links { margin-top: 0.75rem; }
 
 .mc-root fieldset {
-    background-color: color-mix(in srgb, var(--mc-text) 3%, transparent);
     border: 1px solid color-mix(in srgb, var(--mc-border) 16%, transparent);
     border-radius: 10px;
     margin: 0.85rem 0;
     padding: 0.65rem 0.85rem;
 }
-.mc-root legend { color: inherit; font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.03em; opacity: 0.85; padding: 0 0.4rem; text-transform: uppercase; }
+.mc-root legend { color: inherit; font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.03em; padding: 0 0.4rem; text-transform: uppercase; }
 .mc-category {
     align-items: center;
     border-radius: 6px;
@@ -242,19 +244,20 @@
     gap: 0.6rem;
     margin: 0.35rem 0;
     padding: 0.35rem 0.45rem;
-    transition: background-color 0.12s ease;
     user-select: none;
 }
-.mc-category:hover { background-color: color-mix(in srgb, var(--mc-accent) 8%, transparent); }
+/* A long label wraps beside its box, not under it. */
+.mc-category > span:not([class]) { flex: 1 1 0; min-width: 0; }
+.mc-category:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mc-accent) 40%, transparent); }
 .mc-root input[type="checkbox"] { accent-color: var(--mc-accent); cursor: pointer; flex-shrink: 0; height: 1.05rem; margin: 0; width: 1.05rem; }
 /* The website's other tags and declared cookies in a category, on their own lines under its label. */
-.mc-category-tags, .mc-category-cookies { flex-basis: 100%; font-size: 0.8125rem; opacity: 0.85; padding-left: 1.65rem; }
+.mc-category-tags, .mc-category-cookies { flex-basis: 100%; font-size: 0.8125rem; padding-left: 1.65rem; }
 
 .mc-field { margin: 0.75rem 0; }
 .mc-field label { display: block; font-size: 0.8125rem; font-weight: 600; margin-bottom: 0.25rem; }
 .mc-field input, .mc-field select, .mc-field textarea {
     background: var(--mc-background);
-    border: 1px solid var(--mc-border);
+    border: 1px solid var(--mc-text);
     border-radius: 6px;
     color: var(--mc-text);
     font: inherit;
@@ -263,9 +266,48 @@
     width: 100%;
 }
 .mc-field textarea { resize: vertical; }
-.mc-root .mc-notice { background: #EDF2FB; background: color-mix(in srgb, var(--mc-accent) 8%, var(--mc-background)); border-left: 4px solid var(--mc-accent); border-radius: 6px; opacity: 1; padding: 0.75rem; }
-.mc-root .mc-error { color: #9E1F17 !important; font-weight: 600; opacity: 1; }
-.mc-root .mc-request-status { color: var(--mc-text); font-weight: 600; opacity: 1; }
+.mc-root .mc-notice { border: 1px solid var(--mc-accent); border-left-width: 4px; border-radius: 6px; padding: 0.75rem; }
+.mc-root .mc-error { border-left: 4px solid currentColor; font-weight: 600; padding-left: 0.75rem; }
+.mc-root .mc-request-status { font-weight: 600; }
+/* Do Not Sell or Share: whether this browser has opted out, under the view's
+   title. Opted out fills the panel and adds a check mark, so the state never
+   rests on color alone; its two colors are the link color and the background,
+   which the theme check keeps at 4.5:1. */
+.mc-root .mc-opt-out {
+    align-items: flex-start;
+    border: 1.5px solid var(--mc-text);
+    border-radius: 8px;
+    display: flex;
+    gap: 0.75rem;
+    margin: 0.75rem 0;
+    padding: 0.7rem 0.85rem;
+}
+.mc-root .mc-opt-out p { margin: 0.2rem 0 0; }
+.mc-root .mc-opt-out .mc-opt-out-label { font-size: 0.9375rem; margin: 0; }
+.mc-root .mc-opt-out-icon { display: none; }
+.mc-root .mc-opt-out--on { background: var(--mc-accent); border-color: var(--mc-accent); color: var(--mc-background); }
+.mc-root .mc-opt-out--on .mc-opt-out-label { font-size: 1.0625rem; font-weight: 700; line-height: 1.4; }
+.mc-root .mc-opt-out--on .mc-opt-out-icon {
+    border: 2px solid currentColor;
+    border-radius: 50%;
+    display: block;
+    flex: none;
+    height: 1.5rem;
+    position: relative;
+    width: 1.5rem;
+}
+.mc-root .mc-opt-out--on .mc-opt-out-icon::after {
+    border: solid currentColor;
+    border-width: 0 2.5px 2.5px 0;
+    content: "";
+    height: 0.7rem;
+    left: 50%;
+    position: absolute;
+    top: 45%;
+    transform: translate(-50%, -50%) rotate(45deg);
+    width: 0.35rem;
+}
+.mc-root .mc-opt-out .mc-opt-out-label:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 /* GRANT's honeypot field: off screen, so only form-filling bots fill it. */
 .mc-request-trap { height: 1px; left: -10000px; overflow: hidden; position: absolute; width: 1px; }
 .mc-status { clip-path: inset(50%); height: 1px; overflow: hidden; position: fixed; white-space: nowrap; width: 1px; }

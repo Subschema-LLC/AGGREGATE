@@ -58,6 +58,7 @@ final class ConsentCategories
         $sources = [
             $consent['categories'] ?? [],
             ConsentExternalTags::categories($consent),
+            ConsentListings::categories($consent),
             $tagManagerCategories,
         ];
         foreach ($sources as $source) {

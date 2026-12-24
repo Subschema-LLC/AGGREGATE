@@ -127,7 +127,7 @@ final class DropInScripts
             + (($consent['privacy_policy_url'] ?? '') !== '' ? ['privacyPolicyUrl' => $consent['privacy_policy_url']] : [])
             + (($consent['precheck_categories'] ?? []) !== [] ? ['precheckCategories' => $consent['precheck_categories']] : [])
             + (($consent['respect_gpc'] ?? true) === false ? ['respectGpc' => false] : [])
-            + ConsentAppearance::browser($consent, $this->tags?->consentTags($siteId) ?? []));
+            + \App\Entities\ConsentManager\ConsentTrackerCheck::withAddress(ConsentAppearance::browser($consent, $this->tags?->consentTags($siteId) ?? []), fn (): string => $this->host().'/cmp-lite/sites/'.$siteId.'/consent.js'));
         if ($minified) {
             $template = BrowserBuild::template($this->projectDir, 'consent-manifest.json', 'consent.template.min.js',
                 ['sourceSha256' => $source, 'stylesheetSha256' => $styles], ['__AGGREGATE_CONSENT_CONFIG__', '__AGGREGATE_CONSENT_STYLES__']);
@@ -203,7 +203,6 @@ final class DropInScripts
     {
         return $this->compactor ?? new BrowserScriptCompactor();
     }
-
 
     /** Where websites reach collection: the collection address, else app_host. */
     private function host(): string

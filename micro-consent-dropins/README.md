@@ -345,15 +345,18 @@ trackerCheck: {
 
 Open a page with `?check_trackers=spring-check` and look at the console. The check
 stays on in that tab until you close it, change the value or open a page with
-`?check_trackers=off`. In GTM mode the CHECK template has the same fields and sends them as
+`?check_trackers=off`. Put the parameter before any `#` in the address: after it, it
+has no effect, and the console says so. In GTM mode the CHECK template has the same fields and sends them as
 their own command, `['trackerCheck', settings, {source: 'gtm'}]`, because a banner from
 before this feature rejects a config with a setting it doesn't know.
 
 **It is not a scanner.** It sees one page, in your browser, with your consent
 choice. It can't see HttpOnly cookies, cookies on other companies' domains,
 anything inside another company's iframe, or requests a service worker sends.
-A clean report means nothing unlisted was seen on that page, that time. Don't
-use one as evidence of compliance.
+A clean report means nothing unlisted was seen on that page, that time. It says "NO
+UNLISTED TRACKERS FOUND" when something you list was seen, or "NO KNOWN TRACKERS
+FOUND" when nothing was, and every report ends with "Not seeing a tracker here
+does not guarantee there are none." Don't use one as evidence of compliance.
 
 For a fair test, use a private window without an ad blocker and load the page
 three times: with no choice, after rejecting and after accepting.
@@ -367,6 +370,12 @@ three times: with no choice, after rejecting and after accepting.
   never seen.
 - **Listed, no address to check:** the row is a name the check has no rule for.
   Add its addresses in `match`.
+- **Not flagged:** counted only. The website's own addresses, those in `expected`, Google
+  Tag Manager itself (its preview's `__TAG_ASSISTANT` cookie included), and the
+  `micro_consent_v2` record an older version of this banner left behind.
+
+GTM Preview adds its own panel to the page. An icon from `fonts.gstatic.com` that it
+probably loads is still listed, with a note, because that is not confirmed.
 
 How it matches: `trackers` rows by vendor, or by a name the check knows;
 `externalTags` rows by the script the banner started; `declaration` rows by
@@ -716,12 +725,15 @@ With `doNotSellLink: true`, the banner's and the preferences' footers get a "Do
 Not Sell or Share My Personal Information" link. It opens a view inside the
 banner, the way the privacy request form does, that:
 
+- starts with whether this browser has opted out. Opted out is a filled panel with
+  a check mark, which also says how to undo it, or that the browser's Global
+  Privacy Control signal is why (it counts as an opt-out when `respectGpc` is on);
 - says which categories an opt-out turns off (in CHECK, `marketing` when it is
-  configured), and whether this browser has opted out;
-- notes when the browser sends Global Privacy Control, which already counts as an
-  opt-out when `respectGpc` is on;
+  configured);
 - has a button that records the opt-out (`doNotSell: true`, marketing denied)
-  and keeps every other category as it was, a Back button, and, when a request
+  and keeps every other category as it was. The view stays open and shows the
+  result, and the button goes away once it would change nothing;
+- has a Back button and, when a request
   form is set, a link that opens the form with "Opt out of sale, sharing, or targeted advertising"
   chosen.
 
@@ -735,7 +747,7 @@ with `doNotSellLink` off the hooks are left alone. The queue takes
 `['open', 'california']` and the API `openDoNotSell()`. The wording keys are
 `doNotSellLink`, `doNotSellTitle`, `doNotSellIntro`, `doNotSellCategories` (must
 keep `{categories}`), `doNotSellNoCategories`, `doNotSellOptedOut`,
-`doNotSellNotOptedOut`, `doNotSellGpc`, `doNotSellScope`, `doNotSellButton`,
+`doNotSellNotOptedOut`, `doNotSellUndo`, `doNotSellGpc`, `doNotSellScope`, `doNotSellButton`,
 `doNotSellRequest` and `doNotSellBack`.
 
 The opt-out is saved in this browser only, and the view says so. Whether a

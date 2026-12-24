@@ -16,6 +16,7 @@ services:
     App\Entities\BiDisclosure\ConsentedTrafficSplits: '@App\Integrations\BiDisclosure\YamlConsentedTrafficSplits'
     App\Entities\DataModel\ScopeModels: '@App\Integrations\DataModel\WebsiteScopeModels'
     App\Entities\ConsentManager\ConsentManagers: '@App\Integrations\ConsentManager\YamlConsentManagers'
+    App\Entities\ConsentManager\TrackerCheckScripts: '@App\Integrations\ConsentManager\DropInTrackerCheckScripts'
     App\Entities\TagManager\CustomDataProperties: '@App\Integrations\TagManager\CustomDataSettingsProperties'
     App\Entities\TagManager\CustomCodeSyntax: '@App\Integrations\TagManager\PeastCustomCodeSyntax'
     App\Entities\TagManager\TagManagers: '@App\Integrations\TagManager\YamlTagManagers'

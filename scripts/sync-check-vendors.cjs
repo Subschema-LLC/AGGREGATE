@@ -7,7 +7,10 @@
 // tracker vendors, and copies it into the block of js/consent-ui.js that holds
 // the banner's copy, so the drop-in stays one file with nothing to fetch. Does
 // the same for tracker-rules.json, the addresses and cookie names the tracker
-// check recognises vendors by, and js/tracker-check.js.
+// check recognises vendors by, and js/tracker-check.js. Then copies the tracker
+// check's switch from js/consent-ui.js into public/consent.js, and the vendors
+// into ConsentTrackerVendors.php, so CHECK and Aggregate's hosted banner know
+// the same vendors and turn the same check on the same way.
 //
 // Usage: node scripts/sync-check-vendors.cjs [--check]
 //   --check  change nothing; exit 1 when a list breaks a rule or a script's
@@ -21,6 +24,10 @@ const BEGIN = '  // BEGIN built-in vendors: generated from vendors.json by scrip
 const END = '  // END built-in vendors';
 const RULES_BEGIN = '  // BEGIN tracker rules: generated from tracker-rules.json by scripts/sync-check-vendors.cjs. Edit tracker-rules.json, not this block.';
 const RULES_END = '  // END tracker rules';
+const SWITCH_BEGIN = '  // BEGIN tracker check switch';
+const SWITCH_END = '  // END tracker check switch';
+const HOSTED_BANNER = 'public/consent.js';
+const HOSTED_VENDORS = 'src/Entities/ConsentManager/ConsentTrackerVendors.php';
 const RULE_KEYS = ['id', 'name', 'hosts', 'cookies', 'storage', 'cookiesFrom'];
 // A host (or * for any host, or a host ending in .* for country domains), an
 // optional path start and one optional parameter start.
@@ -102,6 +109,21 @@ function validateRules(rules, vendors) {
   return problems;
 }
 
+// The same three values as a PHP constant, for the hosted banner's settings.
+function vendorsClass(list) {
+  const text = (value) => "'" + value.replace(/[\\']/g, '\\$&') + "'";
+  // Lines stay under 100 characters.
+  const wrapped = (value) => value.length <= 75 ? text(value) : text(value.slice(0, 70)) + '\n                .' + text(value.slice(70));
+  return ['<?php', '', 'declare(strict_types=1);', '', 'namespace App\\Entities\\ConsentManager;', '', '/**',
+    ' * The tracker vendors a consent_manager.trackers row can name by ID. Generated',
+    ' * from micro-consent-dropins/vendors.json, which CHECK by Subschema shares, by',
+    ' * scripts/sync-check-vendors.cjs. Edit vendors.json, not this file.', ' */', 'final class ConsentTrackerVendors', '{',
+    '    /** @var array<string, array{name: string, category: string, url: string}> */', '    public const VENDORS = [',
+    ...list.vendors.flatMap((vendor) => ['        ' + text(vendor.id) + ' => [', '            \'name\' => ' + text(vendor.name) + ',',
+      '            \'category\' => ' + text(vendor.category) + ',', '            \'url\' => ' + wrapped(vendor.policyUrl) + ',', '        ],']),
+    '    ];', '}', ''].join('\n');
+}
+
 function rulesBlock(rules) {
   const lines = rules.vendors.map((rule, index) => '    ' + JSON.stringify(rule.id) + ': '
     + JSON.stringify({name: rule.name, hosts: rule.hosts, cookies: rule.cookies, storage: rule.storage})
@@ -134,6 +156,25 @@ function sync({projectDir = path.resolve(__dirname, '..'), check = false} = {}) 
     if (check) problems.push(copy.script + ' holds an older copy of ' + copy.source + '; run node scripts/sync-check-vendors.cjs');
     writes.push([scriptPath, updated]);
   }
+  const consentUi = path.join(projectDir, SOURCE_DIR, 'js/consent-ui.js'), hostedPath = path.join(projectDir, HOSTED_BANNER);
+  const pending = writes.find(([scriptPath]) => scriptPath === consentUi);
+  const between = (script) => {
+    const start = script.indexOf(SWITCH_BEGIN), end = script.indexOf(SWITCH_END);
+    return start === -1 || end < start || script.indexOf(SWITCH_BEGIN, start + 1) !== -1 ? null : {start, end: end + SWITCH_END.length};
+  };
+  const banner = pending ? pending[1] : fs.readFileSync(consentUi, 'utf8'), hosted = fs.readFileSync(hostedPath, 'utf8');
+  const from = between(banner), to = between(hosted);
+  if (!from || !to) return {ok: false, problems: ['js/consent-ui.js and ' + HOSTED_BANNER + ' must each hold the tracker check switch exactly once']};
+  const synced = hosted.slice(0, to.start) + banner.slice(from.start, from.end) + hosted.slice(to.end);
+  if (synced !== hosted) {
+    if (check) problems.push(HOSTED_BANNER + ' holds an older copy of the tracker check switch; run node scripts/sync-check-vendors.cjs');
+    writes.push([hostedPath, synced]);
+  }
+  const vendorsPath = path.join(projectDir, HOSTED_VENDORS), vendorsText = vendorsClass(list);
+  if (!fs.existsSync(vendorsPath) || fs.readFileSync(vendorsPath, 'utf8') !== vendorsText) {
+    if (check) problems.push(HOSTED_VENDORS + ' holds an older copy of vendors.json; run node scripts/sync-check-vendors.cjs');
+    writes.push([vendorsPath, vendorsText]);
+  }
   if (problems.length) return {ok: false, problems};
   writes.forEach(([scriptPath, updated]) => fs.writeFileSync(scriptPath, updated));
   return {ok: true, changed: writes.length > 0, problems: []};
@@ -150,7 +191,7 @@ if (require.main === module) {
     result.problems.forEach((problem) => console.error(problem));
     process.exitCode = 1;
   } else {
-    console.log(result.changed ? 'Copied the vendor lists into the scripts.' : 'The scripts already match the vendor lists.');
+    console.log(result.changed ? 'Copied the vendor lists and the tracker check switch into the scripts.' : 'The scripts already match.');
   }
 }
 

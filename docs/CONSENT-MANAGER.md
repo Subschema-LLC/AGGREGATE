@@ -39,8 +39,8 @@ only one banner per page.
 Open **Collection → Consent manager lite** and choose a website in the website
 selector at the top right. With **All websites** or a group chosen, the page
 says banners are set per website and shows no form until you choose one. The settings
-sit in three tabs of one form, beside a preview that updates as you edit. One
-**Save** button saves all three tabs, and the page reopens on the tab you saved.
+sit in four tabs of one form, beside a preview that updates as you edit. One
+**Save** button saves all four tabs, and the page reopens on the tab you saved.
 
 The **Banner** tab has seven parts:
 
@@ -58,7 +58,8 @@ The **Banner** tab has seven parts:
   window, which buttons appear, in what order, and where the button that reopens
   the banner sits.
 - **Consent behavior**: the consent type, what the close button does, the
-  categories allowed by default in implicit mode, and Global Privacy Control;
+  categories allowed by default in implicit mode, Global Privacy Control, when
+  to ask visitors again, and terms acceptance;
   see [Consent behavior](#consent-behavior).
 - **Regional consent rules**: optional regions, each with its own consent
   behavior and wording; see [Regions and the close button](#regions-and-the-close-button).
@@ -73,7 +74,9 @@ The other two tabs each hold one optional view the banner can link to:
   [Privacy requests](#privacy-requests).
 - **Tracker list**: an optional view listing the trackers your settings account
   for, grouped by consent category, with its wording; see
-  [Tracker list](#tracker-list). The preview shows both views.
+  [Tracker list](#tracker-list). The preview shows both views. The same tab holds
+  the [trackers and cookies you list yourself](#trackers-and-cookies-you-list-yourself)
+  and the [tracker check](#tracker-check).
 
 Fields start with their current wording. Text that matches the default is not
 saved, so later improvements to the default wording still reach your banner;
@@ -150,6 +153,11 @@ consent_manager:
 | `privacy_requests` | Off. The privacy request form; see [Privacy requests](#privacy-requests). |
 | `tracker_list` | Off. The tracker list view; see [Tracker list](#tracker-list). |
 | `do_not_sell` | Off. The Do Not Sell or Share view; see [Do Not Sell or Share](#do-not-sell-or-share). |
+| `trackers` | None. Up to 100 trackers listed by hand; see [Trackers and cookies you list yourself](#trackers-and-cookies-you-list-yourself). |
+| `declaration` | None. Up to 100 cookies and similar storage; see [Trackers and cookies you list yourself](#trackers-and-cookies-you-list-yourself). |
+| `tracker_check` | Off. A console report for testers; see [Tracker check](#tracker-check). |
+| `consent_lifetime_days` | None: a choice stands until the visitor changes it. 1–365 asks again that many days after a choice. |
+| `revision` | None. Text up to 64 bytes. Changing it asks every visitor again. |
 | `terms_acceptance` | Off. Records that a signed-in visitor accepted the website's terms; see [Terms acceptance for signed-in visitors](#terms-acceptance-for-signed-in-visitors). |
 
 Within `text`, `theme` and `buttons`, each key you supply replaces its default.
@@ -244,9 +252,12 @@ characters.
 | `status_other_tab` | Your privacy choices were updated in another tab. |
 | `request_*` | The [privacy request form](#privacy-requests)’s wording. |
 | `tracker_list_*` | The [tracker list](#tracker-list)’s wording. |
+| `declaration_*` | The headings of the [cookie table](#trackers-and-cookies-you-list-yourself) on your own page. |
 | `do_not_sell_*` | The [Do Not Sell or Share](#do-not-sell-or-share) view’s wording. |
+| `view_close` | Close privacy settings (closes any of the [extra views](#extra-views)) |
 
-The three `status_*` messages are announced to screen readers, not shown. The
+The three `status_*` messages are announced to screen readers, not shown, except
+`status_not_saved`, which the Do Not Sell or Share view also shows. The
 close button shows only ×; `dismiss` and `dismiss_reject` are its accessible
 name and tooltip, so say what closing does. The
 default paragraphs describe what Aggregate actually does: anonymous measurement
@@ -353,6 +364,20 @@ consent_manager:
   for them stands. CHECK by Subschema does the same. Set it to false only if
   your legal team says the signal does not apply.
 
+Two more settings decide when a visitor who has chosen is asked again. Both are
+off by default, so a choice stands until the visitor changes it or clears the
+browser's storage:
+
+- **`consent_lifetime_days`**: from 1 to 365 days after the choice. A choice saved
+  before you turned this on has no date, so its days start at the next visit.
+  This is a review interval, not a legal expiry rule.
+- **`revision`**: change this text, for example to a date, when your purposes,
+  trackers or notice change. A choice made under another revision, or under none,
+  is asked for again once.
+
+A choice that is due is removed, opt-outs included, and the visitor counts as new.
+CHECK by Subschema has the same two settings, with 180 days and `'1'` as defaults.
+
 A saved choice always replaces these defaults. The privacy guide compares this
 with third-party consent managers in
 [Which consent signal sets the mode](PRIVACY-COMPLIANCE.md#which-consent-signal-sets-the-mode).
@@ -410,11 +435,24 @@ The banner can show three more views in its dialog, each off by default: a
 [Do Not Sell or Share](#do-not-sell-or-share) view.
 Each one you turn on adds a link-styled button to the row of links under the
 choice buttons, beside the privacy notice link, so the choices come first and
-the links read as more information. The button opens the view in the same dialog and moves focus to its heading;
-the × is hidden while it is shown, and **Back** returns to the choices with
-focus on the banner’s title. Opening a view is not a consent choice: it
+the links read as more information. Opening a view is not a consent choice: it
 changes no category, stores nothing, and fires no analytics, tag manager or
 `dataLayer` event.
+
+A view opens as a dialog in the middle of the dimmed page, wider than the banner:
+
+- Focus moves to the view’s heading and stays in the dialog. **Back** returns to
+  the choices, on the link that opened the view.
+- **Close privacy settings** and the Escape key close it and put focus back
+  where it was on the page. If the visitor has not chosen yet, the banner shows again.
+- It is never wider than the window, so on a phone or at 400% zoom it scrolls
+  down only.
+
+Both banners’ views were checked against the WCAG 2.1 level A and AA criteria a
+banner can affect, with automated tests and in Chrome, but not with a screen
+reader. That is not a statement that your website conforms: your wording, colors
+and page matter too, and only people using assistive technology can confirm how
+it reads.
 
 ### Links from your own pages
 
@@ -625,7 +663,7 @@ consent_manager:
 | --- | --- |
 | `enabled` | `false`. A YAML boolean. While false the banner gets nothing about it. |
 
-The list is built from three sources, all already in your settings:
+The list is built from four sources, all in your settings:
 
 - **Aggregate’s own measurement**: anonymous measurement is listed under
   **Runs without a consent choice**, and enhanced analytics under the
@@ -636,6 +674,8 @@ The list is built from three sources, all already in your settings:
   category reach the banner, never its settings or code.
 - **Other tags**: each entry in [`external_tags`](#categories-and-other-tags),
   listed by its `name` under its `category`.
+- **What you list yourself**: the rows in
+  [`trackers` and `declaration`](#trackers-and-cookies-you-list-yourself).
 
 Nothing scans or crawls the website, and the view sends nothing. A script your
 website loads outside these settings is not listed, and the view says the list
@@ -653,15 +693,120 @@ may not be complete. A category with nothing listed shows `tracker_list_empty`.
 | `tracker_list_allowed` | Allowed now |
 | `tracker_list_denied` | Not allowed now |
 | `tracker_list_back` | Back to privacy choices |
+| `tracker_list_cookies` | Cookies and storage (above a category's `declaration` rows) |
+| `tracker_list_policy` | Cookies and privacy (the link to a tracker's policy page) |
+
+### Trackers and cookies you list yourself
+
+The banner cannot read a Google Tag Manager container or your website's code, so
+list what they load here. A row only lists a tracker: it does not load a script
+or hold one back. CHECK by Subschema takes the same rows.
+
+```yaml
+consent_manager:
+  trackers:
+    - vendor: google-analytics
+    - vendor: meta-pixel
+      category: advertising
+    - name: Acme Chat
+      category: functional
+      url: https://acme.example/cookies
+  declaration:
+    - name: _ga, _ga_*
+      provider: Google Analytics
+      category: analytics
+      purpose: Counts visits
+      duration: 2 years
+```
+
+- **`trackers`**: a `vendor`, or a `name` and a `category`, with an optional
+  `https://` address of the tracker's policy in `url`. A built-in vendor supplies its name,
+  category and policy link; what the row types wins. The built-in vendors are those in
+  `micro-consent-dropins/vendors.json`.
+- **`declaration`**: the cookies and similar storage your website uses. All five
+  fields are required.
+
+Use the category `necessary` for anything that waits for no choice. Any other category
+is one the banner then asks about. On the dashboard each row is one line
+with `|` between its columns, so you can paste a long list in; write `\|` for a
+`|` inside a value.
+
+With [`tracker_list`](#tracker-list) on, both show there. To show the declaration
+as a table on your own cookie policy page as well, add this where the banner loads. The
+table replaces what is inside the element, so put a fallback there:
+
+```html
+<div data-aggregate-cookie-declaration>Turn on JavaScript to see our cookies.</div>
+```
+
+The table's headings are `declaration_caption` (Cookies and similar storage),
+`declaration_name`, `declaration_provider`, `declaration_category`,
+`declaration_purpose` and `declaration_duration`; `declaration_necessary` is
+the name of the necessary category. The list and the table are as complete as your
+rows: nothing scans the website.
+
+### Tracker check
+
+The lists above are kept by hand, so they can miss things. The tracker check compares
+them with what one page really requests and stores, and prints the differences in
+the browser's console. It is for testers and off until you give it a value:
+
+```yaml
+consent_manager:
+  tracker_check:
+    value: spring-check
+    site_hosts: [cdn.example.net]
+    expected: [fonts.gstatic.com]
+    match:
+      - tracker: Acme Chat
+        hosts: [widget.acme.example]
+        cookies: ['acme_*']
+```
+
+| Key | Default and rules |
+| --- | --- |
+| `value` | None, which keeps the check off. 1–64 letters, digits, `-` or `_`, and not `off`. |
+| `site_hosts` | None. Up to 100 other hosts that are also your own. |
+| `expected` | None. Up to 100 addresses you know about that are not trackers. |
+| `match` | None. Up to 100 rows giving a listed `tracker`, by its name, `hosts` and `cookies` the check has no rule for. |
+
+Open a page with `?check_trackers=spring-check` and look at the console. The
+parameter goes before any `#` in the address; after it, it has no effect and the
+console says so. The check stays on in that tab until you close it, change the value or
+open a page with `?check_trackers=off`.
+
+It is the check CHECK by Subschema has: both banners run the same file and the same vendor
+rules. [Its guide](../micro-consent-dropins/README.md#tracker-check) explains each part of the
+report, how addresses and names match, and how to get a fair test. In this banner:
+
+- the tag manager's enabled tags, `external_tags`, `trackers` and `declaration`
+  count as listed;
+- Aggregate's own scripts, requests, cookies and storage are left out;
+- the check's file comes from the banner's own address with `tracker_check=1`
+  added, so it needs no new web server rule. A copy of the banner you host
+  yourself loads it from the Aggregate server, which your Content Security
+  Policy must allow.
+
+**It is not a scan of the website.** It sees one page, in one browser, with one
+consent choice, and cannot see HttpOnly cookies, other companies' cookies or
+anything inside their iframes. Every report ends by saying that not seeing a
+tracker does not guarantee there are none. The value is a switch and not a
+password: while the check is on, anyone can read the value, `site_hosts`,
+`expected`, `match` and each tag's script address in the banner script. Visitors
+without the parameter download nothing more, and nothing is sent.
 
 ### Do Not Sell or Share
 
 This view lets a visitor opt out of the website selling or sharing their
 personal information. Its link, **Do Not Sell or Share My Personal
-Information**, sits in the banner’s row of links. The view lists the categories
-that opting out turns off, says whether this browser has opted out, notes when
-the browser sends Global Privacy Control, and has a button that turns those
-categories off and keeps the visitor’s other choices. When the
+Information**, sits in the banner’s row of links. The view starts with whether
+this browser has opted out, lists the categories that opting out turns off, and has a
+button that turns those categories off and keeps the visitor’s other choices.
+
+After the button is pressed the view stays open. A filled panel with a check mark says
+**You have opted out in this browser** and how to undo it, and the button goes
+away, since pressing it again would change nothing. A browser that sends Global
+Privacy Control counts as opted out, and the panel says that the signal is why. When the
 [privacy request form](#privacy-requests) offers `opt_out`, a link opens the
 form with that kind already chosen.
 
@@ -693,7 +838,8 @@ the view says so.
 | `do_not_sell_no_categories` | This website lists no optional category that it sells or shares. Opting out still records your choice in this browser. |
 | `do_not_sell_opted_out` | You have opted out in this browser. |
 | `do_not_sell_not_opted_out` | You have not opted out in this browser. |
-| `do_not_sell_gpc` | Your browser sends Global Privacy Control, which this website treats as a request to opt out in this browser. |
+| `do_not_sell_gpc` | Your browser sends Global Privacy Control, which this website treats as a request to opt out in this browser. To undo it, turn the signal off in your browser. |
+| `do_not_sell_undo` | To undo this, go back to privacy choices and choose again. |
 | `do_not_sell_scope` | This choice is saved in this browser only. Make it again on other browsers and devices. To ask this website to stop selling or sharing personal information it already holds, send a privacy request. |
 | `do_not_sell_button` | Opt out of selling and sharing |
 | `do_not_sell_request` | Send an opt-out request |

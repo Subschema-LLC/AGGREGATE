@@ -69,7 +69,7 @@ final class ConsentFormValues
                 $consent['do_not_sell']['categories'] ?? ConsentDoNotSell::DEFAULT_CATEGORIES,
                 array_keys($labels),
             )),
-        ];
+        ] + ConsentFormListings::values($consent) + ConsentFormRenewal::values($consent);
     }
 
     /**
