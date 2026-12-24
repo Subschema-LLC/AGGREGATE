@@ -428,6 +428,41 @@ PY]);
         $this->manager($connection, ['currency' => 'currency'])->regenerate();
     }
 
+    /**
+     * The twelve columns are written out: they are what installations made
+     * before tracking_source have deployed, whatever the constant says now.
+     */
+    public function testViewsFromBeforeTrackingSourceGainItLastWithoutForce(): void
+    {
+        $before = ['id', 'website_token', 'event_name', 'page_path', 'referrer_channel', 'privacy_mode', 'device_class', 'viewport_bucket', 'geo_area', 'goal_event', 'created_at', 'archived_at'];
+        foreach ([[], ['plan']] as $custom) {
+            $statements = [];
+            $connection = $this->createStub(Connection::class);
+            $connection->method('getDatabasePlatform')->willReturn(new PostgreSQLPlatform());
+            $connection->method('transactional')->willReturnCallback(static fn (callable $work): mixed => $work());
+            $connection->method('fetchFirstColumn')->willReturn([...$before, ...$custom]);
+            $connection->method('fetchAllAssociative')->willReturn([['column_name' => 'plan', 'data_type' => 'text', 'numeric_precision' => null]]);
+            $connection->method('executeStatement')->willReturnCallback(static function (string $sql) use (&$statements): int {
+                $statements[] = $sql;
+
+                return 0;
+            });
+            $manager = $this->manager($connection, ['plan' => 'plan', 'tier' => 'tier']);
+
+            self::assertSame(['tracking_source'], array_values(array_intersect($manager->status()['added'], ['tracking_source'])));
+            $manager->regenerate();
+
+            self::assertCount(3, $statements);
+            $aliases = $custom === [] ? ['tracking_source', 'plan', 'tier'] : ['plan', 'tracking_source', 'tier'];
+            $positions = array_map(static fn (string $column): int|false => strpos($statements[0], $column === 'tracking_source' ? 'events.tracking_source' : 'AS "'.$column.'"'), $aliases);
+            self::assertNotContains(false, $positions);
+            $sorted = $positions;
+            sort($sorted);
+            self::assertSame($sorted, $positions);
+            self::assertGreaterThan(strpos($statements[0], 'events.archived_at'), $positions[0]);
+        }
+    }
+
     public function testStatusComparesEachViewWithTheSavedModel(): void
     {
         $deployed = ['analytics_custom_events_v1' => [...ReportingViewManager::BUILTIN_COLUMNS, 'plan'], 'analytics_custom_pageviews_v1' => [...ReportingViewManager::BUILTIN_COLUMNS, 'plan', 'old'], 'analytics_custom_goals_v1' => []];
