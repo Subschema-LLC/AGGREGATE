@@ -25,14 +25,14 @@
     color: var(--ac-text);
     font: 15px/1.55 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     max-height: calc(100vh - 2.5rem);
-    max-width: min(34rem, calc(100vw - 2rem));
+    max-width: min(34rem, calc(100% - 2rem));
     overflow-y: auto;
     padding: 1.35rem 1.45rem;
     position: fixed;
     right: 1.25rem;
     text-align: left;
     transition: transform 0.2s ease, opacity 0.2s ease;
-    width: min(34rem, calc(100vw - 2rem));
+    width: min(34rem, calc(100% - 2rem));
     z-index: 2147483000;
 }
 
@@ -293,6 +293,12 @@
     flex-wrap: wrap;
 }
 
+/* A long label wraps beside its box, not under it. */
+.ac-consent-category > span:not(.ac-consent-category-tags) {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
 .ac-consent-category-tags {
     flex-basis: 100%;
     font-size: 0.8125rem;
@@ -494,9 +500,9 @@
     inset: 0;
     margin: auto;
     max-height: calc(100vh - 2rem);
-    max-width: min(48rem, calc(100vw - 2rem));
+    max-width: min(48rem, calc(100% - 2rem));
     overflow-wrap: anywhere;
-    width: min(48rem, calc(100vw - 2rem));
+    width: min(48rem, calc(100% - 2rem));
 }
 
 .ac-consent-backdrop {
