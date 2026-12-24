@@ -293,7 +293,7 @@ test('keyboard controls preserve focus, expose labelled inputs, and close withou
   assert.equal(app.document.activeElement, app.byId('mc-requests-title')); assert.equal(app.byId('mc-preferences').hidden, true);
   assert.equal(app.byId('mc-dialog-title').hidden, true); assert.equal(app.byId('mc-dialog').attributes['aria-labelledby'], 'mc-requests-title');
   app.byId('mc-dialog').dispatchEvent({type: 'keydown', key: 'Escape'});
-  assert.equal(app.document.activeElement, app.text('Privacy choices')); assert.equal(app.state().analytics, false);
+  assert.equal(app.document.activeElement, app.byId('mc-banner-title'), 'the button that had focus is hidden while the banner shows'); assert.equal(app.state().analytics, false);
   for (const input of app.all.filter(node => ['INPUT', 'SELECT', 'TEXTAREA'].includes(node.tagName))) assert.ok(app.all.some(label => label.tagName === 'LABEL' && label.htmlFor === input.id));
   assert.equal(app.all.some(node => node.tagName === 'IMG'), false);
 });
@@ -1423,6 +1423,13 @@ test('the region choice shows in the banner and the dialog with the detected reg
 
 // The California view, as in Aggregate's built-in banner: a footer link opens
 // it in the dialog, and its button opts out of sale and sharing.
+// The panel under the view's title: filled or plain, whether its line has focus, and what it says.
+function optOut(app) {
+  const [icon, words] = app.byId('mc-california-state').children;
+  assert.equal(icon.attributes['aria-hidden'], 'true');
+  return {on: app.byId('mc-california-state').className === 'mc-opt-out mc-opt-out--on', focus: app.document.activeElement === words.children[0],
+    lines: words.children.filter(node => !node.hidden).map(node => node.textContent)};
+}
 test('the California view stays out unless doNotSellLink is on', () => {
   const app = runtime({config: {privacyPolicyUrl: 'https://site.example/privacy'}});
   assert.equal(app.byId('mc-california'), undefined);
@@ -1446,17 +1453,75 @@ test('the footer link opens the California view, and its button opts out of sale
   assert.equal(app.byId('mc-dialog').attributes['aria-labelledby'], 'mc-california-title');
   const lines = view.children.filter(node => node.tagName === 'P' && !node.hidden).map(node => node.textContent);
   assert.ok(lines.includes('Turned off when you opt out: Marketing'));
-  assert.ok(lines.includes('You have not opted out in this browser.'));
-  assert.equal(lines.some(line => /Global Privacy Control/.test(line)), false);
+  assert.deepEqual(optOut(app), {on: false, focus: false, lines: ['You have not opted out in this browser.']});
   assert.equal(view.children.some(node => node.className === 'mc-links'), false, 'no request link without a provider');
-  view.children.find(node => node.className === 'mc-actions').children[0].dispatchEvent({type: 'click'});
+  const button = view.children.find(node => node.className === 'mc-actions').children[0];
+  button.dispatchEvent({type: 'click'});
   assert.deepEqual(app.state(), {analytics: true, functional: false, marketing: false, doNotSell: true, gpc: false});
-  assert.equal(app.byId('mc-dialog').open, false, 'the choice closes the dialog');
+  assert.equal(app.byId('mc-dialog').open, true, 'the view stays open and shows the result');
+  const done = {on: true, focus: true, lines: ['You have opted out in this browser.', 'To undo this, go back to privacy choices, clear the opt-out box and save.']};
+  assert.deepEqual(optOut(app), done); assert.equal(button.hidden, true, 'no button that would change nothing');
   const saved = JSON.parse(app.window.localStorage.getItem('check_consent_v1'));
   assert.equal(saved.doNotSell, true); assert.equal(saved.choices.analytics, true);
   app.window.SubschemaCheck.openDoNotSell();
-  assert.ok(view.children.some(node => node.textContent === 'You have opted out in this browser.'));
+  assert.deepEqual(optOut(app), {...done, focus: false});
   assert.equal(app.requests.length, 0, 'opting out sends no request');
+  // The undo it describes: clear the box in the preferences and save.
+  view.children.find(node => node.className === 'mc-actions').children[1].dispatchEvent({type: 'click'});
+  app.byId('mc-do-not-sell').checked = false; app.byId('mc-category-marketing').checked = true;
+  app.byId('mc-preferences').children.find(node => node.className === 'mc-actions').children.find(node => node.textContent === 'Save selected choices').dispatchEvent({type: 'click'});
+  assert.equal(app.state().marketing, true);
+  app.window.SubschemaCheck.openDoNotSell();
+  assert.equal(optOut(app).on, false); assert.equal(button.hidden, false);
+});
+
+test('an opt-out that could not be saved says so instead of how to undo it', () => {
+  const app = runtime({writeBlocked: true, config: {doNotSellLink: true}});
+  app.window.SubschemaCheck.openDoNotSell();
+  app.text('Opt out of selling and sharing').dispatchEvent({type: 'click'});
+  assert.equal(optOut(app).on, true); assert.match(optOut(app).lines[1], /could not be saved/);
+});
+
+test('a view is wider, takes focus on its title and gives it back to the link that opened it', () => {
+  const app = runtime({config: {doNotSellLink: true, formspreeEndpoint: 'https://formspree.io/f/abc123', trackers: [{vendor: 'meta-pixel'}]}});
+  const dialog = app.byId('mc-dialog');
+  app.window.SubschemaCheck.setConsent({});
+  app.shown('Privacy choices').focus(); app.shown('Privacy choices').dispatchEvent({type: 'click'});
+  assert.equal(dialog.className, 'mc-dialog');
+  const footer = app.byId('mc-preferences').children.find(node => node.className === 'mc-links');
+  for (const [text, id] of [['Make a privacy request', 'mc-requests'], ['Trackers on this website', 'mc-trackers'], ['Do Not Sell or Share My Personal Information', 'mc-california']]) {
+    const link = footer.children.find(node => node.textContent === text);
+    assert.ok(link, text); link.focus(); link.dispatchEvent({type: 'click'});
+    assert.equal(dialog.className, 'mc-dialog mc-dialog--view'); assert.equal(app.document.activeElement, app.byId(id + '-title'));
+    assert.equal(dialog.attributes['aria-describedby'], id === 'mc-california' ? 'mc-california-state' : undefined);
+    app.byId(id).children.filter(node => node.className === 'mc-actions').at(-1).children.at(-1).dispatchEvent({type: 'click'});
+    assert.equal(app.document.activeElement, link, 'Back returns to the link'); assert.equal(dialog.className, 'mc-dialog');
+  }
+  dialog.dispatchEvent({type: 'keydown', key: 'Escape'});
+  assert.equal(app.document.activeElement, app.shown('Privacy choices'));
+});
+
+test('Shift+Tab from a view’s title or the opt-out line stays in the dialog', () => {
+  const app = runtime({config: {doNotSellLink: true}});
+  app.window.SubschemaCheck.openDoNotSell();
+  const dialog = app.byId('mc-dialog'), buttons = app.byId('mc-california').children.find(node => node.className === 'mc-actions').children;
+  buttons[0].compareDocumentPosition = other => other === app.byId('mc-california-title') ? 2 : 4;
+  dialog.dispatchEvent({type: 'keydown', key: 'Tab', shiftKey: true});
+  assert.equal(app.document.activeElement, app.shown('Close privacy settings'));
+  dialog.dispatchEvent({type: 'keydown', key: 'Tab', shiftKey: false});
+  assert.equal(app.document.activeElement, buttons[0]);
+});
+
+test('an invalid request says why on the field to fix, and clears that on the next try', () => {
+  const app = runtime({config: {formspreeEndpoint: 'https://formspree.io/f/abc'}});
+  const email = app.byId('mc-request-email'), message = app.byId('mc-request-message'), send = () => app.byId('mc-request-form').dispatchEvent({type: 'submit'});
+  email.value = 'not an address'; send();
+  assert.equal(app.document.activeElement, email); assert.equal(email.attributes['aria-invalid'], 'true');
+  assert.equal(email.attributes['aria-describedby'], 'mc-request-status'); assert.match(app.byId('mc-request-status').textContent, /valid email address/);
+  email.value = 'person@example.test'; message.value = 'x'.repeat(2001); send();
+  assert.equal(email.attributes['aria-invalid'], undefined); assert.equal(message.attributes['aria-invalid'], 'true');
+  message.value = 'Hello'; send();
+  assert.equal(message.attributes['aria-invalid'], undefined); assert.equal(app.requests.length, 1);
 });
 
 test('the California view names Global Privacy Control and links to an opt-out request', () => {
@@ -1465,8 +1530,8 @@ test('the California view names Global Privacy Control and links to an opt-out r
   const view = app.byId('mc-california');
   const lines = view.children.filter(node => node.tagName === 'P' && !node.hidden).map(node => node.textContent);
   assert.ok(lines.includes('This website lists no optional category that it sells or shares. Opting out still records your choice in this browser.'));
-  assert.ok(lines.includes('You have opted out in this browser.'));
-  assert.ok(lines.some(line => /^Your browser sends Global Privacy Control/.test(line)));
+  assert.deepEqual(optOut(app), {on: true, focus: false, lines: ['You have opted out in this browser.',
+    'Your browser sends Global Privacy Control, which this website treats as a request to opt out in this browser. To undo it, turn the signal off in your browser.']});
   view.children.find(node => node.className === 'mc-links').children[0].dispatchEvent({type: 'click'});
   assert.equal(app.byId('mc-requests').hidden, false); assert.equal(app.byId('mc-request-request_type').value, 'opt-out');
 });

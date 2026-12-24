@@ -70,7 +70,8 @@ final class ConsentForm
                 && trim((string) $form['default_region']) !== ''
                 ? trim((string) $form['default_region'])
                 : null,
-        ] + $behavior + $extras;
+        ] + $behavior + $extras + ConsentFormListings::changes($form)
+            + ConsentFormRenewal::changes($form, $saved);
     }
 
     private static function assertValidStructure(array $form): void
@@ -81,6 +82,7 @@ final class ConsentForm
             'default_region', 'consent_type', 'close_button', 'default_granted',
             'respect_gpc', 'layout', 'categories', 'external_tags',
             'privacy_requests', 'tracker_list', 'do_not_sell',
+            ...ConsentFormListings::KEYS, ...ConsentFormRenewal::KEYS,
         ];
         $precheck = $form['precheck_categories'] ?? null;
         $precheckOk = $precheck === null || (is_array($precheck)

@@ -73,6 +73,13 @@ window.SubschemaCheckConfig = {
   //   {name: '_ga', provider: 'Google', category: 'analytics',
   //    purpose: 'Distinguishes visitors for Google Analytics.', duration: '2 years'}
   // declaration: [],
+  // For testers: with a value here, opening a page with
+  // ?check_trackers=<the value> prints in the browser console what the page
+  // requests or stores that the two lists above don't cover. It is not a scan
+  // of the website. Needs subschema-check-trackers.min.js beside the banner. See
+  // "Tracker check" in the README:
+  //   {value: 'spring-check', expected: ['fonts.gstatic.com']}
+  // trackerCheck: {},
   // Only with data-subschema-check-mode="gtm" on the banner's script tag: how
   // many milliseconds (0-30000) to wait for the GTM template's settings before
   // these page settings take over, for example when a blocker stopped GTM.
@@ -182,7 +189,8 @@ window.SubschemaCheckConfig = {
     // doNotSellNoCategories: 'This website lists no optional category that it sells or shares. Opting out still records your choice in this browser.',
     // doNotSellOptedOut: 'You have opted out in this browser.',
     // doNotSellNotOptedOut: 'You have not opted out in this browser.',
-    // doNotSellGpc: 'Your browser sends Global Privacy Control, which this website treats as a request to opt out in this browser.',
+    // doNotSellGpc: 'Your browser sends Global Privacy Control, which this website treats as a request to opt out in this browser. To undo it, turn the signal off in your browser.',
+    // doNotSellUndo: 'To undo this, go back to privacy choices, clear the opt-out box and save.',
     // doNotSellScope: 'This choice is saved in this browser only. Make it again on other browsers and devices. To ask this website to stop selling or sharing personal information it already holds, send a privacy request.',
     // doNotSellButton: 'Opt out of selling and sharing',
     // doNotSellRequest: 'Send an opt-out request',

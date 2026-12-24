@@ -8,6 +8,8 @@ use App\Command\BuildBrowserAssetsCommand;
 use App\Controller\BrowserAssetsController;
 use App\Controller\SetupController;
 use App\Controller\TagManagerController;
+use App\Entities\ConsentBanner\BannerHistory;
+use App\Entities\ConsentBanner\BannerRecord;
 use App\Entity\User;
 use App\Kernel;
 use App\Service\AggregateConfigLoader;
@@ -15,6 +17,7 @@ use App\Service\BrowserAssetBuilder;
 use App\Service\Operations\AdminAudit;
 use App\Service\SiteScriptConfig;
 use App\Service\WebsiteConfigManager;
+use App\Tests\Support\MemoryBannerHistory;
 use App\Tests\Support\RecordingAdminAudit;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -344,6 +347,30 @@ final class SetupRoutesTest extends TestCase
     }
 
     #[DataProvider('dashboardModes')]
+    public function testEachServedBannerIsKeptAfterTheResponseAndOnlyWhenItChanges(bool $dashboard): void
+    {
+        $browser = $this->browser(dashboard: $dashboard);
+        $site = SiteScriptConfig::idForToken('public-site-token');
+        foreach (['/cmp-lite/sites/'.$site.'/consent.js', '/cmp-lite/sites/'.$site.'/consent.js?min=1', '/standalone-cmp/sites/'.$site.'/consent.js', '/consent-manager.js', '/tms-lite/sites/'.$site.'/lib.js'] as $path) {
+            $browser->request('GET', $path);
+            self::assertSame(200, $browser->getResponse()->getStatusCode(), $path);
+        }
+        $history = MemoryBannerHistory::shared();
+        self::assertSame(['builtin', 'standalone'], array_map(static fn (BannerRecord $record): string => $record->banner->value, $history->records($site)));
+
+        // A database that is down never holds back a banner.
+        $history->failure = new \RuntimeException('The database is down.');
+        $file = $this->directory.'/config/tag-manager/sites/'.$site.'.yaml';
+        $settings = Yaml::parseFile($file);
+        $settings['consent_manager']['text'] = ['title' => 'Edited by hand'];
+        file_put_contents($file, Yaml::dump($settings, 8));
+        $browser->request('GET', '/cmp-lite/sites/'.$site.'/consent.js');
+        self::assertSame(200, $browser->getResponse()->getStatusCode());
+        self::assertStringContainsString('Edited by hand', (string) $browser->getResponse()->getContent());
+        self::assertCount(2, $history->added);
+    }
+
+    #[DataProvider('dashboardModes')]
     public function testStandalonePublicScriptAndFailureIsolation(bool $dashboard): void
     {
         $browser = $this->browser(dashboard: $dashboard);
@@ -377,6 +404,7 @@ final class SetupRoutesTest extends TestCase
     {
         $_ENV['DASHBOARD_ENABLED'] = $_SERVER['DASHBOARD_ENABLED'] = $dashboard ? '1' : '0';
         $_ENV['DATABASE_URL'] = $_SERVER['DATABASE_URL'] = 'sqlite:///:memory:';
+        MemoryBannerHistory::shared(reset: true);
         $this->kernel = new SetupRoutesKernel($this->directory);
         $this->kernel->boot();
         $browser = new KernelBrowser($this->kernel);
@@ -410,6 +438,8 @@ final class SetupRoutesKernel extends Kernel implements CompilerPassInterface
         $container->setDefinition('security.user.provider.concrete.app_user_provider', new Definition(SetupRoutesUserProvider::class));
         // No database here: administrator actions are kept in memory.
         $container->setDefinition(AdminAudit::class, new Definition(RecordingAdminAudit::class));
+        // Served consent banners, which are kept after the response, stay in memory too.
+        $container->setDefinition(BannerHistory::class, (new Definition(MemoryBannerHistory::class))->setFactory([MemoryBannerHistory::class, 'shared']));
         foreach ([AggregateConfigLoader::class, WebsiteConfigManager::class, SiteScriptConfig::class] as $service) {
             $container->getDefinition($service)->setArgument('$projectDir', $this->directory);
         }

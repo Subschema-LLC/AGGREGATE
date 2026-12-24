@@ -535,6 +535,7 @@ Current migrations:
 - `migrations/Version20261018000000.php` (`processing_tasks.fingerprint`, so view syncs can keep copies of unchanged views)
 - `migrations/Version20261019000000.php` (`audit_trail` indexes by area, action and user for the Audit trail page and its retention purges)
 - `migrations/Version20261208000000.php` (rebuilds the six `bi_anonymous_*` views from the current configuration so they also count consented events, with a `consent_mode` column; no backfill, since they are views over `events` and the archives. If the configuration cannot be compiled it leaves the views as they are and says to run `php bin/console app:analytics:bi-views:regenerate`)
+- `migrations/Version20261224000000.php` (private `consent_banner_history` and `consent_banner_scripts` tables, which start empty)
 
 The current schema contains:
 - `events` (private individual rows for both `anonymous` and `enhanced` privacy modes, with optional coarse `geo_area` and allowlisted `goal_event`)
@@ -551,6 +552,7 @@ The six `bi_anonymous_*` views count anonymous events and consented (`enhanced`)
 - `analytics_custom_events_v1`, `analytics_custom_pageviews_v1`, and `analytics_custom_goals_v1` (optional, generated private views over retained raw rows)
 - `analytics_archive_events`, `analytics_archive_goals`, `analytics_archive_geo_events` and `analytics_maintenance_lock` (private archives and the maintenance lease; see [below](#analytics-archive-and-maintenance))
 - `processing_tasks` and `audit_trail` (private runs of background jobs and the audit trail; no event data; see [below](#processing-tasks-and-audit-trail))
+- `consent_banner_history` and `consent_banner_scripts` (private dated copies of each website's consent banner; no visitor data; see [below](#consent-banner-history))
 - `users` (dashboard auth, optional in API-only mode)
 - `messenger_messages` (the `doctrine://` queue and the failed transport; messages older than `queue_retention_days`, 7 by default, are deleted by maintenance; see [queued events](CONFIGURATION.md#queued-events))
 
@@ -767,6 +769,26 @@ failure of each job, job-run audit entries older than `audit_trail_retention_day
 (default 365), and other audit entries older than
 `audit_trail_admin_retention_days` (default 730). `0` keeps them. See
 [task and audit records](CONFIGURATION.md#task-and-audit-records).
+
+## Consent banner history
+
+Two private tables hold [past consent banners](CONSENT-MANAGER.md#past-banners).
+Rows are added and read, never changed or deleted, and hold no visitor data:
+
+- **`consent_banner_history`**: one row per version of a website's banner.
+  `site_id` is the public script instance ID, `banner` is `builtin` or
+  `standalone`, `first_served_at` is UTC, `website` and `release_version` name the
+  domain and application release at that time, and `fingerprint` is the SHA-256 of
+  the version. `settings` holds what the browser received as JSON, without the
+  request form's service keys. `settings` and `script_hash` are null while the
+  banner was turned off. It is indexed by website and banner.
+- **`consent_banner_scripts`**: each banner script, with its stylesheet, that a
+  version used, under its SHA-256 `script_hash`. `content` is a JSON string.
+
+A version was served until the next row of the same `site_id` and `banner`. Two
+servers that notice a change at once can both add it; readers skip the repeat.
+[Data transfer](DATA-TRANSFER.md) does not copy these tables. Back up the old
+database if you need its history.
 
 ---
 

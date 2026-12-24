@@ -51,7 +51,10 @@ final class ConsentFormDraft
             }
         }
 
-        return $form;
+        return ConsentFormRenewal::fromSubmission(
+            $submitted,
+            ConsentFormListings::fromSubmission($submitted, $form),
+        );
     }
 
     private static function applyWording(array $submitted, array &$form, \Closure $text): void
