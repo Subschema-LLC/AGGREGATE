@@ -271,7 +271,7 @@ database = sqlite3.connect(':memory:')
 database.row_factory = sqlite3.Row
 database.execute('''CREATE TABLE events (
     id INTEGER PRIMARY KEY, website_token TEXT DEFAULT 'website', event_name TEXT,
-    url TEXT DEFAULT '/', referrer TEXT DEFAULT 'direct', privacy_mode TEXT,
+    url TEXT DEFAULT '/', referrer TEXT DEFAULT 'direct', privacy_mode TEXT, tracking_source TEXT DEFAULT 'tracker',
     device_class TEXT DEFAULT 'desktop', viewport_bucket TEXT DEFAULT 'large',
     geo_area TEXT, goal_event TEXT, created_at TEXT DEFAULT '2026-01-01 00:00:00',
     archived_at TEXT, custom_data TEXT
@@ -405,7 +405,7 @@ PY]);
             self::markTestSkipped('pdo_sqlite is required for this execution check.');
         }
         $connection = \Doctrine\DBAL\DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
-        $connection->executeStatement('CREATE TABLE events (id INTEGER PRIMARY KEY, website_token TEXT, event_name TEXT, url TEXT, referrer TEXT, privacy_mode TEXT, device_class TEXT, viewport_bucket TEXT, geo_area TEXT, goal_event TEXT, created_at TEXT, archived_at TEXT, custom_data TEXT)');
+        $connection->executeStatement("CREATE TABLE events (id INTEGER PRIMARY KEY, website_token TEXT, event_name TEXT, url TEXT, referrer TEXT, privacy_mode TEXT, tracking_source TEXT DEFAULT 'tracker', device_class TEXT, viewport_bucket TEXT, geo_area TEXT, goal_event TEXT, created_at TEXT, archived_at TEXT, custom_data TEXT)");
         $connection->insert('events', ['event_name' => 'view', 'custom_data' => '{"amount": 12.5, "currency": "EUR", "org_internal_traffic": true, "page_sequence": 3}']);
         $columns = static fn (): array => $connection->fetchFirstColumn("SELECT name FROM pragma_table_info('analytics_custom_events_v1', 'main') ORDER BY cid");
 
@@ -426,6 +426,41 @@ PY]);
         // Removing a deployed column still needs a deliberate recreation.
         $this->expectException(\InvalidArgumentException::class);
         $this->manager($connection, ['currency' => 'currency'])->regenerate();
+    }
+
+    /**
+     * The twelve columns are written out: they are what installations made
+     * before tracking_source have deployed, whatever the constant says now.
+     */
+    public function testViewsFromBeforeTrackingSourceGainItLastWithoutForce(): void
+    {
+        $before = ['id', 'website_token', 'event_name', 'page_path', 'referrer_channel', 'privacy_mode', 'device_class', 'viewport_bucket', 'geo_area', 'goal_event', 'created_at', 'archived_at'];
+        foreach ([[], ['plan']] as $custom) {
+            $statements = [];
+            $connection = $this->createStub(Connection::class);
+            $connection->method('getDatabasePlatform')->willReturn(new PostgreSQLPlatform());
+            $connection->method('transactional')->willReturnCallback(static fn (callable $work): mixed => $work());
+            $connection->method('fetchFirstColumn')->willReturn([...$before, ...$custom]);
+            $connection->method('fetchAllAssociative')->willReturn([['column_name' => 'plan', 'data_type' => 'text', 'numeric_precision' => null]]);
+            $connection->method('executeStatement')->willReturnCallback(static function (string $sql) use (&$statements): int {
+                $statements[] = $sql;
+
+                return 0;
+            });
+            $manager = $this->manager($connection, ['plan' => 'plan', 'tier' => 'tier']);
+
+            self::assertSame(['tracking_source'], array_values(array_intersect($manager->status()['added'], ['tracking_source'])));
+            $manager->regenerate();
+
+            self::assertCount(3, $statements);
+            $aliases = $custom === [] ? ['tracking_source', 'plan', 'tier'] : ['plan', 'tracking_source', 'tier'];
+            $positions = array_map(static fn (string $column): int|false => strpos($statements[0], $column === 'tracking_source' ? 'events.tracking_source' : 'AS "'.$column.'"'), $aliases);
+            self::assertNotContains(false, $positions);
+            $sorted = $positions;
+            sort($sorted);
+            self::assertSame($sorted, $positions);
+            self::assertGreaterThan(strpos($statements[0], 'events.archived_at'), $positions[0]);
+        }
     }
 
     public function testStatusComparesEachViewWithTheSavedModel(): void
@@ -463,7 +498,7 @@ PY]);
         $process = new Process([$python, '-c', <<<'PY'
 import json, sqlite3, sys
 db = sqlite3.connect(':memory:')
-db.execute('CREATE TABLE events (id INTEGER PRIMARY KEY, website_token TEXT, event_name TEXT, url TEXT, referrer TEXT, privacy_mode TEXT, device_class TEXT, viewport_bucket TEXT, geo_area TEXT, goal_event TEXT, created_at TEXT, archived_at TEXT, custom_data TEXT)')
+db.execute("CREATE TABLE events (id INTEGER PRIMARY KEY, website_token TEXT, event_name TEXT, url TEXT, referrer TEXT, privacy_mode TEXT, tracking_source TEXT DEFAULT 'tracker', device_class TEXT, viewport_bucket TEXT, geo_area TEXT, goal_event TEXT, created_at TEXT, archived_at TEXT, custom_data TEXT)")
 values = [
     '{"amount":12.5,"quantity":2,"ratio.value":0.1}',
     '{"amount":"12.5","quantity":"2","ratio.value":true}',
@@ -520,7 +555,7 @@ PY]);
             $connection->method('getDatabasePlatform')->willReturn(new PostgreSQLPlatform());
             $views = implode("\n", $this->manager($connection, ['amount_text' => 'amount'], ['amount_number' => ['property' => 'amount', 'type' => 'double']])->previewSql());
             $sql = <<<'SQL'
-CREATE TABLE events (id INTEGER PRIMARY KEY, website_token TEXT, event_name TEXT, url TEXT, referrer TEXT, privacy_mode TEXT, device_class TEXT, viewport_bucket TEXT, geo_area TEXT, goal_event TEXT, created_at TEXT, archived_at TEXT, custom_data JSON);
+CREATE TABLE events (id INTEGER PRIMARY KEY, website_token TEXT, event_name TEXT, url TEXT, referrer TEXT, privacy_mode TEXT, tracking_source TEXT DEFAULT 'tracker', device_class TEXT, viewport_bucket TEXT, geo_area TEXT, goal_event TEXT, created_at TEXT, archived_at TEXT, custom_data JSON);
 INSERT INTO events (id,custom_data) VALUES (1,'{"amount":1e2}'),(2,'{"amount":2.50}'),(3,'{"amount":1e999999}'),(4,'{"amount":true}'),(5,'{"amount":"12.5"}'),(6,'{"amount":1e0000002}');
 SQL;
             $sql .= "\n".$views."\nCREATE ROLE fixture_bi;\nGRANT SELECT(amount_number) ON analytics_custom_events_v1 TO fixture_bi;\n".$views;
@@ -594,7 +629,7 @@ SQL;
             $process = new Process([$python, '-c', <<<'PY'
 import json, sqlite3, sys
 db = sqlite3.connect(':memory:')
-db.execute('CREATE TABLE events (id INTEGER PRIMARY KEY, website_token TEXT, event_name TEXT, url TEXT, referrer TEXT, privacy_mode TEXT, device_class TEXT, viewport_bucket TEXT, geo_area TEXT, goal_event TEXT, created_at TEXT, archived_at TEXT, custom_data TEXT)')
+db.execute("CREATE TABLE events (id INTEGER PRIMARY KEY, website_token TEXT, event_name TEXT, url TEXT, referrer TEXT, privacy_mode TEXT, tracking_source TEXT DEFAULT 'tracker', device_class TEXT, viewport_bucket TEXT, geo_area TEXT, goal_event TEXT, created_at TEXT, archived_at TEXT, custom_data TEXT)")
 db.execute("INSERT INTO events(id, website_token, event_name, custom_data) VALUES (1, 'site-a', 'view', '{\"website_group\":\"spoofed\"}')")
 db.execute("INSERT INTO events(id, website_token, event_name, custom_data) VALUES (2, 'site-c', 'view', NULL)")
 for sql in json.load(sys.stdin).values():

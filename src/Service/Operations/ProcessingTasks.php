@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Operations;
 
+use App\Entities\Operations\TaskRecordRules;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
@@ -52,9 +53,7 @@ class ProcessingTasks
      */
     public function start(string $type, ?string $subject, TaskTrigger $trigger, \DateTimeImmutable $now, ?int $exclusiveForSeconds = null): ?int
     {
-        if (preg_match('/^[a-z][a-z0-9_]{0,62}$/D', $type) !== 1) {
-            throw new \InvalidArgumentException('A task type must be a short lowercase code.');
-        }
+        TaskRecordRules::assertType($type);
         $subject = AuditTrail::clean($subject, 191);
         $now = AuditTrail::utc($now);
         $lockKey = null;
@@ -83,15 +82,33 @@ class ProcessingTasks
     /** @param string|null $fingerprint what the run produced, at most 64 characters (see the class description) */
     public function succeed(int $id, \DateTimeImmutable $now, ?int $rowCount = null, ?string $details = null, ?string $externalId = null, ?string $fingerprint = null): void
     {
-        if ($fingerprint !== null && preg_match('/^[\x21-\x7e]{1,64}$/D', $fingerprint) !== 1) {
-            throw new \InvalidArgumentException('A task fingerprint must be 1-64 printable ASCII characters.');
-        }
+        TaskRecordRules::assertFingerprint($fingerprint);
         $this->finish($id, self::SUCCEEDED, $now, $rowCount, $details, $externalId, $fingerprint);
     }
 
     public function fail(int $id, \DateTimeImmutable $now, string $details, ?string $externalId = null): void
     {
         $this->finish($id, self::FAILED, $now, null, $details, $externalId, null);
+    }
+
+    /**
+     * Inserts a finished row that keeps its lock_key forever and writes no
+     * audit entry (used for deduplicating batches such as log_batch). Callers
+     * handle UniqueConstraintViolationException outside the transaction.
+     */
+    public function recordCompletedBatch(string $type, ?string $subject, string $lockKey, TaskTrigger $trigger, \DateTimeImmutable $now, int $rowCount, ?string $details = null, ?string $fingerprint = null): int
+    {
+        TaskRecordRules::assertType($type);
+        TaskRecordRules::assertLockKey($lockKey);
+        TaskRecordRules::assertFingerprint($fingerprint);
+        $utc = AuditTrail::utc($now);
+        $this->connection->insert(self::TABLE, [
+            'task_type' => $type, 'subject' => AuditTrail::clean($subject, 191), 'status' => self::SUCCEEDED,
+            'triggered_by' => $trigger->source, 'requested_by' => $trigger->requestedBy, 'lock_key' => $lockKey,
+            'started_at' => $utc, 'finished_at' => $utc, 'row_count' => $rowCount,
+            'details' => AuditTrail::clean($details, AuditTrail::DETAILS_MAX_LENGTH), 'fingerprint' => $fingerprint,
+        ], ['started_at' => Types::DATETIME_IMMUTABLE, 'finished_at' => Types::DATETIME_IMMUTABLE, 'row_count' => Types::BIGINT]);
+        return (int) $this->connection->lastInsertId();
     }
 
     /**
@@ -199,25 +216,17 @@ class ProcessingTasks
         $total = 0;
         do {
             $ids = array_map('intval', $this->connection->createQueryBuilder()
-                ->select('id')
-                ->from(self::TABLE)
-                ->where('id > :after')
-                ->andWhere('started_at < :cutoff')
+                ->select('id')->from(self::TABLE)
+                ->where('id > :after')->andWhere('started_at < :cutoff')
                 ->andWhere('(finished_at IS NULL OR finished_at < :cutoff)')
-                ->orderBy('id', 'ASC')
-                ->setMaxResults($batchSize)
+                ->orderBy('id', 'ASC')->setMaxResults($batchSize)
                 ->setParameter('after', $after, Types::BIGINT)
                 ->setParameter('cutoff', $cutoff, Types::DATETIME_IMMUTABLE)
-                ->executeQuery()
-                ->fetchFirstColumn());
-            if ($ids === []) {
-                break;
-            }
+                ->executeQuery()->fetchFirstColumn());
+            if ($ids === []) { break; }
             $after = max($ids);
             $removable = array_values(array_filter($ids, static fn (int $id): bool => !isset($keep[$id])));
-            if ($removable !== []) {
-                $total += $handle($removable);
-            }
+            if ($removable !== []) { $total += $handle($removable); }
         } while (count($ids) === $batchSize);
 
         return $total;
@@ -247,41 +256,22 @@ class ProcessingTasks
         $now = AuditTrail::utc($now);
         $details = AuditTrail::clean($details, AuditTrail::DETAILS_MAX_LENGTH);
         $affected = $this->connection->executeStatement(
-            'UPDATE '.self::TABLE.' SET status = :status, lock_key = NULL, finished_at = :now, row_count = :rows, external_id = :external, details = :details, fingerprint = :fingerprint'
-            .' WHERE id = :id AND status = :running',
+            'UPDATE '.self::TABLE.' SET status = :status, lock_key = NULL, finished_at = :now, row_count = :rows, external_id = :external, details = :details, fingerprint = :fingerprint WHERE id = :id AND status = :running',
             [
-                'status' => $status,
-                'now' => $now,
-                'rows' => $rowCount,
-                'external' => AuditTrail::clean($externalId, 191),
-                'details' => $details,
-                'fingerprint' => $fingerprint,
-                'id' => $id,
-                'running' => self::RUNNING,
+                'status' => $status, 'now' => $now, 'rows' => $rowCount,
+                'external' => AuditTrail::clean($externalId, 191), 'details' => $details,
+                'fingerprint' => $fingerprint, 'id' => $id, 'running' => self::RUNNING,
             ],
             ['now' => Types::DATETIME_IMMUTABLE, 'rows' => Types::BIGINT, 'id' => Types::BIGINT],
         );
-        if ((int) $affected !== 1) {
-            return;
-        }
-
-        $task = $this->connection->fetchAssociative(
-            'SELECT task_type, subject, requested_by FROM '.self::TABLE.' WHERE id = :id',
-            ['id' => $id],
-            ['id' => Types::BIGINT],
-        );
-        if ($task === false) {
-            return;
-        }
+        if ((int) $affected !== 1) { return; }
+        $task = $this->connection->fetchAssociative('SELECT task_type, subject, requested_by FROM '.self::TABLE.' WHERE id = :id', ['id' => $id], ['id' => Types::BIGINT]);
+        if ($task === false) { return; }
         $this->audit->record(
-            AuditTrail::CATEGORY_TASK,
-            (string) $task['task_type'],
-            $status,
-            $now,
+            AuditTrail::CATEGORY_TASK, (string) $task['task_type'], $status, $now,
             $task['subject'] === null ? null : (string) $task['subject'],
             $task['requested_by'] === null ? null : (string) $task['requested_by'],
-            $id,
-            $details,
+            $id, $details,
         );
     }
 
@@ -293,11 +283,9 @@ class ProcessingTasks
     private function task(array $row): array
     {
         return [
-            'id' => (int) $row['id'],
-            'task_type' => (string) $row['task_type'],
+            'id' => (int) $row['id'], 'task_type' => (string) $row['task_type'],
             'subject' => $row['subject'] === null ? null : (string) $row['subject'],
-            'status' => (string) $row['status'],
-            'triggered_by' => (string) $row['triggered_by'],
+            'status' => (string) $row['status'], 'triggered_by' => (string) $row['triggered_by'],
             'requested_by' => $row['requested_by'] === null ? null : (string) $row['requested_by'],
             'started_at' => $this->date($row['started_at']) ?? new \DateTimeImmutable('@0'),
             'finished_at' => $this->date($row['finished_at']),
@@ -310,13 +298,10 @@ class ProcessingTasks
 
     private function date(mixed $value): ?\DateTimeImmutable
     {
-        if ($value === null || $value === '') {
-            return null;
-        }
+        if ($value === null || $value === '') { return null; }
         $date = $value instanceof \DateTimeInterface
             ? \DateTimeImmutable::createFromInterface($value)
             : Type::getType(Types::DATETIME_IMMUTABLE)->convertToPHPValue($value, $this->connection->getDatabasePlatform());
-
         return $date === null ? null : new \DateTimeImmutable($date->format('Y-m-d H:i:s.u'), new \DateTimeZone('UTC'));
     }
 }

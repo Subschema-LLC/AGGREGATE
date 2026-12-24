@@ -56,7 +56,7 @@ final class DataLifecycleSection extends AbstractSection
         $this->assertKnown($changes);
         $overridden = array_values(array_intersect(array_keys($changes), $this->environmentOverrides()));
         $changes = array_diff_key($changes, array_flip($overridden));
-        $validated = AnalyticsDataLifecyclePolicy::validate([...$this->policy->toArray(), ...$changes]);
+        $validated = AnalyticsDataLifecyclePolicy::validate([...$this->policy->configuredValues(), ...$changes]);
         if (!$check && $changes !== []) {
             $this->config->setMany(array_intersect_key($validated, $changes));
         }

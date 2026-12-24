@@ -149,6 +149,9 @@ final class ServerRoleTest extends TestCase
         self::assertContains('App\\Controller\\ReceiveController', $controllers['routes_collection.yaml']);
         self::assertSame(['App\\Controller\\HomeController', 'App\\Controller\\ReportingApiController', 'App\\Controller\\McpController', 'App\\Controller\\ClusterConfigController'], $controllers['routes_admin_api.yaml']);
         self::assertSame([], ServerRole::controllersInRouteFile($config.'missing.yaml'));
+        // The log keys are in config/secrets, which only the administration server has.
+        self::assertStringContainsString('LogReceiveController.php', (string) file_get_contents($config.'routes_admin_api.yaml'));
+        self::assertStringNotContainsString('LogReceiveController.php', (string) file_get_contents($config.'routes_collection.yaml'));
         self::assertNotContains('App\\Controller\\McpAuthorizeController', array_merge(...array_values($controllers)),
             'MCP consent needs a dashboard session, so it stays in routes_dashboard.yaml.');
     }

@@ -113,6 +113,12 @@ name for a property of its own, incoming values other than the six codes are
 now stripped (all of them while query persistence is off); rename the property
 and plan a reporting migration before upgrading.
 
+`tracking_source` is a built-in reporting column from this version. If an earlier
+model gave a property, or the website group, a reporting column of that name, the
+property is still collected but the views leave its column out, and the update
+says so. Give it another column name, then run
+`php bin/console app:analytics:views:regenerate --force`.
+
 ## Optional page depth
 
 Enable **Data model → Page depth → Include page depth on all events**, or merge

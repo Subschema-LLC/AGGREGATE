@@ -45,6 +45,13 @@ class FeatureFlags
             'enabled' => false,
             'hide_from_navigation' => true,
         ],
+        'log_ingestion' => [
+            'label' => 'Log ingestion',
+            'description' => 'Import automated requests from server or CDN access logs as anonymous events with tracking_source "log". When off, log imports are refused.',
+            'enabled' => false,
+            'hide_from_navigation' => true,
+            'navigation' => false,
+        ],
     ];
 
     private const OPTIONS = ['enabled', 'hide_from_navigation'];

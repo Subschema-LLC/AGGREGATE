@@ -212,6 +212,12 @@ GET /api/v1/views/bi_anonymous_daily_rollup_v1?group=event_day&filter[event_name
   conditions, which is not the same as nothing happening. Use
   [`bi_anonymous_coverage_v1`](BI-CONNECTION.md#bi_anonymous_coverage_v1) to
   see how complete each day is.
+- **Filter `tracking_source` when totaling events.** Once
+  [access-log ingestion](LOG-INGESTION.md) is enabled, automated log requests
+  appear in the event views with `tracking_source = 'log'` (and `log_*` event
+  names). Page-view queries (`filter[event_name]=view`) are unaffected, but a
+  total across all events rises unless you filter `filter[tracking_source]=tracker`.
+  Never add `tracker` and `log` counts together.
 
 Grouping saves downloading every hourly or daily row to add them up yourself,
 and it is how AI assistants total results.

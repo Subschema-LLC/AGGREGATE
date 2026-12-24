@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Entities\DataModel\LaterReservedColumns;
 use Symfony\Component\Yaml\Yaml;
 
 /** The deployment's shareable contract for custom properties and URL attribution. */
@@ -79,11 +80,10 @@ class CustomDataSettings
         ],
     ];
     public const RESERVED_COLUMNS = [
-        'id', 'website_token', 'event_name', 'page_path', 'referrer_channel', 'privacy_mode',
-        'device_class', 'viewport_bucket', 'geo_area', 'goal_event', 'created_at', 'archived_at',
-        'url', 'referrer', 'screen_width', 'visitor_id', 'session_id', 'consent_state',
-        'custom_data', 'generalized_user_agent', 'event_hour', 'event_day', 'event_count',
-        'page_group', 'detail_level', 'view_name', 'coverage_band', 'geo_level', 'consent_mode',
+        'id', 'website_token', 'event_name', 'page_path', 'referrer_channel', 'privacy_mode', 'device_class', 'viewport_bucket',
+        'geo_area', 'goal_event', 'created_at', 'archived_at', 'url', 'referrer', 'screen_width', 'visitor_id',
+        'session_id', 'consent_state', 'custom_data', 'generalized_user_agent', 'event_hour', 'event_day', 'event_count', 'page_group',
+        'detail_level', 'view_name', 'coverage_band', 'geo_level', 'consent_mode', 'tracking_source',
     ];
 
     public function __construct(private readonly AggregateConfigLoader $config)
@@ -151,7 +151,7 @@ class CustomDataSettings
         $this->config->assertHealthy();
         $defaults = self::defaults();
         $raw = $this->config->all();
-        $properties = array_key_exists(self::PROPERTIES_KEY, $raw) ? $raw[self::PROPERTIES_KEY] : $defaults[self::PROPERTIES_KEY];
+        $properties = LaterReservedColumns::without(array_key_exists(self::PROPERTIES_KEY, $raw) ? $raw[self::PROPERTIES_KEY] : $defaults[self::PROPERTIES_KEY]);
         // A replacement model can omit UTMs entirely. Default capture only
         // includes UTM properties that the replacement model still defines.
         $defaultMappings = is_array($properties)

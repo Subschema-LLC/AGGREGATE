@@ -44,6 +44,9 @@ class AnalyticsArchiveEvent
     #[ORM\Column(name: 'viewport_bucket', type: 'string', length: 20)]
     private string $viewportBucket;
 
+    #[ORM\Column(name: 'tracking_source', type: 'string', length: 20, options: ['default' => 'tracker'])]
+    private string $trackingSource;
+
     #[ORM\Column(name: 'event_count', type: 'bigint')]
     private string $eventCount;
 }

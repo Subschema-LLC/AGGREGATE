@@ -265,6 +265,7 @@ environments:
     analytics_retention_enabled: false
     analytics_anonymous_retention_days: 365
     analytics_enhanced_retention_days: 90
+    analytics_log_retention_days: 90
     analytics_archive_retention_days: 730
     analytics_maintenance_batch_size: 1000
     processing_tasks_retention_days: 90
@@ -309,6 +310,7 @@ environments:
     analytics_retention_enabled: false
     analytics_anonymous_retention_days: 365
     analytics_enhanced_retention_days: 90
+    analytics_log_retention_days: 90
     analytics_archive_retention_days: 730
     analytics_maintenance_batch_size: 1000
     processing_tasks_retention_days: 90
@@ -352,6 +354,7 @@ environments:
     analytics_retention_enabled: false
     analytics_anonymous_retention_days: 365
     analytics_enhanced_retention_days: 90
+    analytics_log_retention_days: 90
     analytics_archive_retention_days: 730
     analytics_maintenance_batch_size: 1000
     processing_tasks_retention_days: 90
@@ -632,6 +635,10 @@ environments:
 #
 # analytics_enhanced_retention_days (optional, default: 90; range: 1..36500)
 #   Retention period for enhanced raw event rows.
+#
+# analytics_log_retention_days (optional, default: 90; range: 1..36500)
+#   Retention period for raw rows imported from access logs. When unset, the
+#   default moves to fit inside the archive-after and archive periods.
 #
 # analytics_archive_retention_days (optional, default: 730; range: 1..36500)
 #   Retention period for private archived aggregate cells.

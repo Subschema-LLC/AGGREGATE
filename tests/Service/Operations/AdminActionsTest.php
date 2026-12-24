@@ -119,6 +119,8 @@ final class AdminActionsTest extends TestCase
         yield 'delete a permission group' => ['app:permission-groups', ['action' => 'delete', '--id' => 'editors'], $end('users', 'permission_group_deleted', 'editors')];
         yield 'list groups' => ['app:website-scopes', ['action' => 'list'], null];
         yield 'remove the reporting database' => ['app:reporting-database:configure', ['--remove' => true], $end('integrations', 'reporting_database_connection_removed')];
+        yield 'create a log key' => ['app:traffic:log-key:create', ['--name' => 'Logpush', '--website' => 'not-recorded'], $end('integrations', 'log_key_created', 'Logpush')];
+        yield 'revoke a log key' => ['app:traffic:log-key:revoke', ['id' => '3f9a1c2e'], $end('integrations', 'log_key_revoked', '3f9a1c2e')];
         yield 'show the reporting timezone' => ['app:analytics:reporting-timezone', [], null];
         yield 'set the reporting timezone' => ['app:analytics:reporting-timezone', ['timezone' => 'America/Chicago'], $end('settings', 'reporting_timezone_saved')];
         yield 'regenerate views' => ['app:analytics:views:regenerate', [], $end('operations', 'reporting_views_regenerated')];

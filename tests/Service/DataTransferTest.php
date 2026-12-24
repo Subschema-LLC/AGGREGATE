@@ -421,6 +421,7 @@ final class DataTransferTest extends TestCase
             'referrer' => 'search',
             'generalized_user_agent' => null,
             'privacy_mode' => 'anonymous',
+            'tracking_source' => 'tracker',
             'device_class' => 'desktop',
             'viewport_bucket' => 'large',
             'geo_area' => 'country:US',
@@ -446,6 +447,7 @@ final class DataTransferTest extends TestCase
             'referrer' => 'https://example.com/from',
             'generalized_user_agent' => 'Chrome',
             'privacy_mode' => 'enhanced',
+            'tracking_source' => 'tracker',
             'device_class' => 'desktop',
             'viewport_bucket' => 'large',
             'geo_area' => null,
@@ -473,6 +475,7 @@ final class DataTransferTest extends TestCase
             'referrer_channel' => 'search',
             'device_class' => 'desktop',
             'viewport_bucket' => 'large',
+            'tracking_source' => 'tracker',
             'event_count' => '3',
         ];
     }

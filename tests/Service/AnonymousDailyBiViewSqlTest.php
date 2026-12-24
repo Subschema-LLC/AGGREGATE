@@ -196,16 +196,16 @@ final class AnonymousDailyBiViewSqlTest extends TestCase
         $process = new \Symfony\Component\Process\Process([$python, '-c', <<<'PY'
 import datetime, json, sqlite3, sys
 db = sqlite3.connect(':memory:')
-db.execute('CREATE TABLE events (id INTEGER PRIMARY KEY, website_token TEXT, created_at TEXT, event_name TEXT, url TEXT, referrer TEXT, device_class TEXT, viewport_bucket TEXT, privacy_mode TEXT, archived_at TEXT, goal_event TEXT, geo_area TEXT)')
-db.execute('CREATE TABLE analytics_archive_events (website_token TEXT, event_hour TEXT, event_name TEXT, page_path TEXT, referrer_channel TEXT, device_class TEXT, viewport_bucket TEXT, privacy_mode TEXT, event_count INTEGER)')
+db.execute("CREATE TABLE events (id INTEGER PRIMARY KEY, website_token TEXT, created_at TEXT, event_name TEXT, url TEXT, referrer TEXT, device_class TEXT, viewport_bucket TEXT, privacy_mode TEXT, tracking_source TEXT DEFAULT 'tracker', archived_at TEXT, goal_event TEXT, geo_area TEXT)")
+db.execute("CREATE TABLE analytics_archive_events (website_token TEXT, event_hour TEXT, event_name TEXT, page_path TEXT, referrer_channel TEXT, device_class TEXT, viewport_bucket TEXT, privacy_mode TEXT, tracking_source TEXT DEFAULT 'tracker', event_count INTEGER)")
 db.execute('CREATE TABLE analytics_archive_goals (website_token TEXT, event_day TEXT, goal_event TEXT, privacy_mode TEXT, event_count INTEGER)')
 db.execute('CREATE TABLE analytics_archive_geo_events (website_token TEXT, event_day TEXT, event_name TEXT, geo_area TEXT, privacy_mode TEXT, event_count INTEGER)')
 yesterday = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=1)).strftime('%Y-%m-%d')
 hour = yesterday + ' 10:00:00'
-db.execute("INSERT INTO analytics_archive_events VALUES ('site-a', ?, 'view', '/', 'direct', 'desktop', 'large', 'anonymous', 6)", (hour,))
-db.execute("INSERT INTO analytics_archive_events VALUES ('site-b', ?, 'view', '/', 'direct', 'desktop', 'large', 'anonymous', 8)", (hour,))
-db.execute("INSERT INTO analytics_archive_events VALUES ('site-c', ?, 'view', '/', 'direct', 'desktop', 'large', 'anonymous', 5)", (hour,))
-db.execute("INSERT INTO analytics_archive_events VALUES ('site-small', ?, 'view', '/', 'direct', 'desktop', 'large', 'anonymous', 3)", (hour,))
+db.execute("INSERT INTO analytics_archive_events VALUES ('site-a', ?, 'view', '/', 'direct', 'desktop', 'large', 'anonymous', 'tracker', 6)", (hour,))
+db.execute("INSERT INTO analytics_archive_events VALUES ('site-b', ?, 'view', '/', 'direct', 'desktop', 'large', 'anonymous', 'tracker', 8)", (hour,))
+db.execute("INSERT INTO analytics_archive_events VALUES ('site-c', ?, 'view', '/', 'direct', 'desktop', 'large', 'anonymous', 'tracker', 5)", (hour,))
+db.execute("INSERT INTO analytics_archive_events VALUES ('site-small', ?, 'view', '/', 'direct', 'desktop', 'large', 'anonymous', 'tracker', 3)", (hour,))
 db.execute("INSERT INTO analytics_archive_goals VALUES ('site-a', ?, 'signup', 'anonymous', 5)", (yesterday,))
 db.execute("INSERT INTO analytics_archive_geo_events VALUES ('site-b', ?, 'view', 'country:US', 'anonymous', 12)", (yesterday,))
 for sql in json.load(sys.stdin):

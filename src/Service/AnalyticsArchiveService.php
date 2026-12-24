@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Entities\Archive\ArchiveCellKey;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
@@ -144,6 +145,7 @@ final class AnalyticsArchiveService
                 'url',
                 'referrer',
                 'privacy_mode',
+                'tracking_source',
                 'device_class',
                 'viewport_bucket',
                 'geo_area',
@@ -179,22 +181,12 @@ final class AnalyticsArchiveService
         $ids = [];
 
         foreach ($rows as $row) {
-            $createdAt = $this->dateTime($row['created_at'] ?? null);
+            $createdAt = ArchiveCellKey::utcDateTime($row['created_at'] ?? null);
             $eventHour = $createdAt->setTime((int) $createdAt->format('G'), 0, 0);
             $eventDay = $createdAt->setTime(0, 0, 0);
             $ids[] = (int) $row['id'];
 
-            $eventDimensions = [
-                'website_token' => (string) $row['website_token'],
-                'event_hour' => $eventHour,
-                'privacy_mode' => (string) $row['privacy_mode'],
-                'event_name' => (string) $row['event_name'],
-                'page_path' => (string) $row['url'],
-                'referrer_channel' => $row['referrer'] === null ? 'unknown' : (string) $row['referrer'],
-                'device_class' => (string) $row['device_class'],
-                'viewport_bucket' => (string) $row['viewport_bucket'],
-            ];
-            $this->incrementCell($eventCells, 'events', $eventDimensions);
+            $this->incrementCell($eventCells, 'events', ArchiveCellKey::eventDimensions($row, $eventHour));
 
             if ($row['goal_event'] !== null) {
                 $goalDimensions = [
@@ -227,26 +219,11 @@ final class AnalyticsArchiveService
      */
     private function incrementCell(array &$cells, string $dataset, array $dimensions): void
     {
-        $cellKey = $this->cellKey($dataset, $dimensions);
+        $cellKey = ArchiveCellKey::compute($dataset, $dimensions);
         if (!isset($cells[$cellKey])) {
             $cells[$cellKey] = ['dimensions' => $dimensions, 'count' => 0];
         }
         ++$cells[$cellKey]['count'];
-    }
-
-    /** @param array<string, mixed> $dimensions */
-    private function cellKey(string $dataset, array $dimensions): string
-    {
-        $canonical = [];
-        foreach ($dimensions as $name => $value) {
-            $canonical[$name] = $value instanceof \DateTimeInterface
-                ? \DateTimeImmutable::createFromInterface($value)
-                    ->setTimezone(new \DateTimeZone(self::UTC))
-                    ->format('Y-m-d H:i:s')
-                : $value;
-        }
-
-        return hash('sha256', $dataset."\0".json_encode($canonical, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
     }
 
     /** @param array<string, array{dimensions: array<string, mixed>, count: int}> $cells */
@@ -266,6 +243,7 @@ final class AnalyticsArchiveService
                 'referrer_channel' => Types::TEXT,
                 'device_class' => Types::STRING,
                 'viewport_bucket' => Types::STRING,
+                'tracking_source' => Types::STRING,
             ];
             $updated = $this->connection->executeStatement(<<<'SQL'
 UPDATE analytics_archive_events
@@ -279,6 +257,7 @@ WHERE cell_key = :cell_key
   AND referrer_channel = :referrer_channel
   AND device_class = :device_class
   AND viewport_bucket = :viewport_bucket
+  AND tracking_source = :tracking_source
 SQL, $parameters, $types);
 
             if ((int) $updated === 0) {
@@ -390,20 +369,5 @@ SQL, $parameters, $types);
                 $table,
             ), previous: $e);
         }
-    }
-
-    private function dateTime(mixed $value): \DateTimeImmutable
-    {
-        if ($value instanceof \DateTimeImmutable) {
-            return $value->setTimezone(new \DateTimeZone(self::UTC));
-        }
-        if ($value instanceof \DateTimeInterface) {
-            return \DateTimeImmutable::createFromInterface($value)->setTimezone(new \DateTimeZone(self::UTC));
-        }
-        if (!is_string($value) || $value === '') {
-            throw new \RuntimeException('An event has an invalid archive timestamp.');
-        }
-
-        return new \DateTimeImmutable($value, new \DateTimeZone(self::UTC));
     }
 }

@@ -19,7 +19,7 @@ MariaDB anonymous collection that headroom is small.
 | Server | Example private address | Public | Runs |
 | --- | --- | --- | --- |
 | Database | `10.0.0.5` | No | MariaDB, MySQL or PostgreSQL |
-| Administration | `10.0.0.10` | `admin.example.com` | Aggregate (`administration`): dashboard, setup, updates, the scheduled task |
+| Administration | `10.0.0.10` | `admin.example.com` | Aggregate (`administration`): dashboard, setup, updates, the scheduled task, [pushed access logs](LOG-INGESTION.md) |
 | Collection | `10.0.0.11`, `10.0.0.12` | No | Aggregate (`collection`): `/api/receive` and the scripts |
 | Worker (optional) | `10.0.0.21` | No | Aggregate (`worker`): queue consumers |
 | Balancer | `10.0.0.2` | `collect.example.com` | Nginx or Caddy only |

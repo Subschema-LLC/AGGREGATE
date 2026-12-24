@@ -198,7 +198,8 @@ filter on `mobile` and report "Mobile". It ends with notes on reading the view.
 
 The result has the rows, the columns, `has_more` and `next_offset` for the next
 page. For the event views it adds a coverage summary for the days asked about,
-or a reminder to check coverage when no days were given.
+or a reminder to check coverage when no days were given. Access-log rows, when there
+are any, are summarized apart from tracked ones.
 
 Grouping sums released rows only. The view has already withheld small cells,
 so a sum never contains them, and a grouped total with nothing released is
@@ -215,8 +216,8 @@ type and bound, never written into SQL.
 ```
 
 For `bi_anonymous_events_v1`, `bi_anonymous_daily_v1` or
-`bi_anonymous_daily_rollup_v1`, returns one row per website and day with the
-share of that day's events, anonymous and consented, the view releases: `90-100`, `50-90`,
+`bi_anonymous_daily_rollup_v1`, returns one row per website, day and
+`tracking_source` with the share of that day's events, anonymous and consented, the view releases: `90-100`, `50-90`,
 `10-50` or `0-10` percent. Days with too little traffic for a band are left
 out; they may be entirely withheld. It reads `bi_anonymous_coverage_v1`, so the
 credential needs that view too. At most 366 days per call.
@@ -238,6 +239,12 @@ resource and in each view's notes. They are the same rules as for
 
 - **`event_count` counts events**, such as page views, interactions and goal
   occurrences. It never counts people, visits or sessions.
+- **Keep `tracking_source` separate.** When
+  [access-log ingestion](LOG-INGESTION.md) is enabled, automated log requests
+  appear with `tracking_source = 'log'` and `log_*` event names. Page-view
+  queries (`event_name = 'view'`) stay unchanged, but totals across all events
+  include log rows unless filtered to `tracking_source = 'tracker'`. Never add
+  `tracker` and `log` rows together.
 - **A missing row means withheld or not complete yet, never zero.** Small
   counts are withheld for privacy, and the current hour and day are never
   included.

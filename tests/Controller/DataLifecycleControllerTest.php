@@ -42,6 +42,7 @@ final class DataLifecycleControllerTest extends TestCase
         AnalyticsDataLifecyclePolicy::KEY_RETENTION_ENABLED,
         AnalyticsDataLifecyclePolicy::KEY_ANONYMOUS_RETENTION_DAYS,
         AnalyticsDataLifecyclePolicy::KEY_ENHANCED_RETENTION_DAYS,
+        AnalyticsDataLifecyclePolicy::KEY_LOG_RETENTION_DAYS,
         AnalyticsDataLifecyclePolicy::KEY_ARCHIVE_RETENTION_DAYS,
         AnalyticsDataLifecyclePolicy::KEY_MAINTENANCE_BATCH_SIZE,
         AnalyticsDataLifecyclePolicy::KEY_AUDIT_TRAIL_RETENTION_DAYS,
@@ -184,6 +185,7 @@ final class DataLifecycleControllerTest extends TestCase
             AnalyticsDataLifecyclePolicy::KEY_RETENTION_ENABLED => true,
             AnalyticsDataLifecyclePolicy::KEY_ANONYMOUS_RETENTION_DAYS => 400,
             AnalyticsDataLifecyclePolicy::KEY_ENHANCED_RETENTION_DAYS => 180,
+            AnalyticsDataLifecyclePolicy::KEY_LOG_RETENTION_DAYS => 150,
             AnalyticsDataLifecyclePolicy::KEY_ARCHIVE_RETENTION_DAYS => 800,
             AnalyticsDataLifecyclePolicy::KEY_MAINTENANCE_BATCH_SIZE => 2500,
             AnalyticsDataLifecyclePolicy::KEY_AUDIT_TRAIL_RETENTION_DAYS => 0,
@@ -235,6 +237,10 @@ final class DataLifecycleControllerTest extends TestCase
         yield 'raw data could be deleted before it is archived' => [array_replace($valid, [
             AnalyticsDataLifecyclePolicy::KEY_ARCHIVE_AFTER_DAYS => '401',
             AnalyticsDataLifecyclePolicy::KEY_ANONYMOUS_RETENTION_DAYS => '400',
+        ])];
+
+        yield 'access-log rows could be deleted before they are archived' => [array_replace($valid, [
+            AnalyticsDataLifecyclePolicy::KEY_LOG_RETENTION_DAYS => '119',
         ])];
     }
 
@@ -382,6 +388,7 @@ final class DataLifecycleControllerTest extends TestCase
             AnalyticsDataLifecyclePolicy::KEY_RETENTION_ENABLED => false,
             AnalyticsDataLifecyclePolicy::KEY_ANONYMOUS_RETENTION_DAYS => 365,
             AnalyticsDataLifecyclePolicy::KEY_ENHANCED_RETENTION_DAYS => 90,
+            AnalyticsDataLifecyclePolicy::KEY_LOG_RETENTION_DAYS => 90,
             AnalyticsDataLifecyclePolicy::KEY_ARCHIVE_RETENTION_DAYS => 730,
             AnalyticsDataLifecyclePolicy::KEY_MAINTENANCE_BATCH_SIZE => 1000,
             AnalyticsDataLifecyclePolicy::KEY_AUDIT_TRAIL_RETENTION_DAYS => 365,
@@ -407,6 +414,7 @@ final class DataLifecycleControllerTest extends TestCase
             AnalyticsDataLifecyclePolicy::KEY_RETENTION_ENABLED => '1',
             AnalyticsDataLifecyclePolicy::KEY_ANONYMOUS_RETENTION_DAYS => '400',
             AnalyticsDataLifecyclePolicy::KEY_ENHANCED_RETENTION_DAYS => '180',
+            AnalyticsDataLifecyclePolicy::KEY_LOG_RETENTION_DAYS => '150',
             AnalyticsDataLifecyclePolicy::KEY_ARCHIVE_RETENTION_DAYS => '800',
             AnalyticsDataLifecyclePolicy::KEY_MAINTENANCE_BATCH_SIZE => '2500',
             AnalyticsDataLifecyclePolicy::KEY_AUDIT_TRAIL_RETENTION_DAYS => '0',
