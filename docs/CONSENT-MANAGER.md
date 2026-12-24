@@ -963,7 +963,8 @@ What is not kept:
 
 - anything about a visitor: no address, browser, time of a visit or choice;
 - the privacy request form's service keys (GRANT's site key and the Formspree form
-  ID), so changing only a key adds no version; and
+  ID), so changing only a key adds no version;
+- the [tracker check](#tracker-check)'s settings, which only testers see; and
 - who made a change. The [audit trail](AUDIT-TRAIL.md) records that, by setting name.
 
 Know its limits before you rely on it:
