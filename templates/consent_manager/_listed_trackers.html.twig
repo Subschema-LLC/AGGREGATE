@@ -1,0 +1,44 @@
+{# Trackers and cookies listed by hand, on the Tracker list tab. #}
+{% set guide = docs_url('tracking.consent-manager') %}
+<div class="box"><fieldset class="consent-settings-fieldset">
+    <legend class="title is-5">Trackers and cookies you list yourself</legend>
+    <p class="help mb-4">Optional. For tags these settings cannot see, such as those in a Google Tag Manager container. A row only lists a tracker; it does not load or hold back a script. One row per line, with | between its columns.{% if guide %} <a href="{{ guide }}#trackers-and-cookies-you-list-yourself" target="_blank" rel="noopener noreferrer">More in the consent manager guide<span class="is-sr-only"> (opens in a new tab)</span></a>{% endif %}</p>
+    <div class="field">
+        <label class="label" for="consent-trackers">Trackers</label>
+        <div class="control"><textarea class="textarea is-family-monospace" id="consent-trackers" name="trackers" rows="4" spellcheck="false" placeholder="google-analytics" aria-describedby="consent-trackers-help">{{ form.trackers }}</textarea></div>
+        <p class="help" id="consent-trackers-help">Name | category | policy link (optional), for example <code>Chat widget | functional | https://example.com/privacy</code>. For a built-in vendor, its ID alone is enough: {% for vendor in tracker_vendors %}<code>{{ vendor }}</code>{% if not loop.last %}, {% endif %}{% endfor %}. Use the category <code>necessary</code> for a tracker that waits for no choice.</p>
+    </div>
+    <div class="field">
+        <label class="label" for="consent-declaration">Cookies and similar storage</label>
+        <div class="control"><textarea class="textarea is-family-monospace" id="consent-declaration" name="declaration" rows="6" spellcheck="false" placeholder="_ga | Google Analytics | analytics | Counts visits | 2 years" aria-describedby="consent-declaration-help">{{ form.declaration }}</textarea></div>
+        <p class="help" id="consent-declaration-help">Name | provider | category | purpose | duration. The tracker list shows them by category. To show them as a table on your own page, add <code>&lt;div data-aggregate-cookie-declaration&gt;&lt;/div&gt;</code> where the banner loads. Nothing scans the website, so the table is as complete as these rows.</p>
+    </div>
+    <div class="columns is-multiline">
+        {% for key, label in {tracker_list_cookies: 'Heading above a category’s cookies', tracker_list_policy: 'Link to a tracker’s policy', declaration_caption: 'Table caption', declaration_name: 'Name column', declaration_provider: 'Provider column', declaration_category: 'Category column', declaration_purpose: 'Purpose column', declaration_duration: 'Duration column', declaration_necessary: 'The necessary category'} %}
+            <div class="column is-half">
+                <label class="label" for="consent-text-{{ key }}">{{ label }}</label>
+                <div class="control"><input class="input" id="consent-text-{{ key }}" name="text[{{ key }}]" value="{{ form.text[key] }}" placeholder="{{ default_text[key] }}" maxlength="120" data-default="{{ default_text[key] }}"></div>
+            </div>
+        {% endfor %}
+    </div>
+</fieldset></div>
+<div class="box"><fieldset class="consent-settings-fieldset">
+    <legend class="title is-5">Tracker check</legend>
+    <p class="help mb-4">Optional. A console report for testers of the scripts, requests and cookies on a page that these settings do not list. Open a page with <code>?check_trackers=</code> and the value below, before any <code>#</code>, and look in the browser console. Visitors without the value in the address see and run nothing more. It covers the pages you open, in one browser: it is not a scan, and finding nothing does not mean there is nothing.{% if guide %} <a href="{{ guide }}#tracker-check" target="_blank" rel="noopener noreferrer">Tracker check in the consent manager guide<span class="is-sr-only"> (opens in a new tab)</span></a>{% endif %}</p>
+    <div class="field">
+        <label class="label" for="consent-tracker-check-value">Value that starts the check</label>
+        <div class="control"><input class="input" id="consent-tracker-check-value" name="tracker_check[value]" value="{{ form.tracker_check.value }}" maxlength="64" autocomplete="off" spellcheck="false" aria-describedby="consent-tracker-check-value-help"></div>
+        <p class="help" id="consent-tracker-check-value-help">Letters, digits, - and _. Leave empty to turn the check off. It is not a secret: anyone can read it in the banner script.</p>
+    </div>
+    {% for key, field in {
+        site_hosts: ['Your other addresses', 'One host per line, such as cdn.example.com. The check treats them as this website’s own.'],
+        expected: ['Addresses that need no listing', 'One host per line, with an optional path start, such as a font or video service you know about.'],
+        match: ['Addresses and cookies of a listed tracker', 'Tracker name | hosts | cookies, with commas between several, for example Chat widget | chat.example.net | chat_*. It tells the check what belongs to a tracker you list above.'],
+    } %}
+        <div class="field">
+            <label class="label" for="consent-tracker-check-{{ key }}">{{ field[0] }}</label>
+            <div class="control"><textarea class="textarea is-family-monospace" id="consent-tracker-check-{{ key }}" name="tracker_check[{{ key }}]" rows="2" spellcheck="false" aria-describedby="consent-tracker-check-{{ key }}-help">{{ form.tracker_check[key] }}</textarea></div>
+            <p class="help" id="consent-tracker-check-{{ key }}-help">{{ field[1] }}</p>
+        </div>
+    {% endfor %}
+</fieldset></div>

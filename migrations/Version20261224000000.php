@@ -4,95 +4,55 @@ declare(strict_types=1);
 
 namespace DoctrineMigrations;
 
-use App\Integrations\BiDisclosure\YamlConsentedTrafficSplits;
-use App\Service\AggregateConfigLoader;
-use App\Service\AnalyticsPrivacySettings;
-use App\Service\AnonymousBiViewManager;
-use App\Service\BiPageGroups;
-use App\Service\CustomDataSettings;
-use App\Service\ReportingTimezone;
-use App\Service\WebsiteScopeCatalog;
-use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Schema\Schema;
+use Doctrine\DBAL\Schema\Table;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\Migrations\AbstractMigration;
 
 /**
- * Adds tracking_source (default 'tracker') to events and
- * analytics_archive_events, then rebuilds the bi_anonymous_* views so the
- * hourly, daily, roll-up and coverage views carry tracking_source last.
+ * Adds the consent banner history: one row per version of each website's
+ * banner with the time it was first served, and one row per banner script any
+ * version used. The tables start empty, because past banners were never kept.
  */
 final class Version20261224000000 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return 'Add tracking_source to events and analytics_archive_events and rebuild BI views';
-    }
-
-    public function isTransactional(): bool
-    {
-        return !($this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform);
+        return 'Add consent_banner_history and consent_banner_scripts, a dated copy of each consent banner';
     }
 
     public function up(Schema $schema): void
     {
-        foreach (['events', 'analytics_archive_events'] as $tableName) {
-            if (!$schema->hasTable($tableName)) {
-                continue;
-            }
-            $table = $schema->getTable($tableName);
-            if ($table->hasColumn('tracking_source')) {
-                continue;
-            }
-            $table->addColumn('tracking_source', 'string', [
-                'length' => 20,
-                'default' => 'tracker',
-                'notnull' => true,
-            ]);
-        }
+        $history = $schema->createTable('consent_banner_history');
+        self::utf8mb4($history);
+        $history->addColumn('id', Types::BIGINT, ['autoincrement' => true]);
+        $history->addColumn('site_id', Types::STRING, ['length' => 24]);
+        $history->addColumn('banner', Types::STRING, ['length' => 16]);
+        $history->addColumn('first_served_at', Types::DATETIME_IMMUTABLE);
+        $history->addColumn('website', Types::STRING, ['length' => 255]);
+        $history->addColumn('release_version', Types::STRING, ['length' => 64]);
+        $history->addColumn('fingerprint', Types::STRING, ['length' => 64]);
+        $history->addColumn('settings', Types::TEXT, ['notnull' => false]);
+        $history->addColumn('script_hash', Types::STRING, ['length' => 64, 'notnull' => false]);
+        $history->setPrimaryKey(['id']);
+        $history->addIndex(['site_id', 'banner', 'id'], 'IDX_CONSENT_BANNER_SITE');
 
-        $this->rebuildBiViews();
+        $scripts = $schema->createTable('consent_banner_scripts');
+        self::utf8mb4($scripts);
+        $scripts->addColumn('script_hash', Types::STRING, ['length' => 64]);
+        $scripts->addColumn('content', Types::TEXT);
+        $scripts->setPrimaryKey(['script_hash']);
     }
 
     public function down(Schema $schema): void
     {
-        foreach (['events', 'analytics_archive_events'] as $tableName) {
-            if (!$schema->hasTable($tableName)) {
-                continue;
-            }
-            $table = $schema->getTable($tableName);
-            if ($table->hasColumn('tracking_source')) {
-                $table->dropColumn('tracking_source');
-            }
-        }
+        $schema->dropTable('consent_banner_history');
+        $schema->dropTable('consent_banner_scripts');
     }
 
-    private function rebuildBiViews(): void
+    private static function utf8mb4(Table $table): void
     {
-        $projectDir = dirname(__DIR__);
-        $environment = $_SERVER['APP_ENV'] ?? $_ENV['APP_ENV'] ?? 'prod';
-        $environment = is_string($environment) ? $environment : 'prod';
-        try {
-            $config = new AggregateConfigLoader($projectDir, $environment);
-            $minimums = (new AnalyticsPrivacySettings($config))->getMinimumCellCounts();
-            $views = new AnonymousBiViewManager(
-                $this->connection,
-                new BiPageGroups($config),
-                new ReportingTimezone($config),
-                null,
-                new CustomDataSettings($config),
-                new WebsiteScopeCatalog($projectDir, $environment),
-                new YamlConsentedTrafficSplits($config),
-            );
-            $statements = $views->previewSql($minimums['anonymous'], $minimums['geo']);
-        } catch (\Throwable $e) {
-            $this->write('The BI views were left as they were, because their configuration could not be compiled: '
-                .$e->getMessage().' Fix it, then run php bin/console app:analytics:bi-views:regenerate.');
-
-            return;
-        }
-
-        foreach ($statements as $statement) {
-            $this->addSql($statement);
-        }
+        $table->addOption('charset', 'utf8mb4');
+        $table->addOption('collation', 'utf8mb4_unicode_ci');
     }
 }

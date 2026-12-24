@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entities\ConsentManager\ConsentManagers;
+use App\Entities\ConsentManager\ConsentTrackerVendors;
 use App\Features\ConsentManager\SaveConsentManager\SaveConsentManager;
 use App\Service\AggregateConfigLoader;
 use App\Service\ConsentAppearance;
@@ -101,7 +102,7 @@ final class ConsentManagerController extends AbstractController
             'layouts' => ConsentManagerForm::LAYOUT_LABELS,
             'max_external_tags' => ConsentAppearance::MAX_EXTERNAL_TAGS,
             'request_kinds' => ConsentManagerForm::REQUEST_KIND_LABELS, 'request_providers' => ConsentManagerForm::REQUEST_PROVIDER_LABELS,
-            'tracker_groups' => $trackerGroups,
+            'tracker_groups' => $trackerGroups, 'tracker_vendors' => array_keys(ConsentTrackerVendors::VENDORS),
         ]));
     }
 

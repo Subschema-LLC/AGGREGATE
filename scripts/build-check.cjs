@@ -7,8 +7,10 @@
 // separate from Aggregate's releases:
 //
 //   <out>/dist/        subschema-check.js and subschema-check.min.js (CSS inlined,
-//                      one file to host), gtm-consent-mode(.min).js, and a
-//                      .sha256 file beside each script
+//                      one file to host), subschema-check-trackers(.min).js
+//                      (the tracker check, loaded only when a tester turns it
+//                      on), gtm-consent-mode(.min).js, and a .sha256 file
+//                      beside each script
 //   <out>/package/     the npm package, ready for `npm pack` / `npm publish`
 //   <out>/subschema-check-<version>.zip and .zip.sha256
 //                      the manual download attached to the GitHub release
@@ -40,12 +42,19 @@ const TAG_PREFIX = 'consent-v';
 // The core declares this exactly once; the single-file build fills it with the
 // stylesheet so the script no longer loads ../css/consent-ui.css beside itself.
 const STYLE_DECLARATION = '  var microConsentStyles = null;';
+// The core declares where the tracker check is; the build fills in the name and
+// hash of the file built with it, so a banner runs only its own release's check.
+const TRACKER_CHECK_DECLARATION = "  var trackerCheckFile = {name: 'tracker-check.js', integrity: ''};";
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/;
 // A fixed timestamp keeps the zip byte-for-byte the same for the same input.
 const ZIP_DATE = {time: 0, date: (2020 - 1980) << 9 | 1 << 5 | 1};
 
 function sha256(content) {
   return crypto.createHash('sha256').update(content).digest('hex');
+}
+
+function integrity(content) {
+  return 'sha256-' + crypto.createHash('sha256').update(content).digest('base64');
 }
 
 function readPackageManifest(projectDir) {
@@ -96,14 +105,19 @@ function header(manifest) {
     + ' | Not legal advice; no guarantee of compliance with any law: see DISCLAIMER.md */\n';
 }
 
-function singleFileSource(projectDir, manifest) {
+function singleFileSource(projectDir, manifest, dist, trackerCheckName) {
   const core = fs.readFileSync(path.join(projectDir, SOURCE_DIR, 'js', 'consent-ui.js'), 'utf8');
   const styles = fs.readFileSync(path.join(projectDir, SOURCE_DIR, 'css', 'consent-ui.css'), 'utf8');
   if (!styles.trim()) throw new Error('micro-consent-dropins/css/consent-ui.css is empty.');
   if (core.split(STYLE_DECLARATION).length !== 2) {
     throw new Error('consent-ui.js must declare "' + STYLE_DECLARATION.trim() + '" exactly once so the build can inline the stylesheet.');
   }
-  return header(manifest) + core.replace(STYLE_DECLARATION, '  var microConsentStyles = ' + JSON.stringify(styles) + ';');
+  if (core.split(TRACKER_CHECK_DECLARATION).length !== 2) {
+    throw new Error('consent-ui.js must declare "' + TRACKER_CHECK_DECLARATION.trim() + '" exactly once so the build can name the tracker check file.');
+  }
+  // Functions as replacements, so a $ in either text stays as it is.
+  return header(manifest) + core.replace(STYLE_DECLARATION, () => '  var microConsentStyles = ' + JSON.stringify(styles) + ';')
+    .replace(TRACKER_CHECK_DECLARATION, () => '  var trackerCheckFile = ' + JSON.stringify({name: trackerCheckName, integrity: integrity(dist.get(trackerCheckName))}) + ';');
 }
 
 // --- zip (deflate, fixed timestamps, no external tools) ----------------------
@@ -179,11 +193,14 @@ async function build({projectDir = path.resolve(__dirname, '..'), outDir, versio
   // dist: one self-contained banner file, plus the optional Google Consent Mode
   // adapter for sites that use gtag.js without GTM.
   const dist = new Map();
-  dist.set('subschema-check.js', singleFileSource(projectDir, manifest));
+  const trackerCheck = header(manifest) + fs.readFileSync(path.join(projectDir, SOURCE_DIR, 'js', 'tracker-check.js'), 'utf8');
+  dist.set('subschema-check-trackers.js', trackerCheck);
   const adapter = fs.readFileSync(path.join(projectDir, SOURCE_DIR, 'js', 'gtm-consent-mode.js'), 'utf8');
   dist.set('gtm-consent-mode.js', adapter);
+  if (minifier) dist.set('subschema-check-trackers.min.js', await minifier.minify(trackerCheck));
+  dist.set('subschema-check.js', singleFileSource(projectDir, manifest, dist, 'subschema-check-trackers.js'));
   if (minifier) {
-    dist.set('subschema-check.min.js', await minifier.minify(dist.get('subschema-check.js')));
+    dist.set('subschema-check.min.js', await minifier.minify(singleFileSource(projectDir, manifest, dist, 'subschema-check-trackers.min.js')));
     dist.set('gtm-consent-mode.min.js', await minifier.minify(adapter));
   }
   for (const [name, content] of [...dist]) dist.set(name + '.sha256', sha256(content) + '  ' + name + '\n');
@@ -212,7 +229,7 @@ async function build({projectDir = path.resolve(__dirname, '..'), outDir, versio
   const fetchScript = fs.readFileSync(path.join(projectDir, RELEASE_DIR, 'fetch-subschema-check.sh'));
   write('package/tools/fetch-subschema-check.sh', fetchScript);
   // vendors.json: the built-in tracker vendors, for scripts that map tags to them.
-  for (const relative of ['consent-config.js', 'vendors.json', 'css/consent-ui.css', 'js/consent-ui.js', 'js/gtm-consent-mode.js', 'js/aggregate-consent.js']) {
+  for (const relative of ['consent-config.js', 'vendors.json', 'tracker-rules.json', 'css/consent-ui.css', 'js/consent-ui.js', 'js/tracker-check.js', 'js/gtm-consent-mode.js', 'js/aggregate-consent.js']) {
     write(path.join('package', 'src', relative), fs.readFileSync(path.join(projectDir, SOURCE_DIR, relative)));
   }
 
@@ -221,7 +238,7 @@ async function build({projectDir = path.resolve(__dirname, '..'), outDir, versio
   // an editable config.
   const folder = 'subschema-check-' + version + '/';
   const zipEntries = [];
-  for (const name of ['subschema-check.min.js', 'subschema-check.js', 'gtm-consent-mode.min.js', 'gtm-consent-mode.js']) {
+  for (const name of ['subschema-check.min.js', 'subschema-check.js', 'subschema-check-trackers.min.js', 'subschema-check-trackers.js', 'gtm-consent-mode.min.js', 'gtm-consent-mode.js']) {
     if (dist.has(name)) zipEntries.push([folder + name, dist.get(name)], [folder + name + '.sha256', dist.get(name + '.sha256')]);
   }
   // consent.lock: what the fetch-subschema-check.sh example reads, pre-filled.
@@ -304,4 +321,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = {build, crc32, sha256, zip, TAG_PREFIX, STYLE_DECLARATION};
+module.exports = {build, crc32, sha256, zip, TAG_PREFIX, STYLE_DECLARATION, TRACKER_CHECK_DECLARATION};

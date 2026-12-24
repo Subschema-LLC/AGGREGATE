@@ -58,6 +58,10 @@ consent_manager_controller:
     resource: ../src/Controller/ConsentManagerController.php
     type: attribute
 
+consent_banner_history_controller:
+    resource: ../src/Delivery/Web/ConsentManager/BannerHistoryController.php
+    type: attribute
+
 browser_assets_controller:
     resource: ../src/Controller/BrowserAssetsController.php
     type: attribute
