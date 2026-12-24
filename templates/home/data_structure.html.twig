@@ -34,10 +34,12 @@
             </p>
             <p class="mt-2">
                 These views count anonymous events and consented events reduced to the same coarse dimensions.
-                Every view but the coverage view ends with <code>consent_mode</code>: <code>anonymous</code>,
+                Every view but the coverage view has a <code>consent_mode</code> column: <code>anonymous</code>,
                 <code>consented</code> or <code>combined</code>. By default a cell is split by consent mode only
                 when each part reaches the minimum on its own; otherwise it is one combined row.
                 <code>split_out_consented_traffic</code> releases consented rows at any count instead.
+                The hourly, daily, roll-up and coverage views end with <code>tracking_source</code>:
+                <code>tracker</code> or, for requests imported from an access log, <code>log</code>.
             </p>
             {{ component('Ui:DocsLink', {topic: 'reporting.connect', label: 'Full guide: connecting BI tools and AI assistants', class: 'mt-3'}) }}
         </div>
@@ -391,6 +393,7 @@ LEFT JOIN bi_dim_goal_event_v1 d ON d.goal_event = f.goal_event;</code></pre>
                             <tr><th scope="row"><code>url</code></th><td>Text</td><td>Required stored page path. Exposed as <code>page_path</code> by the hourly view.</td></tr>
                             <tr><th scope="row"><code>referrer</code></th><td>Nullable text</td><td>Stored referrer channel; exposed as <code>referrer_channel</code>.</td></tr>
                             <tr><th scope="row"><code>privacy_mode</code></th><td>String (20)</td><td>{{ app_branding.name }} writes <code>anonymous</code> or <code>enhanced</code>; defaults to anonymous.</td></tr>
+                            <tr><th scope="row"><code>tracking_source</code></th><td>String (20)</td><td><code>tracker</code> (default) for events sent to the collection endpoint; <code>log</code> for automated requests imported from an access log.</td></tr>
                             <tr><th scope="row"><code>device_class</code></th><td>String (20)</td><td>Coarse device category for both modes.</td></tr>
                             <tr><th scope="row"><code>viewport_bucket</code></th><td>String (20)</td><td>Coarse viewport category for both modes.</td></tr>
                             <tr><th scope="row"><code>geo_area</code></th><td>Nullable string (16)</td><td>{{ app_branding.name }} writes only canonical <code>continent:XX</code> or <code>country:XX</code> values; synthetic <code>other</code> values exist only in the geography view.</td></tr>

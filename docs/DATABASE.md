@@ -532,10 +532,12 @@ Current migrations:
 - `migrations/Version20261001000000.php` (website labels view `bi_dim_website_token_v1`)
 - `migrations/Version20261007000000.php` (private `analytics_bigquery_sync` status table for [BigQuery sync](BIGQUERY.md); replaced by the next migration)
 - `migrations/Version20261007210000.php` (generic private `processing_tasks` and `audit_trail` tables; drops `analytics_bigquery_sync` without copying its rows)
+- `migrations/Version20261007220000.php` (`tracking_source` on `events` and `analytics_archive_events`, `tracker` by default; dated before the migrations that build the `bi_anonymous_*` views, which read it)
 - `migrations/Version20261018000000.php` (`processing_tasks.fingerprint`, so view syncs can keep copies of unchanged views)
 - `migrations/Version20261019000000.php` (`audit_trail` indexes by area, action and user for the Audit trail page and its retention purges)
 - `migrations/Version20261208000000.php` (rebuilds the six `bi_anonymous_*` views from the current configuration so they also count consented events, with a `consent_mode` column; no backfill, since they are views over `events` and the archives. If the configuration cannot be compiled it leaves the views as they are and says to run `php bin/console app:analytics:bi-views:regenerate`)
 - `migrations/Version20261224000000.php` (private `consent_banner_history` and `consent_banner_scripts` tables, which start empty)
+- `migrations/Version20261224000001.php` (rebuilds the `bi_anonymous_*` views so the hourly, daily, roll-up and coverage views end with `tracking_source`; no backfill. If the configuration cannot be compiled it leaves the views as they are, like `Version20261208000000.php`)
 
 The current schema contains:
 - `events` (private individual rows for both `anonymous` and `enhanced` privacy modes, with optional coarse `geo_area` and allowlisted `goal_event`)
@@ -548,7 +550,7 @@ The current schema contains:
 - `bi_anonymous_goals_v1` (supported completed-day goal-count BI contract)
 - `bi_anonymous_geo_events_v1` (supported daily, lower-dimensional geography BI contract)
 
-The six `bi_anonymous_*` views count anonymous events and consented (`enhanced`) events reduced to the same coarse dimensions, and every one but the coverage view ends with a `consent_mode` column (`anonymous`, `consented` or `combined`). Each event is stored once in one privacy mode, so nothing is counted twice. Enhanced rows whose stored path or referrer is not already coarse, such as older or imported rows with full URLs, are left out of the page views but still count in the goal and geography views. `split_out_consented_traffic` decides whether consented rows are released separately at any count; see [anonymous and consented traffic](BI-CONNECTION.md#anonymous-and-consented-traffic).
+The six `bi_anonymous_*` views count anonymous events and consented (`enhanced`) events reduced to the same coarse dimensions, and every one but the coverage view has a `consent_mode` column (`anonymous`, `consented` or `combined`). The hourly, daily, roll-up and coverage views end with `tracking_source` (`tracker` or `log`), and each source is counted and suppressed on its own. Each event is stored once in one privacy mode, so nothing is counted twice. Enhanced rows whose stored path or referrer is not already coarse, such as older or imported rows with full URLs, are left out of the page views but still count in the goal and geography views. `split_out_consented_traffic` decides whether consented rows are released separately at any count; see [anonymous and consented traffic](BI-CONNECTION.md#anonymous-and-consented-traffic).
 - `analytics_custom_events_v1`, `analytics_custom_pageviews_v1`, and `analytics_custom_goals_v1` (optional, generated private views over retained raw rows)
 - `analytics_archive_events`, `analytics_archive_goals`, `analytics_archive_geo_events` and `analytics_maintenance_lock` (private archives and the maintenance lease; see [below](#analytics-archive-and-maintenance))
 - `processing_tasks` and `audit_trail` (private runs of background jobs and the audit trail; no event data; see [below](#processing-tasks-and-audit-trail))

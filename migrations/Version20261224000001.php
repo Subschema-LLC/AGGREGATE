@@ -17,15 +17,16 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
 /**
- * Adds tracking_source (default 'tracker') to events and
- * analytics_archive_events, then rebuilds the bi_anonymous_* views so the
- * hourly, daily, roll-up and coverage views carry tracking_source last.
+ * Rebuilds the bi_anonymous_* views so the hourly, daily, roll-up and coverage
+ * views carry tracking_source last. Version20261007220000 adds the column,
+ * because Doctrine runs a migration's own SQL before the schema changes it
+ * describes. A new install already has these views; rebuilding is harmless.
  */
 final class Version20261224000001 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return 'Add tracking_source to events and analytics_archive_events and rebuild BI views';
+        return 'Rebuild the bi_anonymous_* views with a tracking_source column';
     }
 
     public function isTransactional(): bool
@@ -34,39 +35,6 @@ final class Version20261224000001 extends AbstractMigration
     }
 
     public function up(Schema $schema): void
-    {
-        foreach (['events', 'analytics_archive_events'] as $tableName) {
-            if (!$schema->hasTable($tableName)) {
-                continue;
-            }
-            $table = $schema->getTable($tableName);
-            if ($table->hasColumn('tracking_source')) {
-                continue;
-            }
-            $table->addColumn('tracking_source', 'string', [
-                'length' => 20,
-                'default' => 'tracker',
-                'notnull' => true,
-            ]);
-        }
-
-        $this->rebuildBiViews();
-    }
-
-    public function down(Schema $schema): void
-    {
-        foreach (['events', 'analytics_archive_events'] as $tableName) {
-            if (!$schema->hasTable($tableName)) {
-                continue;
-            }
-            $table = $schema->getTable($tableName);
-            if ($table->hasColumn('tracking_source')) {
-                $table->dropColumn('tracking_source');
-            }
-        }
-    }
-
-    private function rebuildBiViews(): void
     {
         $projectDir = dirname(__DIR__);
         $environment = $_SERVER['APP_ENV'] ?? $_ENV['APP_ENV'] ?? 'prod';
@@ -94,5 +62,10 @@ final class Version20261224000001 extends AbstractMigration
         foreach ($statements as $statement) {
             $this->addSql($statement);
         }
+    }
+
+    public function down(Schema $schema): void
+    {
+        $this->write('The BI views keep their tracking_source column. They are views, so no data changes.');
     }
 }

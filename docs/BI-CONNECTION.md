@@ -43,7 +43,7 @@ nothing is counted twice. Consented rows whose stored path or referrer is not
 already coarse, such as older or imported rows with full URLs, are left out of
 the page views; they still count in the goal and geography views.
 
-Their last column, `consent_mode`, after any website group column, says which
+Their `consent_mode` column, after any website group column, says which
 events a row counts: `anonymous`, `consented` or `combined`. How a cell is
 released depends on `split_out_consented_traffic` (default `false`):
 
@@ -86,6 +86,7 @@ stored grain; its label is the reporting timezone.
 | `viewport_bucket` | Category | `small`, `medium`, `large` or `unknown`. |
 | `event_count` | Integer | Number of events in the cell. Not a count of people. |
 | `consent_mode` | Category | `anonymous`, `consented` or `combined`; see [anonymous and consented traffic](#anonymous-and-consented-traffic). |
+| `tracking_source` | Category | `tracker` for events sent to the collection endpoint, `log` for automated requests imported from an access log. Each source meets the minimum on its own. |
 
 Use `SUM(event_count)` when a report drops a dimension. The total covers released
 cells only: summing does not re-apply suppression at the broader level or bring
@@ -110,6 +111,7 @@ is absent. UTC is that timezone unless an administrator changes it.
 | `device_class` | Category | `mobile`, `tablet`, `desktop`, `bot` or `unknown`. `bot` marks [recognized bots](PRIVACY-COMPLIANCE.md#bot-traffic); filter `device_class <> 'bot'` to leave them out. |
 | `event_count` | Integer | Number of events in the cell. Not a count of people. |
 | `consent_mode` | Category | `anonymous`, `consented` or `combined`; see [anonymous and consented traffic](#anonymous-and-consented-traffic). |
+| `tracking_source` | Category | `tracker` for events sent to the collection endpoint, `log` for automated requests imported from an access log. Each source meets the minimum on its own. |
 
 A cell is released when it reaches `anonymous_min_cell_count` **and** the part
 of it that the hourly view withholds is either zero or at least that minimum.
@@ -175,6 +177,7 @@ add up, such as page views per day for a small site.
 | `event_count` | Integer | Number of events in the row. Not a count of people. |
 | `detail_level` | Category | Which dimensions are known: `page_channel_device`, `page_channel`, `page`, `channel` or `day`. |
 | `consent_mode` | Category | `anonymous`, `consented` or `combined`. Pooled `(other)` rows are `combined`, or `anonymous` when consented traffic is split out. |
+| `tracking_source` | Category | `tracker` for events sent to the collection endpoint, `log` for automated requests imported from an access log. Sources are never pooled together. |
 
 Cells that cannot be released in full are pooled step by step, each step only
 over what the previous one left: devices (`page_channel`), then channels
@@ -204,6 +207,7 @@ How complete each event view is. One row per website, completed day in the
 | `event_day` | Date | A completed day in the [reporting timezone](#reporting-timezone). UTC unless that setting is changed. |
 | `view_name` | String | `bi_anonymous_events_v1`, `bi_anonymous_daily_v1` or `bi_anonymous_daily_rollup_v1`. |
 | `coverage_band` | Category | Percent of the day's events, anonymous and consented, the view releases: `90-100`, `50-90`, `10-50` or `0-10`. |
+| `tracking_source` | Category | `tracker` for events sent to the collection endpoint, `log` for automated requests imported from an access log. Each source has its own band. |
 
 It reports a band, not a number: an exact share would reveal the day's total
 and so the withheld remainder. Show it next to a report so a low number reads as
@@ -392,6 +396,7 @@ the physical type differs between database engines.
 | `url` | Text | Sanitized page path; published as `page_path`. |
 | `referrer` | Nullable text | Referrer channel; published as `referrer_channel`. |
 | `privacy_mode` | String (20) | `anonymous` (default) or `enhanced`. |
+| `tracking_source` | String (20) | `tracker` (default), or `log` for automated requests imported from an access log. |
 | `device_class` | String (20) | Coarse device category, in both modes. |
 | `viewport_bucket` | String (20) | Coarse viewport category, in both modes. |
 | `geo_area` | Nullable string (16) | `continent:XX` or `country:XX` only; the `other` pools exist only in the geography view. |
@@ -607,9 +612,12 @@ You can query these read-only SQL views about website traffic:
 - bi_anonymous_geo_events_v1: one row per completed UTC day, website_token,
   event_name and geo_area, with event_count.
 - bi_dim_* views: labels for codes. Left join them and fall back to the code.
-- Every view but coverage ends with consent_mode: anonymous, consented or
+- Every view but coverage has consent_mode: anonymous, consented or
   combined. Sum across it for totals; a missing anonymous or consented row
   may be inside a combined row.
+- The hourly, daily, roll-up and coverage views end with tracking_source:
+  tracker, or log for automated requests imported from an access log. Say
+  which you used; coverage has one band per source.
 Rules:
 - Total with SUM(event_count), never COUNT(*).
 - event_count counts events or goal occurrences, not people, visitors or visits.
