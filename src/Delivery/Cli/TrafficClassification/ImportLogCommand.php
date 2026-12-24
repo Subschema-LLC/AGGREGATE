@@ -101,7 +101,8 @@ final class ImportLogCommand
         } catch (\Throwable $e) {
             if ($taskId !== null) {
                 $finished = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
-                $this->tasks->fail($taskId, $finished, $e->getMessage());
+                // A database message can quote the values of the row it refused.
+                $this->tasks->fail($taskId, $finished, 'Log import failed: '.$e::class.'.');
             }
             $io->error('Log import failed: '.$e->getMessage());
 
