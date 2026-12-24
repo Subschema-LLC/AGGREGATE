@@ -151,8 +151,7 @@ final class AdminActions
     /** A readable label for an action code: bigquery_sync_started is "BigQuery sync started". */
     public static function label(string $code): string
     {
-        $words = array_map(static fn (string $word): string => self::LABEL_WORDS[$word] ?? $word, explode('_', $code));
-        return ucfirst(implode(' ', $words));
+        return ucfirst(implode(' ', array_map(static fn (string $word): string => self::LABEL_WORDS[$word] ?? $word, explode('_', $code))));
     }
 
     /**
