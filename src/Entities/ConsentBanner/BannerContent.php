@@ -9,7 +9,9 @@ namespace App\Entities\ConsentBanner;
  * buttons, regions, categories) and the script that draws them, which carries
  * the default wording and the stylesheet. The two are kept apart, so banners
  * that differ only in settings share one copy of the script. The request
- * form's service keys are never part of it (RequestFormKeys).
+ * form's service keys are never part of it (RequestFormKeys), nor are the
+ * tracker check's settings, which only a tester's console uses: turning the
+ * check on changes nothing a visitor sees.
  */
 final class BannerContent
 {
@@ -27,6 +29,7 @@ final class BannerContent
                 'A banner script must mark the place of its settings exactly once.',
             );
         }
+        unset($settings['trackerCheck']);
         $this->settings = RequestFormKeys::remove($settings);
     }
 

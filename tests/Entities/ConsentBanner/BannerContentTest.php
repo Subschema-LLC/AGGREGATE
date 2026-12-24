@@ -56,6 +56,15 @@ final class BannerContentTest extends TestCase
         self::assertNotSame($with('A', 'gsk_1'), $with('A', 'gsk_1', self::SCRIPT.' '));
     }
 
+    public function testTurningTheTrackerCheckOnIsNotANewVersion(): void
+    {
+        $settings = ['text' => ['title' => 'A']];
+        $checked = new BannerContent($settings + ['trackerCheck' => ['value' => 'tester-value', 'tags' => []]], self::SCRIPT);
+
+        self::assertSame($settings, $checked->settings);
+        self::assertSame((new BannerContent($settings, self::SCRIPT))->fingerprint(), $checked->fingerprint());
+    }
+
     public function testAScriptMarksItsSettingsOnce(): void
     {
         $this->expectException(\InvalidArgumentException::class);
