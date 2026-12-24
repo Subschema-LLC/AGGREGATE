@@ -128,6 +128,7 @@ final class AdminActions
     /** Form routes that are not administrator actions, and why. */
     public const NOT_AUDITED = [
         'api_receive' => 'Collection requests from websites.',
+        'api_logs_receive' => 'Access-log batches pushed with a website\'s log key; each saved batch is recorded as a processing task.',
         'app_login' => 'Sign-ins are recorded from the security events, under sign_ins.',
         'app_logout' => 'Sign-outs are recorded from the security events, under sign_ins.',
         'app_login_code_request' => 'Asking for a sign-in code is recorded by SignInCodeRequests, under sign_ins.',
