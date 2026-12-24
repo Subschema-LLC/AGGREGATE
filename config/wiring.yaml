@@ -33,6 +33,7 @@ services:
     App\Entities\Release\ReleaseBundle: '@App\Integrations\Releases\ZipReleaseBundle'
     App\Entities\TrafficClass\BotUserAgents: '@App\Integrations\TrafficRanges\BotDetectorUserAgents'
     App\Entities\TrafficClass\LogBatchStore: '@App\Integrations\TrafficLogs\TaskLogBatchStore'
+    App\Entities\TrafficClass\LogIngestKeyStore: '@App\Integrations\TrafficLogs\FileLogIngestKeyStore'
     App\Entities\TrafficClass\LogIngestionAccess: '@App\Integrations\TrafficLogs\ConfigLogIngestionAccess'
     App\Entities\TrafficClass\PublishedRanges: '@App\Integrations\TrafficRanges\FileRangeStore'
     App\Entities\TrafficClass\RangeDownloads: '@App\Integrations\TrafficRanges\HttpRangeDownloads'

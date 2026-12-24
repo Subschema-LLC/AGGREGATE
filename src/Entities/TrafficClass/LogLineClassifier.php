@@ -1,0 +1,75 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Entities\TrafficClass;
+
+/**
+ * Classifies one raw access-log line into either a LogEventRecord or a skip reason,
+ * discarding IP addresses, User-Agents, query strings, and human traffic in memory.
+ */
+final class LogLineClassifier
+{
+    public const SKIP_MALFORMED = 'malformed_lines';
+    public const SKIP_NON_PAGE = 'skipped_lines';
+    public const SKIP_TIMESTAMP = 'skipped_timestamp';
+    public const SKIP_OLD = 'skipped_old';
+    public const SKIP_FUTURE = 'skipped_future';
+    public const SKIP_HUMAN = 'human_requests';
+
+    public function __construct(
+        private readonly PublishedRanges $ranges,
+        private readonly BotUserAgents $bots,
+    ) {
+    }
+
+    /**
+     * Returns a LogEventRecord for automated page/document requests, or one of
+     * the SKIP_* constants when the line should be counted and discarded.
+     */
+    public function classify(
+        string $websiteToken,
+        string $rawLine,
+        \DateTimeImmutable $now,
+        \DateTimeImmutable $oldestAllowed,
+    ): LogEventRecord|string {
+        $parsed = LogLineParser::parse($rawLine);
+        if ($parsed === null) {
+            return self::SKIP_MALFORMED;
+        }
+        $path = LogRequestFilter::pagePath($parsed);
+        if ($path === null) {
+            return self::SKIP_NON_PAGE;
+        }
+        $timestamp = LogTimestamp::parse($parsed->timestamp);
+        if ($timestamp === null) {
+            return self::SKIP_TIMESTAMP;
+        }
+        if ($timestamp < $oldestAllowed) {
+            return self::SKIP_OLD;
+        }
+        if ($timestamp > $now) {
+            return self::SKIP_FUTURE;
+        }
+
+        $signals = new Signals(
+            knownAgent: KnownAgents::match($parsed->userAgent),
+            botUserAgent: $parsed->userAgent !== '' && $this->bots->isBot($parsed->userAgent),
+            automationReported: false,
+            ranges: $parsed->ip === '' ? [] : $this->ranges->sourcesContaining($parsed->ip),
+        );
+        $result = LogAutomation::refine(Classifier::classify($signals), $parsed->userAgent);
+        if (!$result->class->isAutomated()) {
+            return self::SKIP_HUMAN;
+        }
+
+        return new LogEventRecord(
+            websiteToken: $websiteToken,
+            eventName: 'log_'.$result->class->value,
+            path: $path,
+            hourStart: LogTimestamp::startOfHour($timestamp),
+            confidence: $result->confidence->value,
+            operator: $result->operator,
+        );
+    }
+}

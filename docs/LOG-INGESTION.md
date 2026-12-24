@@ -1,0 +1,141 @@
+# Access-log ingestion
+
+Aggregate can ingest automated requests (AI fetchers, AI agents, crawlers, and other
+automation) from server or CDN access logs as anonymous rows in `events` with
+`tracking_source = 'log'`. Human requests, IP addresses, User-Agents, query strings,
+and exact timestamps are discarded in memory and never stored or logged.
+
+Log ingestion is **off by default**. Turn it on in YAML before importing files or
+sending batches:
+
+```yaml
+feature_flags:
+    log_ingestion:
+        enabled: true
+```
+
+Websites using the `strict` collection profile or with `anonymous_tracking_enabled: false`
+always refuse log ingestion.
+
+## CLI measurement and file import
+
+Measure a log file first without writing anything:
+
+```bash
+php bin/console app:traffic:measure-log /path/to/access.log --top=20
+```
+
+Import a finished log file for one website (runs as a `log_import` job and deduplicates
+each batch in `processing_tasks` using `log_batch`):
+
+```bash
+php bin/console app:traffic:import-log /path/to/access.log --website=<token>
+```
+
+Re-running the same file skips batches that were already saved.
+
+## HTTPS ingestion endpoint
+
+Create a write-only key bound to one website (shown once; only its SHA-256 hash is stored
+in `config/secrets/log-ingest-keys.yaml`):
+
+```bash
+php bin/console app:traffic:log-key:create --website=<token> --name="Cloudflare Logpush" --expires="2027-12-31T00:00:00Z"
+php bin/console app:traffic:log-key:list
+php bin/console app:traffic:log-key:revoke <id>
+```
+
+Send NDJSON log lines (plain or `Content-Encoding: gzip`) to:
+
+```text
+POST https://analytics.example.com/api/logs/receive
+Authorization: Bearer <key>
+Content-Type: application/x-ndjson
+```
+
+`X-Aggregate-Log-Key: <key>` is also accepted. An optional `?website=<token>` query
+parameter is checked against the key and rejected with `403` if it does not match.
+
+### Limits and retry behavior
+
+- **Batch size:** up to **5 MiB** compressed and **5 MiB** decompressed per request.
+  The sample Nginx (`docs/nginx/aggregate-analytics.conf`) and Apache
+  (`docs/apache/aggregate-analytics.conf`) configs raise the body limit for
+  `/api/logs/receive` only and disable access logging for that path.
+- **Bad lines and test uploads:** malformed or non-page lines (including Cloudflare
+  Logpush's test upload) are skipped and counted, returning `200 OK`.
+- **Duplicate batches:** resending an identical batch returns `200 OK` with
+  `"duplicate": true` and saves zero new rows.
+- **Failures:** only server-side save failures return `500` (or `503` when a cluster
+  node is paused), so senders such as Logpush retry cleanly.
+- **Status codes:** `404` when `log_ingestion` is off, `401` for missing/invalid/expired
+  keys, `403` for another website's key or a strict/disabled website, `400` for invalid
+  gzip, `413` above 5 MiB, `415` for unsupported `Content-Encoding`.
+
+## Cloudflare Logpush setup
+
+1. Choose the **HTTP requests** dataset (`http_requests`) and destination URL:
+   `https://analytics.example.com/api/logs/receive?header_Authorization=Bearer%20<key>`
+   (URL-encode the key header value).
+2. Select at least these fields: `ClientIP`, `ClientRequestMethod`, `ClientRequestURI`,
+   `ClientRequestUserAgent`, `EdgeResponseStatus`, and `EdgeStartTimestamp`.
+3. Set the destination max upload size to **5 MB** (the smallest cap Logpush allows).
+4. **Filter length limit:** Logpush filters hold about **1,000 bytes**, while listing all
+   22 known bot tokens takes about **1,700 bytes**. Filter before sending using shorter
+   shared substrings (for example `bot`, `Bot`, `Claude`, `GPT`, `Perplexity`, `Bytespider`,
+   `CCBot`, `Diffbot`, `curl`, `python-requests`) or a Cloudflare Worker Transformer.
+
+```json
+{
+  "where": {
+    "and": [
+      { "key": "ClientRequestMethod", "operator": "eq", "value": "GET" },
+      { "key": "EdgeResponseStatus", "operator": "lt", "value": 300 },
+      {
+        "or": [
+          { "key": "ClientRequestUserAgent", "operator": "contains", "value": "Bot" },
+          { "key": "ClientRequestUserAgent", "operator": "contains", "value": "bot" },
+          { "key": "ClientRequestUserAgent", "operator": "contains", "value": "Claude" },
+          { "key": "ClientRequestUserAgent", "operator": "contains", "value": "GPT" },
+          { "key": "ClientRequestUserAgent", "operator": "contains", "value": "Perplexity" },
+          { "key": "ClientRequestUserAgent", "operator": "contains", "value": "Bytespider" }
+        ]
+      }
+    ]
+  }
+}
+```
+
+## Cloudflare Worker recipe
+
+If your site already runs on Cloudflare Workers, forward only matching `GET` `2xx`
+requests asynchronously via `ctx.waitUntil(...)` after stripping query strings:
+
+```js
+const BOT_HINT = /bot|claude|gpt|perplexity|bytespider|diffbot|curl|python-requests/i;
+
+function forwardIfBot(request, response, env, ctx) {
+  if (request.method !== 'GET' || response.status < 200 || response.status >= 300) return;
+  const ua = request.headers.get('user-agent') || '';
+  if (!BOT_HINT.test(ua)) return;
+  const url = new URL(request.url);
+  const line = JSON.stringify({
+    ClientIP: request.headers.get('cf-connecting-ip') || '',
+    ClientRequestMethod: 'GET',
+    ClientRequestURI: url.pathname,
+    ClientRequestUserAgent: ua,
+    EdgeResponseStatus: response.status,
+    EdgeStartTimestamp: new Date().toISOString(),
+  });
+  ctx.waitUntil(fetch(env.AGGREGATE_LOG_URL, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${env.AGGREGATE_LOG_KEY}`,
+      'Content-Type': 'application/x-ndjson',
+    },
+    body: line,
+  }).catch(() => {}));
+}
+```
+
+Store `AGGREGATE_LOG_KEY` as a Worker secret (`wrangler secret put AGGREGATE_LOG_KEY`).

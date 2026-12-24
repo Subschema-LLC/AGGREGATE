@@ -10,6 +10,11 @@ namespace App\Entities\TrafficClass;
 interface LogIngestionAccess
 {
     /**
+     * Returns whether the installation-wide log_ingestion feature flag is on.
+     */
+    public function isFeatureEnabled(): bool;
+
+    /**
      * Returns null when log ingestion is allowed, or a concise reason why it
      * is refused (feature flag off, invalid scope, strict profile, or tracking
      * disabled).

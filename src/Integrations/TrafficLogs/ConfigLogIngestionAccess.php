@@ -23,9 +23,14 @@ final class ConfigLogIngestionAccess implements LogIngestionAccess
     ) {
     }
 
+    public function isFeatureEnabled(): bool
+    {
+        return $this->features->isEnabled(self::FEATURE_FLAG);
+    }
+
     public function rejectionReason(string $websiteToken): ?string
     {
-        if (!$this->features->isEnabled(self::FEATURE_FLAG)) {
+        if (!$this->isFeatureEnabled()) {
             return 'Log ingestion is disabled. Enable feature_flags.log_ingestion.enabled in YAML.';
         }
 

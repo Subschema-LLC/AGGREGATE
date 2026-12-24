@@ -5,17 +5,11 @@ declare(strict_types=1);
 namespace App\Features\TrafficClassification\ImportLog;
 
 use App\Entities\TrafficClass\BotUserAgents;
-use App\Entities\TrafficClass\Classifier;
-use App\Entities\TrafficClass\KnownAgents;
-use App\Entities\TrafficClass\LogAutomation;
 use App\Entities\TrafficClass\LogBatchStore;
 use App\Entities\TrafficClass\LogEventRecord;
 use App\Entities\TrafficClass\LogIngestionAccess;
-use App\Entities\TrafficClass\LogLineParser;
-use App\Entities\TrafficClass\LogRequestFilter;
-use App\Entities\TrafficClass\LogTimestamp;
+use App\Entities\TrafficClass\LogLineClassifier;
 use App\Entities\TrafficClass\PublishedRanges;
-use App\Entities\TrafficClass\Signals;
 
 /**
  * Streams access-log lines in fixed-size batches, classifies them in memory,
@@ -145,55 +139,19 @@ final class ImportLog
         \DateTimeImmutable $oldestAllowed,
         array &$summary,
     ): ?LogEventRecord {
-        $parsed = LogLineParser::parse($rawLine);
-        if ($parsed === null) {
-            $summary['malformed_lines']++;
-
-            return null;
-        }
-        $path = LogRequestFilter::pagePath($parsed);
-        if ($path === null) {
-            $summary['skipped_lines']++;
-
-            return null;
-        }
-        $timestamp = LogTimestamp::parse($parsed->timestamp);
-        if ($timestamp === null) {
-            $summary['skipped_timestamp']++;
-
-            return null;
-        }
-        if ($timestamp < $oldestAllowed) {
-            $summary['skipped_old']++;
-
-            return null;
-        }
-        if ($timestamp > $now) {
-            $summary['skipped_future']++;
-
-            return null;
-        }
-        $signals = new Signals(
-            knownAgent: KnownAgents::match($parsed->userAgent),
-            botUserAgent: $parsed->userAgent !== '' && $this->bots->isBot($parsed->userAgent),
-            automationReported: false,
-            ranges: $parsed->ip === '' ? [] : $this->ranges->sourcesContaining($parsed->ip),
+        $result = (new LogLineClassifier($this->ranges, $this->bots))->classify(
+            $websiteToken,
+            $rawLine,
+            $now,
+            $oldestAllowed,
         );
-        $result = LogAutomation::refine(Classifier::classify($signals), $parsed->userAgent);
-        if (!$result->class->isAutomated()) {
-            $summary['human_requests']++;
+        if (is_string($result)) {
+            $summary[$result]++;
 
             return null;
         }
         $summary['automated_requests']++;
 
-        return new LogEventRecord(
-            websiteToken: $websiteToken,
-            eventName: 'log_'.$result->class->value,
-            path: $path,
-            hourStart: LogTimestamp::startOfHour($timestamp),
-            confidence: $result->confidence->value,
-            operator: $result->operator,
-        );
+        return $result;
     }
 }
