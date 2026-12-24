@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DoctrineMigrations;
 
+use App\Entities\DataModel\LaterReservedColumns;
 use App\Integrations\BiDisclosure\YamlConsentedTrafficSplits;
 use App\Service\AggregateConfigLoader;
 use App\Service\AnalyticsPrivacySettings;
@@ -41,6 +42,10 @@ final class Version20261224000001 extends AbstractMigration
         $environment = is_string($environment) ? $environment : 'prod';
         try {
             $config = new AggregateConfigLoader($projectDir, $environment);
+            $notice = LaterReservedColumns::notice($config->all()[CustomDataSettings::PROPERTIES_KEY] ?? null);
+            if ($notice !== null) {
+                $this->write($notice);
+            }
             $minimums = (new AnalyticsPrivacySettings($config))->getMinimumCellCounts();
             $views = new AnonymousBiViewManager(
                 $this->connection,
