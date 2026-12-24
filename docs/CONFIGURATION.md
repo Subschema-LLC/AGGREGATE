@@ -427,6 +427,7 @@ environments:
 - `analytics_retention_enabled`: Enable irreversible raw-row and archive-cell deletion (default: `false`)
 - `analytics_anonymous_retention_days`: Anonymous raw-event retention (default: `365`, range: `1`–`36500`)
 - `analytics_enhanced_retention_days`: Enhanced raw-event retention (default: `90`, range: `1`–`36500`)
+- `analytics_log_retention_days`: Raw rows imported from [access logs](LOG-INGESTION.md) (default: `90`, moved to fit inside the archive-after and archive periods when unset; range: `1`–`36500`)
 - `analytics_archive_retention_days`: Archived aggregate-cell retention (default: `730`, range: `1`–`36500`)
 - `analytics_maintenance_batch_size`: Raw rows processed per maintenance batch (default: `1000`, range: `100`–`10000`)
 - `DASHBOARD_ENABLED` (env var): Boot-time dashboard feature boundary for loading dashboard routes/services. Set `0` for API-only deploys.
@@ -753,7 +754,7 @@ An optional [JavaScript minification build](JS-BUILD.md) produces the tracker an
 
 ## Archiving and retention
 
-Administrators can edit the eleven lifecycle settings at `/dashboard/data-lifecycle`: the seven `analytics_*` settings below, the three record retention periods and the queue retention period. API-only deployments can manage the same keys in `config/aggregate.yaml`. Uppercase environment variables (for example, `ANALYTICS_RETENTION_ENABLED`) take precedence and lock the corresponding UI controls. Values are validated strictly. When archiving and retention are both enabled, each raw retention period must be at least `analytics_archive_after_days`. Whenever retention is enabled, archive retention must be at least the longer raw retention period so marked source rows cannot disappear from reporting early.
+Administrators can edit the twelve lifecycle settings at `/dashboard/data-lifecycle`: the eight `analytics_*` settings below, the three record retention periods and the queue retention period. API-only deployments can manage the same keys in `config/aggregate.yaml`. Uppercase environment variables (for example, `ANALYTICS_RETENTION_ENABLED`) take precedence and lock the corresponding UI controls. Values are validated strictly. When archiving and retention are both enabled, each raw retention period must be at least `analytics_archive_after_days`. Whenever retention is enabled, archive retention must be at least the longest raw retention period so marked source rows cannot disappear from reporting early.
 
 Maintenance runs outside the web process, once a day, from the server's one [scheduled task](SCHEDULED-TASKS.md) (`app:scheduler:run`, every five minutes). Both features are disabled by default; inspect a dry run before enabling irreversible deletion:
 
@@ -764,7 +765,7 @@ php bin/console app:analytics:maintain --dry-run
 php bin/console app:analytics:maintain
 ```
 
-Archiving creates private, unsuppressed aggregate cells and marks the source rows as archived; it does not itself delete raw rows. Retention deletes raw anonymous, raw enhanced, and archived aggregate data only after their configured periods. Queued and failed messages have their own period ([below](#queued-events)); backups, BI extracts, logs, and replicas need separate retention controls.
+Archiving creates private, unsuppressed aggregate cells and marks the source rows as archived; it does not itself delete raw rows. Retention deletes raw anonymous, raw enhanced, access-log, and archived aggregate data only after their configured periods. Queued and failed messages have their own period ([below](#queued-events)); backups, BI extracts, logs, and replicas need separate retention controls.
 
 ### Task and audit records
 

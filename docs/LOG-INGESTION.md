@@ -21,6 +21,12 @@ feature_flags:
 Websites using the `strict` collection profile or with `anonymous_tracking_enabled: false`
 always refuse log ingestion.
 
+Raw log rows have their own retention period, `analytics_log_retention_days` (90 days by
+default), which applies once `analytics_retention_enabled` is on. Like the other raw
+periods it must be at least `analytics_archive_after_days` when archiving is on, and at
+most `analytics_archive_retention_days`. See
+[archiving and retention](CONFIGURATION.md#archiving-and-retention).
+
 ## CLI measurement and file import
 
 The log must record the User-Agent header: use the Combined format, Caddy JSON, or

@@ -11,22 +11,51 @@ use PHPUnit\Framework\TestCase;
 
 final class LogRetentionPolicyTest extends TestCase
 {
+    /** @return array<string, mixed> */
+    private static function policy(int $archiveAfter, int $archiveRetention, ?int $log = null): array
+    {
+        return [
+            AnalyticsDataLifecyclePolicy::KEY_ARCHIVING_ENABLED => true,
+            AnalyticsDataLifecyclePolicy::KEY_ARCHIVE_AFTER_DAYS => $archiveAfter,
+            AnalyticsDataLifecyclePolicy::KEY_RETENTION_ENABLED => true,
+            AnalyticsDataLifecyclePolicy::KEY_ANONYMOUS_RETENTION_DAYS => $archiveRetention,
+            AnalyticsDataLifecyclePolicy::KEY_ENHANCED_RETENTION_DAYS => $archiveAfter,
+            AnalyticsDataLifecyclePolicy::KEY_ARCHIVE_RETENTION_DAYS => $archiveRetention,
+        ] + ($log === null ? [] : [AnalyticsDataLifecyclePolicy::KEY_LOG_RETENTION_DAYS => $log]);
+    }
+
     public function testLogRetentionDefaultsTo90DaysAndAllowsIndependentPeriod(): void
     {
-        $defaults = AnalyticsDataLifecyclePolicy::validate([]);
-        self::assertSame(90, $defaults[AnalyticsDataLifecyclePolicy::KEY_LOG_RETENTION_DAYS]);
+        $key = AnalyticsDataLifecyclePolicy::KEY_LOG_RETENTION_DAYS;
 
-        $custom = AnalyticsDataLifecyclePolicy::validate([
-            AnalyticsDataLifecyclePolicy::KEY_ARCHIVING_ENABLED => true,
-            AnalyticsDataLifecyclePolicy::KEY_ARCHIVE_AFTER_DAYS => 90,
-            AnalyticsDataLifecyclePolicy::KEY_RETENTION_ENABLED => true,
-            AnalyticsDataLifecyclePolicy::KEY_ANONYMOUS_RETENTION_DAYS => 365,
-            AnalyticsDataLifecyclePolicy::KEY_ENHANCED_RETENTION_DAYS => 90,
-            AnalyticsDataLifecyclePolicy::KEY_LOG_RETENTION_DAYS => 30,
-            AnalyticsDataLifecyclePolicy::KEY_ARCHIVE_RETENTION_DAYS => 730,
-        ]);
+        self::assertSame(90, AnalyticsDataLifecyclePolicy::validate([])[$key]);
+        self::assertSame(45, AnalyticsDataLifecyclePolicy::validate(self::policy(30, 730, 45))[$key]);
+        // Without retention nothing is deleted, so the period constrains nothing.
+        self::assertSame(5, AnalyticsDataLifecyclePolicy::validate([$key => 5])[$key]);
+    }
 
-        self::assertSame(30, $custom[AnalyticsDataLifecyclePolicy::KEY_LOG_RETENTION_DAYS]);
+    public function testAnUnsetLogPeriodFitsInsideAPolicyFromBeforeItExisted(): void
+    {
+        $key = AnalyticsDataLifecyclePolicy::KEY_LOG_RETENTION_DAYS;
+
+        self::assertSame(120, AnalyticsDataLifecyclePolicy::validate(self::policy(120, 730))[$key]);
+        self::assertSame(60, AnalyticsDataLifecyclePolicy::validate(self::policy(30, 60))[$key]);
+    }
+
+    public function testRefusesALogPeriodThatDeletesRowsBeforeTheyAreArchived(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('at least the archive-after period');
+
+        AnalyticsDataLifecyclePolicy::validate(self::policy(90, 730, 30));
+    }
+
+    public function testRefusesALogPeriodLongerThanTheArchive(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('at least the longest raw-data retention period');
+
+        AnalyticsDataLifecyclePolicy::validate(self::policy(30, 60, 90));
     }
 
     public function testRetentionDeletesLogRowsOnTheirOwnCutoff(): void

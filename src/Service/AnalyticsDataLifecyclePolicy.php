@@ -157,6 +157,16 @@ final class AnalyticsDataLifecyclePolicy
      */
     public function toArray(): array
     {
+        return self::validate($this->configuredValues());
+    }
+
+    /**
+     * Only the settings that YAML or the environment sets, not yet validated.
+     *
+     * @return array<string, mixed>
+     */
+    public function configuredValues(): array
+    {
         if ($this->config->hasLoadError()) {
             throw new \RuntimeException('Application configuration is invalid.');
         }
@@ -164,12 +174,14 @@ final class AnalyticsDataLifecyclePolicy
         $configured = $this->config->all();
         $values = [];
         foreach (self::DEFAULTS as $key => $default) {
-            $values[$key] = $this->config->hasEnvironmentOverride($key)
-                ? $this->config->getWithEnvFallback($key, $default)
-                : (array_key_exists($key, $configured) ? $configured[$key] : $default);
+            if ($this->config->hasEnvironmentOverride($key)) {
+                $values[$key] = $this->config->getWithEnvFallback($key, $default);
+            } elseif (array_key_exists($key, $configured)) {
+                $values[$key] = $configured[$key];
+            }
         }
 
-        return self::validate($values);
+        return $values;
     }
 
     /**
@@ -239,7 +251,9 @@ final class AnalyticsDataLifecyclePolicy
 
     /**
      * Strictly normalize and validate a complete or partial policy. Missing
-     * values receive the documented defaults; unknown keys are rejected.
+     * values receive the documented defaults; unknown keys are rejected. The
+     * log period came later than the others, so its default moves within them
+     * rather than make a policy that never named it invalid.
      *
      * @param array<string, mixed> $values
      * @return array<string, bool|int>
@@ -252,6 +266,7 @@ final class AnalyticsDataLifecyclePolicy
             throw new \InvalidArgumentException(sprintf('Unknown analytics lifecycle setting "%s".', $key));
         }
 
+        $logRetentionIsDefault = !array_key_exists(self::KEY_LOG_RETENTION_DAYS, $values);
         $values = array_replace(self::DEFAULTS, $values);
         $validated = [
             self::KEY_ARCHIVING_ENABLED => PolicyValueParser::boolean($values[self::KEY_ARCHIVING_ENABLED], self::KEY_ARCHIVING_ENABLED),
@@ -273,15 +288,22 @@ final class AnalyticsDataLifecyclePolicy
             $anonymousRetention = $validated[self::KEY_ANONYMOUS_RETENTION_DAYS];
             $enhancedRetention = $validated[self::KEY_ENHANCED_RETENTION_DAYS];
             $archiveRetention = $validated[self::KEY_ARCHIVE_RETENTION_DAYS];
+            if ($logRetentionIsDefault) {
+                $validated[self::KEY_LOG_RETENTION_DAYS] = min(
+                    max($validated[self::KEY_LOG_RETENTION_DAYS], $validated[self::KEY_ARCHIVING_ENABLED] ? $archiveAfter : self::MIN_DAYS),
+                    $archiveRetention,
+                );
+            }
+            $logRetention = $validated[self::KEY_LOG_RETENTION_DAYS];
 
             if ($validated[self::KEY_ARCHIVING_ENABLED]
-                && ($anonymousRetention < $archiveAfter || $enhancedRetention < $archiveAfter)) {
+                && min($anonymousRetention, $enhancedRetention, $logRetention) < $archiveAfter) {
                 throw new \InvalidArgumentException(
-                    'Raw anonymous and enhanced retention periods must be at least the archive-after period when archiving and retention are enabled.',
+                    'Raw anonymous, enhanced and access-log retention periods must be at least the archive-after period when archiving and retention are enabled.',
                 );
             }
 
-            if ($archiveRetention < max($anonymousRetention, $enhancedRetention)) {
+            if ($archiveRetention < max($anonymousRetention, $enhancedRetention, $logRetention)) {
                 throw new \InvalidArgumentException(
                     'Archive retention must be at least the longest raw-data retention period when retention is enabled.',
                 );
