@@ -14,6 +14,10 @@
   function fail(reason) { why = reason; return false; }
   var reserved = ['none', 'gpc', 'doNotSell', 'constructor', 'prototype', '__proto__'];
 
+  // The tracker check's own file, loaded only when a tester turns the check on.
+  // The release build fills in its published name and integrity hash.
+  var trackerCheckFile = {name: 'tracker-check.js', integrity: ''};
+
   function record(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
   function own(value, key) {
     if (!record(value) && typeof value !== 'function') return absent;
@@ -22,6 +26,118 @@
       return descriptor && Object.prototype.hasOwnProperty.call(descriptor, 'value') ? descriptor.value : absent;
     } catch (error) { return absent; }
   }
+  // Tracker check. ?check_trackers=<value> turns on a console report of the
+  // scripts, requests, cookies and storage this page uses that the settings
+  // don't list. The value is a switch, not a password: anyone can read it in
+  // the page or the GTM container, so the check only reads, writes to this
+  // visitor's console and keeps one sessionStorage key while the tab is open.
+  // It never changes consent and sends nothing. Without the parameter or that
+  // key this is null and costs one look at each. With one of them, recording
+  // starts at once, because GTM delivers the value to compare later; a value
+  // that doesn't match stops it. Detection and the report are in tracker-check.js.
+  var trackerCheck = (function () {
+    var sessionKey = 'subschema_check_trackers';
+    var given = null, stopped = false, running = false, fromGtm = false, settings = null, undo = [];
+    try {
+      var typed = /[?&]check_trackers=([^&]*)/.exec(window.location.search);
+      given = typed ? decodeURIComponent(typed[1]) : window.sessionStorage.getItem(sessionKey);
+    } catch (error) {}
+    if (!given) return null;
+    function forget() { try { window.sessionStorage.removeItem(sessionKey); } catch (error) {} }
+    if (given === 'off') { forget(); log('info', 'Tracker check: off in this tab.'); return null; }
+    function now() { try { return window.performance.now(); } catch (error) { return 0; } }
+    function storageKeys(area) { try { return Object.keys(window[area]); } catch (error) { return []; } }
+    var evidence = {
+      startedAt: now(), local: storageKeys('localStorage'), session: storageKeys('sessionStorage'),
+      cookies: (function () { try { return document.cookie.split(/; */).map(function (pair) { return pair.split('=')[0]; }); } catch (error) { return []; } })(),
+      // Cookie and storage writes since then, each with the call stack that names its script.
+      writes: [],
+      // Each consent state with its time, on the clock request start times use.
+      consent: [],
+      // The website's own waiting tags that the banner has started.
+      tags: [],
+      script: scriptSource, sessionKey: sessionKey, now: now,
+      settings: function () { return settings; },
+      banner: function () { return {config: config, state: snapshot(), consentType: consentType()}; },
+      changed: null
+    };
+    function noteWrite(kind, name) {
+      if (!stopped && typeof name === 'string' && evidence.writes.length < 500) {
+        evidence.writes.push({kind: kind, name: name, at: now(), stack: String(new Error().stack)});
+      }
+    }
+    // Replaces a browser setter with one that notes the write and then does it.
+    function watch(owner, name, field, note) {
+      try {
+        var original = Object.getOwnPropertyDescriptor(owner.prototype, name);
+        var watched = Object.getOwnPropertyDescriptor(owner.prototype, name);
+        if (!original.configurable || typeof original[field] !== 'function') return;
+        watched[field] = function () {
+          try { note.apply(this, arguments); } catch (error) {}
+          return original[field].apply(this, arguments);
+        };
+        Object.defineProperty(owner.prototype, name, watched);
+        undo.push(function () {
+          // Leave a setter that another script has wrapped since.
+          if (Object.getOwnPropertyDescriptor(owner.prototype, name)[field] === watched[field]) Object.defineProperty(owner.prototype, name, original);
+        });
+      } catch (error) {}
+    }
+    watch(window.Document, 'cookie', 'set', function (value) {
+      if (typeof value === 'string' && !/;\s*(max-age=(0|-)|expires=[^;]*\b1970\b)/i.test(value)) noteWrite('cookie', value.split('=')[0].trim());
+    });
+    watch(window.CookieStore, 'set', 'value', function (name) { noteWrite('cookie', record(name) ? own(name, 'name') : name); });
+    watch(window.Storage, 'setItem', 'value', function (name) { noteWrite(this === window.sessionStorage ? 'session' : 'local', name); });
+    function stop(reason) {
+      stopped = true;
+      forget();
+      undo.forEach(function (restore) { try { restore(); } catch (error) {} });
+      log('warn', 'Tracker check: ' + reason);
+    }
+    function load() {
+      var address;
+      try { address = new URL(own(settings, 'file') === absent ? trackerCheckFile.name : own(settings, 'file'), scriptSource || window.location.href).href; }
+      catch (error) { stop('its file address is not valid.'); return; }
+      // tracker-check.js hands itself over through this global, which is gone again before it runs.
+      window.subschemaCheckTrackerCheck = function (start) { delete window.subschemaCheckTrackerCheck; if (!stopped) start(evidence); };
+      var loader = document.createElement('script');
+      loader.async = true;
+      if (scriptNonce) loader.nonce = scriptNonce;
+      if (trackerCheckFile.integrity) { loader.integrity = trackerCheckFile.integrity; loader.crossOrigin = 'anonymous'; }
+      loader.onerror = function () { stop('could not load ' + address + '. Host that file beside the banner, from the same release, and allow it in your content security policy.'); };
+      loader.src = address;
+      document.head.appendChild(loader);
+    }
+    window.setTimeout(function () {
+      if (running || stopped) return;
+      if (mode === 'gtm') log('warn', 'Tracker check: no settings from GTM yet, so nothing is reported.');
+      else stop('off for this website: trackerCheck has no value.');
+    }, 5000);
+    return {
+      evidence: evidence,
+      // Settings from GTM's trackerCheck command, which win, or from the page.
+      use: function (next, gtm) {
+        if (stopped || (fromGtm && !gtm)) return;
+        var value = own(next, 'value');
+        fromGtm = gtm; settings = next;
+        if (typeof value !== 'string' || value === 'off' || !/^[A-Za-z0-9_-]{1,64}$/.test(value)) { stop('off for this website: its value must be 1 to 64 letters, digits, - or _, and not "off".'); return; }
+        if (value !== given) { stop('the value in the address is not this website’s value.'); return; }
+        try { window.sessionStorage.setItem(sessionKey, given); } catch (error) {}
+        if (!running) { running = true; load(); }
+      },
+      // The banner has settings. With last, GTM sent them, so no others are coming.
+      settle: function (next, last) {
+        if (next && next !== absent) this.use(next, false);
+        else if (last && !fromGtm && !stopped) stop('off for this website: no value is set.');
+      },
+      consent: function () {
+        var next = {at: now(), state: snapshot(), chosen: chosen}, last = evidence.consent[evidence.consent.length - 1];
+        if (stopped || (last && last.chosen === chosen && JSON.stringify(last.state) === JSON.stringify(next.state))) return;
+        evidence.consent.push(next);
+        if (evidence.changed) evidence.changed();
+      }
+    };
+  })();
   function boundedText(value, maximum, empty) {
     if (typeof value !== 'string' || /[\u0000-\u001f\u007f-\u009f]/.test(value)) return false;
     try { return (empty || value.trim() !== '') && encodeURIComponent(value).replace(/%[A-F0-9]{2}/gi, 'x').length <= maximum; }
@@ -42,7 +158,7 @@
   }
   // One schema for both sources: window.SubschemaCheckConfig on the page, and the
   // GTM template's ['config', cfg, {source: 'gtm'}] through the queue.
-  var keys = ['name', 'privacyPolicyUrl', 'formspreeEndpoint', 'grantUrl', 'grantSiteKey', 'categories', 'respectGpc', 'consentLifetimeDays', 'revision', 'storageKey', 'aggregateNamespace', 'text', 'theme', 'buttons', 'layout', 'externalTags', 'regions', 'defaultRegion', 'consentType', 'closeButton', 'defaultGranted', 'gtmWaitMs', 'declaration', 'trackers', 'doNotSellLink', 'termsAcceptance'];
+  var keys = ['name', 'privacyPolicyUrl', 'formspreeEndpoint', 'grantUrl', 'grantSiteKey', 'categories', 'respectGpc', 'consentLifetimeDays', 'revision', 'storageKey', 'aggregateNamespace', 'text', 'theme', 'buttons', 'layout', 'externalTags', 'regions', 'defaultRegion', 'consentType', 'closeButton', 'defaultGranted', 'gtmWaitMs', 'declaration', 'trackers', 'doNotSellLink', 'termsAcceptance', 'trackerCheck'];
   // Default wording. Keep in step with ConsentAppearance::DEFAULT_TEXT (a test compares them).
   var defaultText = {
     "title": "{name}: privacy choices",
@@ -457,7 +573,9 @@
       declaration: option('declaration', [], validDeclaration),
       trackers: option('trackers', [], validTrackers),
       doNotSellLink: option('doNotSellLink', false, function (value) { return typeof value === 'boolean'; }),
-      termsAcceptance: option('termsAcceptance', false, validTermsAcceptance)
+      termsAcceptance: option('termsAcceptance', false, validTermsAcceptance),
+      // A tester's tool, so a mistake in it only leaves the check off.
+      trackerCheck: record(own(input, 'trackerCheck')) ? own(input, 'trackerCheck') : null
     };
     // The request form sends to one provider: Formspree, or GRANT with both its
     // address and site key. Half a GRANT setting, or both providers, fails closed.
@@ -496,6 +614,7 @@
       }
       delete row.vendorCategory;
     });
+    if (own(input, 'trackerCheck') !== absent && !parsed.trackerCheck) warnings.push('Ignored trackerCheck because it must be an object; the tracker check is off.');
     // Invalid settings deny everything, so no tag is listed or started.
     if (!validConfig) { parsed.externalTags = []; parsed.declaration = []; parsed.trackers = []; }
     parsed.name = parsed.name.trim();
@@ -689,6 +808,7 @@
   // check_consent_update: choice, other_tab, region, config, expired or browser_signal.
   function notify(reason) {
     enforceSignals();
+    if (trackerCheck && started) trackerCheck.consent();
     subscribers.slice().forEach(function (callback) { try { callback(snapshot()); } catch (error) {} });
     window.dispatchEvent(new CustomEvent('privacy_update', {detail: snapshot()}));
     pushDataLayer(reason || 'choice');
@@ -796,6 +916,7 @@
     if (placeholder.nonce) script.nonce = placeholder.nonce;
     var external = !!script.getAttribute('src');
     if (!external) script.text = placeholder.text;
+    else if (trackerCheck) trackerCheck.evidence.tags.push({id: placeholder.getAttribute('data-consent-tag'), src: script.src});
     var wait = external && !placeholder.hasAttribute('async');
     if (wait) {
       tagRunning = true;
@@ -1703,6 +1824,7 @@
     started = true;
     restoreSaved();
     notify();
+    if (trackerCheck) trackerCheck.settle(config.trackerCheck, false);
     renderDeclarations();
     document.dispatchEvent(new CustomEvent('micro-consent-ready'));
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount, {once: true});
@@ -1792,6 +1914,7 @@
     var result = parse(source === undefined ? absent : source);
     result.label = 'gtm';
     report(result);
+    if (trackerCheck) trackerCheck.settle(result.config.trackerCheck || own(pageSource, 'trackerCheck'), true);
     if (!result.valid) {
       // In GTM mode, the page config (or, without one, the denied error banner) starts now.
       if (!started && mode === 'gtm') {
@@ -1817,6 +1940,12 @@
     // ['open'], ['open', 'requests'], ['open', 'california'] or ['open', 'trackers', category].
     else if (entry[0] === 'open') open(entry[1], typeof entry[2] === 'string' ? entry[2] : undefined);
     else if (entry[0] === 'alias') alias(entry[1]);
+    // The GTM template sends these apart from its config, and before it: banners
+    // from before the tracker check reject a config with a setting they don't know.
+    else if (entry[0] === 'trackerCheck') {
+      if (own(entry[2], 'source') !== 'gtm') log('warn', 'Ignored a trackerCheck command without {source: "gtm"}; set trackerCheck in window.SubschemaCheckConfig.');
+      else if (trackerCheck) trackerCheck.use(entry[1], true);
+    }
     else log('warn', 'Ignored an unknown command.');
   }
   // window.microConsentQueue is the older name for the same queue. Commands
