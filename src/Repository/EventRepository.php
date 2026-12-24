@@ -35,7 +35,7 @@ class EventRepository extends ServiceEntityRepository
         $connection = $this->getEntityManager()->getConnection();
         $platform = $connection->getDatabasePlatform();
         $type = Type::getType(Types::DATETIME_IMMUTABLE);
-        $statement = $connection->prepare("SELECT MAX(created_at) FROM events WHERE website_token = ?");
+        $statement = $connection->prepare("SELECT MAX(created_at) FROM events WHERE website_token = ? AND tracking_source = 'tracker'");
 
         $results = [];
         foreach ($cleanTokens as $token) {
@@ -68,6 +68,7 @@ class EventRepository extends ServiceEntityRepository
         int $cap,
         string $privacyMode = 'all',
         ?string $eventName = null,
+        string $trackingSource = 'tracker',
     ): int {
         $token = trim($token);
         if ($token === '' || $cap < 1 || $to <= $from) {
@@ -93,6 +94,10 @@ class EventRepository extends ServiceEntityRepository
         if ($eventName !== null && trim($eventName) !== '') {
             $where .= ' AND event_name = ?';
             $params[] = trim($eventName);
+        }
+        if ($trackingSource === 'tracker' || $trackingSource === 'log') {
+            $where .= ' AND tracking_source = ?';
+            $params[] = $trackingSource;
         }
 
         $inner = $platform->modifyLimitQuery('SELECT 1 AS c FROM events WHERE '.$where, $cap);

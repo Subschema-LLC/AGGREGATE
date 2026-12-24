@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Entities\BiDisclosure\BiViewSqlParts;
 use App\Entities\BiDisclosure\ConsentMode;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
@@ -36,6 +37,7 @@ final class AnonymousBiViewSqlBuilder
         'device_class' => ['archived_events.device_class', 'events.device_class'],
         'viewport_bucket' => ['archived_events.viewport_bucket', 'events.viewport_bucket'],
         'privacy_mode' => ['archived_events.privacy_mode', 'events.privacy_mode'],
+        'tracking_source' => ['archived_events.tracking_source', 'events.tracking_source'],
         'event_count' => ['archived_events.event_count', '1'],
     ];
     private const DAILY_DIMENSIONS = ['website_token', 'event_day', 'event_name', 'page_group', 'referrer_channel', 'device_class'];
@@ -82,8 +84,8 @@ final class AnonymousBiViewSqlBuilder
                 $this->completedHourPredicate('events.created_at'),
                 $this->shiftsTime(),
             )
-            .$this->consentModeRowsSql('event_counts', $dimensions, $this->pooledSql('event_counts', $minimumCellCount))
-            .$this->releasedRowsSql('event_counts_rows', $dimensions, $this->rowReleasedSql('event_counts_rows', $minimumCellCount));
+            .$this->consentModeRowsSql('event_counts', [...$dimensions, 'tracking_source'], $this->pooledSql('event_counts', $minimumCellCount))
+            .$this->releasedRowsSql('event_counts_rows', $dimensions, $this->rowReleasedSql('event_counts_rows', $minimumCellCount), ['tracking_source']);
     }
 
     public function goalViewSql(int $minimumCellCount): string
@@ -220,7 +222,7 @@ SQL, $this->completedDayPredicate('archived_geo.event_day'), $this->eventDayExpr
                 'daily_cells_rows',
                 $minimumCellCount,
                 'daily_cells_rows.released_hourly_count',
-            ));
+            ), ['tracking_source']);
     }
 
     /**
@@ -242,7 +244,7 @@ SQL, $this->completedDayPredicate('archived_geo.event_day'), $this->eventDayExpr
      */
     public function rollupViewSql(int $minimumCellCount, array $pageGroups = []): string
     {
-        $columns = implode(', ', self::DAILY_DIMENSIONS);
+        $columns = implode(', ', [...self::DAILY_DIMENSIONS, 'tracking_source']);
         // Each level keeps these dimensions; the rest are "(other)".
         $levels = [
             'level_page_channel' => [['page_group', 'referrer_channel'], 'page_channel'],
@@ -267,13 +269,13 @@ level_full AS (
 SQL, $columns, $this->rowReleasedSql('daily_cells_rows', $minimumCellCount, 'daily_cells_rows.released_hourly_count'));
         $from = 'level_full';
         $released = [sprintf(
-            "\nSELECT\n    %s,\n    event_count,\n    %s AS detail_level%s,\n    consent_mode\nFROM level_full\nWHERE is_released = 1",
-            $columns,
+            "\nSELECT\n    %s,\n    event_count,\n    %s AS detail_level%s,\n    consent_mode,\n    tracking_source\nFROM level_full\nWHERE is_released = 1",
+            implode(', ', self::DAILY_DIMENSIONS),
             $this->label('page_channel_device'),
             $this->websiteGroupSelect('website_token'),
         )];
         foreach ($levels as $name => [$kept, $label]) {
-            $partition = implode(', ', ['website_token', 'event_day', 'event_name', ...$kept]);
+            $partition = implode(', ', ['website_token', 'event_day', 'event_name', ...$kept, 'tracking_source']);
             $sql .= sprintf(<<<'SQL'
 ,
 %1$s_sums AS (
@@ -301,7 +303,7 @@ SQL, $name, $from, $partition, $minimumCellCount, $columns);
             );
             $released[] = sprintf(
                 "\nSELECT\n    website_token,\n    event_day,\n    event_name,\n    %s,\n    SUM(event_count) AS event_count,"
-                ."\n    %s AS detail_level%s,\n    %s AS consent_mode\nFROM %s\nWHERE is_released = 1\nGROUP BY %s",
+                ."\n    %s AS detail_level%s,\n    %s AS consent_mode,\n    tracking_source\nFROM %s\nWHERE is_released = 1\nGROUP BY %s",
                 implode(",\n    ", $dimensions),
                 $this->label($label),
                 $this->websiteGroupSelect('website_token'),
@@ -325,16 +327,16 @@ SQL, $name, $from, $partition, $minimumCellCount, $columns);
     {
         return "CREATE VIEW bi_anonymous_coverage_v1 AS\n"
             .$this->combinedEventCellsSql(
-                $this->eventCellColumns('website_token', 'event_hour', 'event_count'),
+                $this->eventCellColumns('website_token', 'event_hour', 'tracking_source', 'event_count'),
                 $this->reportingDayPredicate('archived_events.event_hour'),
                 $this->reportingDayPredicate('events.created_at'),
             )
             .sprintf(<<<'SQL'
 ,
 day_totals AS (
-    SELECT website_token, %1$s AS event_day, SUM(event_count) AS total_count
+    SELECT website_token, %1$s AS event_day, tracking_source, SUM(event_count) AS total_count
     FROM combined_event_cells
-    GROUP BY website_token, %1$s
+    GROUP BY website_token, %1$s, tracking_source
 ),
 view_names AS (
     SELECT 1 AS view_id, %5$s AS view_name
@@ -344,18 +346,18 @@ view_names AS (
     SELECT 3 AS view_id, %7$s AS view_name
 ),
 released AS (
-    SELECT 1 AS view_id, website_token, %2$s AS event_day, SUM(event_count) AS released_count
+    SELECT 1 AS view_id, website_token, %2$s AS event_day, tracking_source, SUM(event_count) AS released_count
     FROM bi_anonymous_events_v1
     WHERE %3$s
-    GROUP BY website_token, %2$s
+    GROUP BY website_token, %2$s, tracking_source
     UNION ALL
-    SELECT 2 AS view_id, website_token, event_day, SUM(event_count) AS released_count
+    SELECT 2 AS view_id, website_token, event_day, tracking_source, SUM(event_count) AS released_count
     FROM bi_anonymous_daily_v1
-    GROUP BY website_token, event_day
+    GROUP BY website_token, event_day, tracking_source
     UNION ALL
-    SELECT 3 AS view_id, website_token, event_day, SUM(event_count) AS released_count
+    SELECT 3 AS view_id, website_token, event_day, tracking_source, SUM(event_count) AS released_count
     FROM bi_anonymous_daily_rollup_v1
-    GROUP BY website_token, event_day
+    GROUP BY website_token, event_day, tracking_source
 )
 SELECT
     day_totals.website_token, day_totals.event_day, view_names.view_name,
@@ -364,12 +366,14 @@ SELECT
         WHEN COALESCE(released.released_count, 0) * 2 >= day_totals.total_count THEN %9$s
         WHEN COALESCE(released.released_count, 0) * 10 >= day_totals.total_count THEN %10$s
         ELSE %11$s
-    END AS coverage_band%12$s
+    END AS coverage_band%12$s,
+    day_totals.tracking_source
 FROM day_totals
 CROSS JOIN view_names
 LEFT JOIN released
     ON released.website_token = day_totals.website_token
    AND released.event_day = day_totals.event_day
+   AND released.tracking_source = day_totals.tracking_source
    AND released.view_id = view_names.view_id
 WHERE day_totals.total_count >= %4$d
 SQL,
@@ -419,7 +423,8 @@ SQL,
     private function dailyCellsSql(int $minimumCellCount, array $pageGroups): string
     {
         $enhancedReleased = $this->splitOutConsentedTraffic ? '1 = 1' : self::hourlyCellReleased('consented_count', $minimumCellCount);
-        $dimensions = implode(', ', self::DAILY_DIMENSIONS);
+        $dailyDimensions = [...self::DAILY_DIMENSIONS, 'tracking_source'];
+        $dimensions = implode(', ', $dailyDimensions);
 
         return $this->hourlyCellsSql(
             'hourly_cells',
@@ -430,7 +435,7 @@ SQL,
 ,
 grouped_cells AS (
     SELECT
-        website_token, %1$s AS event_day, event_name, %2$s AS page_group, referrer_channel, device_class,
+        website_token, %1$s AS event_day, event_name, %2$s AS page_group, referrer_channel, device_class, tracking_source,
         event_count, anonymous_count, consented_count,
         CASE WHEN %3$s = 0 AND %4$s THEN anonymous_count ELSE 0 END AS released_anonymous_count,
         CASE WHEN %3$s = 0 AND %5$s THEN consented_count ELSE 0 END AS released_consented_count,
@@ -455,7 +460,7 @@ SQL,
                 self::hourlyCellReleased('event_count', $minimumCellCount),
                 $dimensions,
             )
-            .$this->consentModeRowsSql('daily_cells', self::DAILY_DIMENSIONS, $this->pooledSql('daily_cells', $minimumCellCount, [
+            .$this->consentModeRowsSql('daily_cells', $dailyDimensions, $this->pooledSql('daily_cells', $minimumCellCount, [
                 'anonymous_count' => 'released_anonymous_count',
                 'consented_count' => 'released_consented_count',
                 'event_count' => 'released_hourly_count',
@@ -501,51 +506,20 @@ SQL,
 SQL;
     }
 
-    /**
-     * Whether the hourly view releases a cell with this count. The daily
-     * views use the same test to work out the part of each day the hourly
-     * view already shows.
-     */
     private static function hourlyCellReleased(string $count, int $minimumCellCount): string
     {
-        return sprintf('%s >= %d', $count, $minimumCellCount);
+        return BiViewSqlParts::hourlyCellReleased($count, $minimumCellCount);
     }
 
-    /** event_count, anonymous_count and consented_count summed from rows. */
     private static function modeSumsSql(string $prefix = ''): string
     {
-        return sprintf(
-            "SUM(%1\$sevent_count) AS event_count,\n        SUM(CASE WHEN %1\$sprivacy_mode = 'anonymous' THEN %1\$sevent_count ELSE 0 END) AS anonymous_count,"
-            ."\n        SUM(CASE WHEN %1\$sprivacy_mode = 'enhanced' THEN %1\$sevent_count ELSE 0 END) AS consented_count",
-            $prefix,
-        );
+        return BiViewSqlParts::modeSumsSql($prefix);
     }
 
-    /**
-     * 1 when a cell is one pooled row, 0 when it splits by mode: it holds one mode, or each mode
-     * reaches the minimum and, for each count => released pair, the part the hourly view
-     * withholds is zero or at least the minimum. Every cell splits when consented rows skip it.
-     *
-     * @param array<string, string> $complements count column => released column
-     */
+    /** @param array<string, string> $complements */
     private function pooledSql(string $cells, int $minimumCellCount, array $complements = []): string
     {
-        if ($this->splitOutConsentedTraffic) {
-            return '0';
-        }
-        $tests = [
-            self::hourlyCellReleased($cells.'.anonymous_count', $minimumCellCount),
-            self::hourlyCellReleased($cells.'.consented_count', $minimumCellCount),
-        ];
-        foreach ($complements as $count => $released) {
-            $tests[] = sprintf('(%1$s.%2$s = %1$s.%3$s OR %1$s.%2$s - %1$s.%3$s >= %4$d)', $cells, $count, $released, $minimumCellCount);
-        }
-
-        return sprintf(
-            'CASE WHEN %1$s.anonymous_count = 0 OR %1$s.consented_count = 0 OR (%2$s) THEN 0 ELSE 1 END',
-            $cells,
-            implode(' AND ', $tests),
-        );
+        return BiViewSqlParts::pooledSql($this->splitOutConsentedTraffic, $cells, $minimumCellCount, $complements);
     }
 
     /**
@@ -603,19 +577,21 @@ SQL, $this->label(ConsentMode::ANONYMOUS), $this->label(ConsentMode::CONSENTED),
     }
 
     /**
-     * A view's final SELECT; consent_mode comes last so Postgres can add it to a view in place.
+     * A view's final SELECT; trailing columns follow consent_mode.
      *
      * @param list<string> $dimensions
+     * @param list<string> $trailing
      */
-    private function releasedRowsSql(string $rows, array $dimensions, string $released): string
+    private function releasedRowsSql(string $rows, array $dimensions, string $released, array $trailing = []): string
     {
         $columns = array_map(static fn (string $column): string => $rows.'.'.$column, [...$dimensions, 'event_count']);
+        $after = array_map(static fn (string $column): string => ",\n    ".$rows.'.'.$column, ['consent_mode', ...$trailing]);
 
         return sprintf(
-            "\nSELECT\n    %s%s,\n    %s.consent_mode\nFROM %s\nWHERE %s",
+            "\nSELECT\n    %s%s%s\nFROM %s\nWHERE %s",
             implode(",\n    ", $columns),
             $this->websiteGroupSelect($rows.'.website_token'),
-            $rows,
+            implode('', $after),
             $rows,
             $released,
         );
@@ -663,19 +639,9 @@ WITH combined_event_cells AS (
 SQL;
     }
 
-    /** Anonymous rows, and enhanced rows whose path and channel are coarse. */
     private static function countedPrivacyMode(string $table, string $path, string $channel): string
     {
-        $channels = "'".implode("', '", PrivacySanitizer::REFERRER_CHANNELS)."'";
-
-        return sprintf(
-            "(%1\$s.privacy_mode = 'anonymous' OR (%1\$s.privacy_mode = 'enhanced' AND %2\$s LIKE '/%%'"
-            ." AND %2\$s NOT LIKE '%%?%%' AND %2\$s NOT LIKE '%%#%%' AND %3\$s IN (%4\$s)))",
-            $table,
-            $path,
-            $channel,
-            $channels,
-        );
+        return BiViewSqlParts::countedPrivacyMode($table, $path, $channel, PrivacySanitizer::REFERRER_CHANNELS);
     }
 
     /**

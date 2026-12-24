@@ -271,7 +271,7 @@ database = sqlite3.connect(':memory:')
 database.row_factory = sqlite3.Row
 database.execute('''CREATE TABLE events (
     id INTEGER PRIMARY KEY, website_token TEXT DEFAULT 'website', event_name TEXT,
-    url TEXT DEFAULT '/', referrer TEXT DEFAULT 'direct', privacy_mode TEXT,
+    url TEXT DEFAULT '/', referrer TEXT DEFAULT 'direct', privacy_mode TEXT, tracking_source TEXT DEFAULT 'tracker',
     device_class TEXT DEFAULT 'desktop', viewport_bucket TEXT DEFAULT 'large',
     geo_area TEXT, goal_event TEXT, created_at TEXT DEFAULT '2026-01-01 00:00:00',
     archived_at TEXT, custom_data TEXT
@@ -405,7 +405,7 @@ PY]);
             self::markTestSkipped('pdo_sqlite is required for this execution check.');
         }
         $connection = \Doctrine\DBAL\DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
-        $connection->executeStatement('CREATE TABLE events (id INTEGER PRIMARY KEY, website_token TEXT, event_name TEXT, url TEXT, referrer TEXT, privacy_mode TEXT, device_class TEXT, viewport_bucket TEXT, geo_area TEXT, goal_event TEXT, created_at TEXT, archived_at TEXT, custom_data TEXT)');
+        $connection->executeStatement("CREATE TABLE events (id INTEGER PRIMARY KEY, website_token TEXT, event_name TEXT, url TEXT, referrer TEXT, privacy_mode TEXT, tracking_source TEXT DEFAULT 'tracker', device_class TEXT, viewport_bucket TEXT, geo_area TEXT, goal_event TEXT, created_at TEXT, archived_at TEXT, custom_data TEXT)");
         $connection->insert('events', ['event_name' => 'view', 'custom_data' => '{"amount": 12.5, "currency": "EUR", "org_internal_traffic": true, "page_sequence": 3}']);
         $columns = static fn (): array => $connection->fetchFirstColumn("SELECT name FROM pragma_table_info('analytics_custom_events_v1', 'main') ORDER BY cid");
 
@@ -463,7 +463,7 @@ PY]);
         $process = new Process([$python, '-c', <<<'PY'
 import json, sqlite3, sys
 db = sqlite3.connect(':memory:')
-db.execute('CREATE TABLE events (id INTEGER PRIMARY KEY, website_token TEXT, event_name TEXT, url TEXT, referrer TEXT, privacy_mode TEXT, device_class TEXT, viewport_bucket TEXT, geo_area TEXT, goal_event TEXT, created_at TEXT, archived_at TEXT, custom_data TEXT)')
+db.execute("CREATE TABLE events (id INTEGER PRIMARY KEY, website_token TEXT, event_name TEXT, url TEXT, referrer TEXT, privacy_mode TEXT, tracking_source TEXT DEFAULT 'tracker', device_class TEXT, viewport_bucket TEXT, geo_area TEXT, goal_event TEXT, created_at TEXT, archived_at TEXT, custom_data TEXT)")
 values = [
     '{"amount":12.5,"quantity":2,"ratio.value":0.1}',
     '{"amount":"12.5","quantity":"2","ratio.value":true}',
@@ -520,7 +520,7 @@ PY]);
             $connection->method('getDatabasePlatform')->willReturn(new PostgreSQLPlatform());
             $views = implode("\n", $this->manager($connection, ['amount_text' => 'amount'], ['amount_number' => ['property' => 'amount', 'type' => 'double']])->previewSql());
             $sql = <<<'SQL'
-CREATE TABLE events (id INTEGER PRIMARY KEY, website_token TEXT, event_name TEXT, url TEXT, referrer TEXT, privacy_mode TEXT, device_class TEXT, viewport_bucket TEXT, geo_area TEXT, goal_event TEXT, created_at TEXT, archived_at TEXT, custom_data JSON);
+CREATE TABLE events (id INTEGER PRIMARY KEY, website_token TEXT, event_name TEXT, url TEXT, referrer TEXT, privacy_mode TEXT, tracking_source TEXT DEFAULT 'tracker', device_class TEXT, viewport_bucket TEXT, geo_area TEXT, goal_event TEXT, created_at TEXT, archived_at TEXT, custom_data JSON);
 INSERT INTO events (id,custom_data) VALUES (1,'{"amount":1e2}'),(2,'{"amount":2.50}'),(3,'{"amount":1e999999}'),(4,'{"amount":true}'),(5,'{"amount":"12.5"}'),(6,'{"amount":1e0000002}');
 SQL;
             $sql .= "\n".$views."\nCREATE ROLE fixture_bi;\nGRANT SELECT(amount_number) ON analytics_custom_events_v1 TO fixture_bi;\n".$views;
@@ -594,7 +594,7 @@ SQL;
             $process = new Process([$python, '-c', <<<'PY'
 import json, sqlite3, sys
 db = sqlite3.connect(':memory:')
-db.execute('CREATE TABLE events (id INTEGER PRIMARY KEY, website_token TEXT, event_name TEXT, url TEXT, referrer TEXT, privacy_mode TEXT, device_class TEXT, viewport_bucket TEXT, geo_area TEXT, goal_event TEXT, created_at TEXT, archived_at TEXT, custom_data TEXT)')
+db.execute("CREATE TABLE events (id INTEGER PRIMARY KEY, website_token TEXT, event_name TEXT, url TEXT, referrer TEXT, privacy_mode TEXT, tracking_source TEXT DEFAULT 'tracker', device_class TEXT, viewport_bucket TEXT, geo_area TEXT, goal_event TEXT, created_at TEXT, archived_at TEXT, custom_data TEXT)")
 db.execute("INSERT INTO events(id, website_token, event_name, custom_data) VALUES (1, 'site-a', 'view', '{\"website_group\":\"spoofed\"}')")
 db.execute("INSERT INTO events(id, website_token, event_name, custom_data) VALUES (2, 'site-c', 'view', NULL)")
 for sql in json.load(sys.stdin).values():

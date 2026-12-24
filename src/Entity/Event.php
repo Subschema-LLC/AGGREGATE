@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Entities\TrafficClass\TrackingSource;
 use App\Repository\EventRepository;
 use App\Service\CustomDataSettings;
 use App\Service\GeoIp\GeoArea;
@@ -44,6 +45,9 @@ class Event
 
     #[ORM\Column(type: 'string', length: 20, options: ['default' => 'anonymous'])]
     private string $privacyMode = 'anonymous';
+
+    #[ORM\Column(type: 'string', length: 20, options: ['default' => 'tracker'])]
+    private string $trackingSource = TrackingSource::TRACKER;
 
     #[ORM\Column(type: 'string', length: 20, options: ['default' => 'unknown'])]
     private string $deviceClass = 'unknown';
@@ -115,11 +119,12 @@ class Event
         if (!in_array($privacyMode, ['anonymous', 'enhanced'], true)) {
             throw new \InvalidArgumentException('Privacy mode must be anonymous or enhanced.');
         }
-
         $this->privacyMode = $privacyMode;
-
         return $this;
     }
+
+    public function getTrackingSource(): string { return $this->trackingSource; }
+    public function setTrackingSource(string $source): self { TrackingSource::assertValid($source); $this->trackingSource = $source; return $this; }
 
     public function getDeviceClass(): string { return $this->deviceClass; }
     public function setDeviceClass(string $deviceClass): self
@@ -127,9 +132,7 @@ class Event
         if (!in_array($deviceClass, ['mobile', 'tablet', 'desktop', 'bot', 'unknown'], true)) {
             throw new \InvalidArgumentException('Invalid device class.');
         }
-
         $this->deviceClass = $deviceClass;
-
         return $this;
     }
 
@@ -139,9 +142,7 @@ class Event
         if (!in_array($viewportBucket, ['small', 'medium', 'large', 'unknown'], true)) {
             throw new \InvalidArgumentException('Invalid viewport bucket.');
         }
-
         $this->viewportBucket = $viewportBucket;
-
         return $this;
     }
 
@@ -149,13 +150,9 @@ class Event
     public function setGeoArea(?string $geoArea): self
     {
         if (!self::isValidGeoArea($geoArea)) {
-            throw new \InvalidArgumentException(
-                'Geographic area must be a canonical country:XX or continent:XX code.',
-            );
+            throw new \InvalidArgumentException('Geographic area must be a canonical country:XX or continent:XX code.');
         }
-
         $this->geoArea = $geoArea;
-
         return $this;
     }
 
@@ -252,20 +249,9 @@ class Event
     public function setGoalEvent(?string $goalEvent): self { $this->goalEvent = $goalEvent; return $this; }
 
     public function getCreatedAt(): \DateTimeImmutable { return $this->createdAt; }
-    public function setCreatedAt(\DateTimeImmutable $createdAt): self
-    {
-        $this->createdAt = $createdAt;
-
-        return $this;
-    }
-
+    public function setCreatedAt(\DateTimeImmutable $createdAt): self { $this->createdAt = $createdAt; return $this; }
     public function getArchivedAt(): ?\DateTimeImmutable { return $this->archivedAt; }
-    public function setArchivedAt(?\DateTimeImmutable $archivedAt): self
-    {
-        $this->archivedAt = $archivedAt;
-
-        return $this;
-    }
+    public function setArchivedAt(?\DateTimeImmutable $archivedAt): self { $this->archivedAt = $archivedAt; return $this; }
 
     #[ORM\PrePersist]
     #[ORM\PreUpdate]
@@ -281,6 +267,9 @@ class Event
             throw new \LogicException('Goal event names must use the safe event-name format.');
         }
 
+        if (!TrackingSource::isValid($this->trackingSource)) {
+            throw new \LogicException('Tracking source must be tracker or log.');
+        }
         if ($this->privacyMode === 'enhanced') {
             if ($this->consentState !== 'granted') {
                 throw new \LogicException('Enhanced events require granted consent.');
@@ -327,18 +316,9 @@ class Event
 
     private static function isValidGeoArea(?string $geoArea): bool
     {
-        if ($geoArea === null) {
-            return true;
-        }
-
-        if (str_starts_with($geoArea, 'country:')) {
-            return GeoArea::country(substr($geoArea, strlen('country:')))?->value() === $geoArea;
-        }
-
-        if (str_starts_with($geoArea, 'continent:')) {
-            return GeoArea::continent(substr($geoArea, strlen('continent:')))?->value() === $geoArea;
-        }
-
+        if ($geoArea === null) { return true; }
+        if (str_starts_with($geoArea, 'country:')) { return GeoArea::country(substr($geoArea, 8))?->value() === $geoArea; }
+        if (str_starts_with($geoArea, 'continent:')) { return GeoArea::continent(substr($geoArea, 10))?->value() === $geoArea; }
         return false;
     }
 }

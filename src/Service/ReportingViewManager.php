@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Entities\DataModel\ReportingViewBuiltinColumns;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
@@ -20,27 +21,10 @@ class ReportingViewManager
         'analytics_custom_goals_v1',
     ];
 
-    public const BUILTIN_COLUMNS = [
-        'id', 'website_token', 'event_name', 'page_path', 'referrer_channel',
-        'privacy_mode', 'device_class', 'viewport_bucket', 'geo_area',
-        'goal_event', 'created_at', 'archived_at',
-    ];
+    public const BUILTIN_COLUMNS = ReportingViewBuiltinColumns::NAMES;
 
     /** The SELECT expressions of BUILTIN_COLUMNS, in the same order. */
-    private const BUILTIN_SELECT = [
-        'events.id',
-        'events.website_token',
-        'events.event_name',
-        'events.url AS page_path',
-        'events.referrer AS referrer_channel',
-        'events.privacy_mode',
-        'events.device_class',
-        'events.viewport_bucket',
-        'events.geo_area',
-        'events.goal_event',
-        'events.created_at',
-        'events.archived_at',
-    ];
+    private const BUILTIN_SELECT = ReportingViewBuiltinColumns::SELECT;
 
     public function __construct(
         private readonly Connection $connection,
