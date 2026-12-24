@@ -70,8 +70,11 @@ final class EventRepositoryTest extends TestCase
         ] as [$token, $createdAt]) {
             $this->insert($connection, $token, $createdAt);
         }
+        // Requests imported from an access log do not show that the tracker works.
+        $this->insert($connection, 'first', '2026-10-17 09:00:00', 'log');
+        $this->insert($connection, 'only-logs', '2026-10-17 09:00:00', 'log');
 
-        $latest = $this->repository()->findLastEventDatesByTokens(['first', 'second', 'never-sent', '', 'first']);
+        $latest = $this->repository()->findLastEventDatesByTokens(['first', 'second', 'never-sent', 'only-logs', '', 'first']);
 
         self::assertSame(['first', 'second'], array_keys($latest));
         self::assertSame('2026-10-15 23:00:00', $latest['first']->format('Y-m-d H:i:s'));
@@ -95,11 +98,12 @@ final class EventRepositoryTest extends TestCase
         return new EventRepository($registry);
     }
 
-    private function insert(Connection $connection, string $token, string $createdAt): void
+    private function insert(Connection $connection, string $token, string $createdAt, string $source = 'tracker'): void
     {
         $connection->insert('events', [
             'website_token' => $token, 'event_name' => 'view', 'url' => '/', 'privacy_mode' => 'anonymous',
             'device_class' => 'unknown', 'viewport_bucket' => 'unknown', 'created_at' => $createdAt,
+            'tracking_source' => $source,
         ]);
     }
 }
