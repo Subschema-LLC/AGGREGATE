@@ -230,11 +230,13 @@
     "doNotSellNoCategories": "This website lists no optional category that it sells or shares. Opting out still records your choice in this browser.",
     "doNotSellOptedOut": "You have opted out in this browser.",
     "doNotSellNotOptedOut": "You have not opted out in this browser.",
-    "doNotSellGpc": "Your browser sends Global Privacy Control, which this website treats as a request to opt out in this browser.",
+    "doNotSellGpc": "Your browser sends Global Privacy Control, which this website treats as a request to opt out in this browser. To undo it, turn the signal off in your browser.",
+    "doNotSellUndo": "To undo this, go back to privacy choices and choose again.",
     "doNotSellScope": "This choice is saved in this browser only. Make it again on other browsers and devices. To ask this website to stop selling or sharing personal information it already holds, send a privacy request.",
     "doNotSellButton": "Opt out of selling and sharing",
     "doNotSellRequest": "Send an opt-out request",
-    "doNotSellBack": "Back to privacy choices"
+    "doNotSellBack": "Back to privacy choices",
+    "viewClose": "Close privacy settings"
   };
   function own(value, key) {
     try {
@@ -868,7 +870,7 @@
   // means an opt-out only when every category ends up denied.
   // quiet: a choice the website made for the visitor, which moves focus only
   // when the banner was open.
-  function applyChoice(value, source, optOut, quiet) {
+  function applyChoice(value, source, optOut, quiet, stay) {
     if (typeof value === 'boolean') {
       // The legacy boolean API changes analytics only, never other categories.
       choices.analytics = value === true;
@@ -891,10 +893,10 @@
       }
     }
     cmpDecide(source, optOut === null ? categories.every(function (category) { return choices[category] !== true; }) : optOut);
-    if (panel) {
+    if (panel && !stay) {
       var wasOpen = !panel.hidden;
       showPanel(false);
-      if (!quiet || wasOpen) preferenceButton.focus();
+      if (!quiet || wasOpen) returnFocus();
       status.textContent = text('statusApplied') + (storageAvailable ? '' : ' ' + text('statusNotSaved'));
     }
   }
@@ -998,8 +1000,42 @@
   }
 
   // The reopen button shows only while the banner is closed, so they never overlap.
+  // An extra view shows as a modal dialog: centered, wider than the banner, over
+  // a dimmed page, and keeping keyboard focus inside. The choices stay a banner
+  // the page can be used around.
+  var backdrop;
+  function frame() {
+    var modal = !panel.hidden && shownView !== null;
+    panel.className = 'ac-consent' + (modal ? ' ac-consent--view' : layout === 'bar' ? ' ac-consent--bar' : '');
+    panel.setAttribute('aria-modal', modal ? 'true' : 'false');
+    backdrop.hidden = !modal;
+  }
+  // Where focus was on the page before the dialog took it, and the link in the
+  // banner that opened a view, so closing and Back can return there.
+  var pageFocus = null;
+  var viewOpener = null;
+  function canFocus(node) {
+    return !!node && typeof node.focus === 'function' && node !== document.body && node.isConnected !== false
+      && !node.hidden && !(typeof node.closest === 'function' && node.closest('[hidden]'));
+  }
+  function rememberFocus() {
+    var active = document.activeElement;
+    if (active && typeof panel.contains === 'function' && panel.contains(active)) {
+      if (shownView === null) viewOpener = active;
+      return;
+    }
+    viewOpener = null;
+    pageFocus = active && active !== document.body ? active : null;
+  }
+  function returnFocus() {
+    var node = canFocus(pageFocus) ? pageFocus : preferenceButton;
+    pageFocus = null;
+    if (canFocus(node)) node.focus();
+  }
+
   function showPanel(visible) {
     panel.hidden = !visible;
+    frame();
     preferenceButton.hidden = visible || reopenPosition === 'hidden';
     preferenceButton.setAttribute('aria-expanded', visible ? 'true' : 'false');
   }
@@ -1039,18 +1075,33 @@
 
   function open() {
     if (!panel) return;
-    showView(null);
+    rememberFocus();
     showPanel(true);
+    showView(null);
     syncCheckboxes();
     heading.focus();
+  }
+  // Back from a view: to the choices, on the link that opened the view.
+  function back() {
+    var opener = viewOpener;
+    open();
+    if (canFocus(opener)) opener.focus();
+  }
+  // Closes the dialog. From a view opened before any choice, the banner still asks.
+  function closeDialog() {
+    if (shownView !== null && !chosen && !dismissedForSession()) { back(); return; }
+    showPanel(false);
+    returnFocus();
   }
 
   // Opening an extra view is not a consent choice: it changes no category,
   // stores nothing, sends nothing and fires no event.
   function openView(name) {
     if (!panel || !views[name]) return;
+    rememberFocus();
     showPanel(true);
     showView(name);
+    panel.scrollTop = 0;
     views[name].heading.focus();
   }
   // kind, one of the form's request kinds, comes preselected.
@@ -1175,7 +1226,7 @@
       dismissed = true;
       try { window.sessionStorage.setItem(dismissKey, '1'); } catch (error) {}
       showPanel(false);
-      preferenceButton.focus();
+      returnFocus();
     },
     accept: function () {
       var values = {};
@@ -1232,9 +1283,10 @@
     renderDoNotSell();
   }
 
-  // Extra views (the privacy request form and the tracker list) replace the
-  // choices in the same dialog until Back, the close button included. Each is
-  // built only when configured.
+  // Extra views (the privacy request form, the tracker list and the California
+  // view) replace the choices in the same dialog until Back, the close button (×)
+  // included, and each ends with its own close button. Each is built only when
+  // configured.
   var views = Object.create(null);
   var shownView = null;
   var choiceNodes = [];
@@ -1256,9 +1308,10 @@
     shownView = next;
     panel.setAttribute('aria-labelledby', next ? views[next].heading.id : 'ac-consent-title');
     panel.setAttribute('aria-describedby', next ? views[next].describedBy : 'ac-consent-description');
+    frame();
   }
   // A view's container, heading and introduction paragraphs, registered under name.
-  function buildView(name, id, titleKey, introKeys) {
+  function buildView(name, id, titleKey, introKeys, first) {
     var node = element('div');
     node.id = id;
     node.className = id.replace('ac-consent-', 'ac-consent-view ac-consent-');
@@ -1267,14 +1320,21 @@
     title.id = id + '-title';
     title.tabIndex = -1;
     node.appendChild(title);
-    var described = introKeys.map(function (entry) {
+    if (first) node.appendChild(first);
+    var described = (first ? [first.id] : []).concat(introKeys.map(function (entry) {
       var paragraph = viewText(element('p'), entry[1]);
       paragraph.id = id + '-' + entry[0];
       node.appendChild(paragraph);
       return paragraph.id;
-    });
+    }));
     views[name] = {node: node, heading: title, describedBy: described.join(' ')};
     return node;
+  }
+  function viewButton(key, callback) {
+    var button = viewText(element('button'), key);
+    button.type = 'button';
+    button.addEventListener('click', callback);
+    return button;
   }
   function viewLink(key, controls, callback) {
     var link = viewText(element('button'), key);
@@ -1401,10 +1461,7 @@
     renderTrackerList();
     var row = element('div');
     row.className = 'ac-consent-actions';
-    var back = viewText(element('button'), 'trackerListBack');
-    back.type = 'button';
-    back.addEventListener('click', open);
-    row.appendChild(back);
+    row.appendChild(viewButton('trackerListBack', back));
     view.appendChild(row);
     return view;
   }
@@ -1413,14 +1470,23 @@
   // whether this browser has opted out, and a button that turns those
   // categories off and keeps the rest of the visitor's choices. Opting out is
   // a consent choice: it is saved and fires cmp_optout, as a rejection does.
-  var doNotSellState, doNotSellGpc, doNotSellList;
+  // The view stays open afterwards and says so: a filled panel with a check mark
+  // replaces the plain one, and the button that has done its work goes away.
+  var doNotSellState, doNotSellLabel, doNotSellNote, doNotSellList, doNotSellButton;
+  var optedOutHere = false;
   function saleCategories() {
     return doNotSell ? doNotSell.categories.filter(function (category) { return categories.indexOf(category) !== -1; }) : [];
   }
   function optOutOfSale() {
     var values = state();
     saleCategories().forEach(function (category) { values[category] = false; });
-    applyChoice(values, 'do_not_sell', true);
+    applyChoice(values, 'do_not_sell', true, false, true);
+    if (!panel) return;
+    optedOutHere = true;
+    syncCheckboxes();
+    renderDoNotSell();
+    // Focus was on the button that is now gone. The text it moves to is read aloud.
+    doNotSellLabel.focus();
   }
   function renderDoNotSell() {
     if (!doNotSellState) return;
@@ -1429,33 +1495,41 @@
       ? text('doNotSellCategories').split('{categories}').join(sale.map(categoryLabel).join(', '))
       : text('doNotSellNoCategories');
     var gpc = globalPrivacyControl();
-    doNotSellGpc.hidden = !gpc;
-    doNotSellState.hidden = !sale.length && !gpc;
-    var out = gpc || (savedMap !== null && sale.every(function (category) { return choices[category] !== true; }));
-    doNotSellState.textContent = text(out ? 'doNotSellOptedOut' : 'doNotSellNotOptedOut');
+    // Without a category to turn off, only this page knows about an opt-out.
+    var out = gpc || (sale.length ? savedMap !== null && sale.every(function (category) { return choices[category] !== true; }) : optedOutHere);
+    doNotSellState.hidden = !sale.length && !out;
+    doNotSellState.className = 'ac-consent-opt-out' + (out ? ' ac-consent-opt-out--on' : '');
+    doNotSellLabel.textContent = text(out ? 'doNotSellOptedOut' : 'doNotSellNotOptedOut');
+    doNotSellNote.textContent = !out ? '' : gpc ? text('doNotSellGpc') : storageAvailable ? text('doNotSellUndo') : text('statusNotSaved');
+    doNotSellNote.hidden = !out;
+    doNotSellButton.hidden = out;
   }
   function buildDoNotSellView() {
-    var view = buildView('california', 'ac-consent-california', 'doNotSellTitle', [['intro', 'doNotSellIntro']]);
+    // The state comes first, right under the title, and opens the dialog's description.
+    doNotSellState = element('div');
+    doNotSellState.id = 'ac-consent-california-state';
+    var icon = element('span');
+    icon.className = 'ac-consent-opt-out-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    doNotSellState.appendChild(icon);
+    var words = element('div');
+    doNotSellLabel = element('p');
+    doNotSellLabel.className = 'ac-consent-opt-out-label';
+    doNotSellLabel.tabIndex = -1;
+    words.appendChild(doNotSellLabel);
+    doNotSellNote = element('p');
+    words.appendChild(doNotSellNote);
+    doNotSellState.appendChild(words);
+    var view = buildView('california', 'ac-consent-california', 'doNotSellTitle', [['intro', 'doNotSellIntro']], doNotSellState);
     doNotSellList = element('p');
     doNotSellList.className = 'ac-consent-california-categories';
-    doNotSellState = element('p');
-    doNotSellState.className = 'ac-consent-california-state';
-    doNotSellGpc = viewText(element('p'), 'doNotSellGpc');
-    doNotSellGpc.className = 'ac-consent-california-gpc';
     view.appendChild(doNotSellList);
-    view.appendChild(doNotSellState);
-    view.appendChild(doNotSellGpc);
     view.appendChild(viewText(element('p'), 'doNotSellScope'));
     var row = element('div');
     row.className = 'ac-consent-actions';
-    var optOut = viewText(element('button'), 'doNotSellButton');
-    optOut.type = 'button';
-    optOut.addEventListener('click', optOutOfSale);
-    row.appendChild(optOut);
-    var back = viewText(element('button'), 'doNotSellBack');
-    back.type = 'button';
-    back.addEventListener('click', open);
-    row.appendChild(back);
+    doNotSellButton = viewButton('doNotSellButton', optOutOfSale);
+    row.appendChild(doNotSellButton);
+    row.appendChild(viewButton('doNotSellBack', back));
     view.appendChild(row);
     if (privacyRequests && privacyRequests.kinds.indexOf('opt_out') !== -1) {
       var links = element('div');
@@ -1547,9 +1621,6 @@
     row.className = 'ac-consent-actions';
     var submit = viewText(element('button'), 'requestSubmit');
     submit.type = 'submit';
-    var back = viewText(element('button'), 'requestBack');
-    back.type = 'button';
-    back.addEventListener('click', open);
     // After a request was sent, the next visit to the form starts empty.
     // A kind, such as opt_out from the California view, comes preselected.
     resetRequest = function (kind) {
@@ -1561,13 +1632,19 @@
       if (kind) radios.forEach(function (radio) { if (radio.value === kind) radio.checked = true; });
     };
     row.appendChild(submit);
-    row.appendChild(back);
+    row.appendChild(viewButton('requestBack', back));
     form.appendChild(row);
+    // Sending is announced from inside the dialog: a modal dialog hides the rest
+    // of the page, the banner's own status line included, from screen readers.
+    var progress = element('p');
+    progress.className = 'ac-consent-status';
+    progress.setAttribute('role', 'status');
+    form.appendChild(progress);
     var sending = false;
     function finish(message, sent) {
       sending = false;
       submit.disabled = false;
-      status.textContent = '';
+      progress.textContent = '';
       result.textContent = message;
       result.hidden = false;
       if (sent) {
@@ -1634,13 +1711,29 @@
       sending = true;
       submit.disabled = true;
       result.hidden = true;
-      status.textContent = text('requestSending');
+      progress.textContent = text('requestSending');
       var sent;
       try { sent = window.fetch(privacyRequests.url, request.init); } catch (error) { failed(); return; }
       Promise.resolve(sent).then(request.answer, failed);
     });
     requestView.appendChild(form);
     return requestView;
+  }
+
+  // Tab from the last control goes to the first, and Shift+Tab back. A group of
+  // radio buttons is one stop, on whichever of them has focus.
+  function keepTabInside(event) {
+    var stops = Array.prototype.filter.call(panel.querySelectorAll('button, input, select, textarea, a[href]'), function (node) {
+      return !node.disabled && node.tabIndex !== -1 && !node.closest('[hidden]');
+    });
+    if (!stops.length) return;
+    var active = document.activeElement, first = stops[0], last = stops[stops.length - 1];
+    function at(stop) { return active === stop || (active.type === 'radio' && stop.type === 'radio' && active.name === stop.name); }
+    // The title and the opt-out line take focus too, before the first control.
+    if (event.shiftKey ? at(first) || (first.compareDocumentPosition(active) & 2) !== 0 : at(last)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
   }
 
   function mount() {
@@ -1659,7 +1752,6 @@
       document.head.appendChild(style);
     }
     panel = element('section');
-    panel.className = 'ac-consent' + (layout === 'bar' ? ' ac-consent--bar' : '');
     panel.id = 'ac-consent-panel';
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-labelledby', 'ac-consent-title');
@@ -1762,11 +1854,19 @@
     if (privacyRequests) panel.appendChild(buildRequestView());
     if (trackerList) panel.appendChild(buildTrackerView());
     if (doNotSell) panel.appendChild(buildDoNotSellView());
-    panel.addEventListener('keydown', function (event) {
-      if (event.key !== 'Escape') return;
-      showPanel(false);
-      preferenceButton.focus();
+    Object.keys(views).forEach(function (name) {
+      var close = viewButton('viewClose', closeDialog);
+      close.className = 'ac-consent-view-close';
+      views[name].node.appendChild(close);
     });
+    panel.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') closeDialog();
+      else if (event.key === 'Tab' && shownView !== null) keepTabInside(event);
+    });
+    backdrop = element('div');
+    backdrop.className = 'ac-consent-backdrop';
+    // A click beside the dialog leaves focus where it is.
+    backdrop.addEventListener('mousedown', function (event) { event.preventDefault(); });
     preferenceButton = element('button', text('reopen'));
     preferenceButton.type = 'button';
     preferenceButton.className = 'ac-consent-open' + (reopenPosition === 'bottom-right' ? ' ac-consent-open--right' : '');
@@ -1780,6 +1880,7 @@
     status.setAttribute('aria-live', 'polite');
     showPanel(!chosen && !dismissedForSession());
     document.body.appendChild(preferenceButton);
+    document.body.appendChild(backdrop);
     document.body.appendChild(panel);
     document.body.appendChild(status);
     renderDeclarations();

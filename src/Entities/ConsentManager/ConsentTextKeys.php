@@ -45,6 +45,7 @@ final class ConsentTextKeys
             'tracker_list_empty' => self::LABEL, 'tracker_list_allowed' => self::LABEL,
             'tracker_list_denied' => self::LABEL, 'tracker_list_back' => self::LABEL,
             ...ConsentDeclarationText::LIMITS, ...ConsentDoNotSellText::LIMITS,
+            'view_close' => self::LABEL,
         ],
         'standalone' => [
             'title' => self::LABEL, 'description' => self::PARAGRAPH, 'details' => self::PARAGRAPH,

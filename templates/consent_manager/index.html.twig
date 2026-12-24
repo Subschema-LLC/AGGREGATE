@@ -176,7 +176,7 @@
                     <p class="help">Unchecked categories start unselected for new visitors. In regions such as the EU/UK under GDPR, pre-ticked boxes do not constitute valid consent; keep optional categories unselected where opt-in consent is required.</p>
                 </div>
                 <div class="columns is-multiline">
-                    {% for key, label in {reject: 'Reject button', accept: 'Accept button', save: 'Save button', reopen: 'Reopen button', privacy_link: 'Privacy notice link', dismiss: 'Close button (×), US-style', dismiss_reject: 'Close button (×), EU-style', category_tags: 'Tag list under a category'} %}
+                    {% for key, label in {reject: 'Reject button', accept: 'Accept button', save: 'Save button', reopen: 'Reopen button', privacy_link: 'Privacy notice link', dismiss: 'Close button (×), US-style', dismiss_reject: 'Close button (×), EU-style', category_tags: 'Tag list under a category', view_close: 'Close button in the extra views'} %}
                         <div class="column is-half">
                             <label class="label" for="consent-text-{{ key }}">{{ label }}</label>
                             <div class="control"><input class="input" id="consent-text-{{ key }}" name="text[{{ key }}]" value="{{ form.text[key] }}" placeholder="{{ default_text[key] }}" maxlength="120" data-default="{{ default_text[key] }}"{% if key == 'category_tags' %} pattern=".*\{tags\}.*" title="Keep {tags} where the tag names go." aria-describedby="consent-category-tags-help"{% endif %}></div>
@@ -591,7 +591,7 @@
                         </div>
                     {% endfor %}
                 </div>
-                {% for key, label in {do_not_sell_intro: 'Introduction', do_not_sell_no_categories: 'When no category is sold or shared', do_not_sell_gpc: 'When the browser sends Global Privacy Control', do_not_sell_scope: 'What the choice covers'} %}
+                {% for key, label in {do_not_sell_intro: 'Introduction', do_not_sell_no_categories: 'When no category is sold or shared', do_not_sell_gpc: 'When the browser sends Global Privacy Control', do_not_sell_undo: 'How to undo an opt-out', do_not_sell_scope: 'What the choice covers'} %}
                     <div class="field">
                         <label class="label" for="consent-text-{{ key }}">{{ label }}</label>
                         <div class="control"><textarea class="textarea" id="consent-text-{{ key }}" name="text[{{ key }}]" rows="2" maxlength="1000" placeholder="{{ default_text[key] }}" data-default="{{ default_text[key] }}">{{ form.text[key] }}</textarea></div>
@@ -670,17 +670,20 @@
                     </div>
                 </div>
                 <div data-pages--consent-manager--index-target="doNotSellPreview"{% if not form.do_not_sell %} hidden{% endif %}>
-                    <p class="help mt-4 mb-3">The California view, which replaces the choices when a visitor follows the link. It shows a visitor who has not opted out; on the website it also says when the browser sends Global Privacy Control.</p>
+                    <p class="help mt-4 mb-3">The California view, which replaces the choices when a visitor follows the link. The first part shows a visitor who has not opted out. The panel under it takes that one’s place once they have: the opt-out button goes away and the view says how to undo it, or that the browser sends Global Privacy Control.</p>
                     {% set sale_labels = form.do_not_sell_categories|map(c => form.categories[c] ?? c) %}
                     <div class="consent-request-preview" inert>
                         <section class="ac-consent" style="{{ theme_style|trim }}" data-pages--consent-manager--index-target="doNotSellBanner">
                             <h2 data-dns-text="do_not_sell_title">{{ form.text.do_not_sell_title }}</h2>
+                            <div class="ac-consent-opt-out"><div><p class="ac-consent-opt-out-label" data-dns-text="do_not_sell_not_opted_out">{{ form.text.do_not_sell_not_opted_out }}</p></div></div>
                             <p data-dns-text="do_not_sell_intro">{{ form.text.do_not_sell_intro }}</p>
                             <p data-dns-categories="{{ form.do_not_sell_categories|join(',') }}" data-dns-labels="{{ sale_labels|json_encode }}">{% if sale_labels is empty %}{{ form.text.do_not_sell_no_categories }}{% else %}{{ form.text.do_not_sell_categories|replace({'{categories}': sale_labels|join(', ')}) }}{% endif %}</p>
-                            <p data-dns-text="do_not_sell_not_opted_out">{{ form.text.do_not_sell_not_opted_out }}</p>
                             <p data-dns-text="do_not_sell_scope">{{ form.text.do_not_sell_scope }}</p>
                             <div class="ac-consent-actions"><button type="button" data-dns-text="do_not_sell_button">{{ form.text.do_not_sell_button }}</button><button type="button" data-dns-text="do_not_sell_back">{{ form.text.do_not_sell_back }}</button></div>
                             <div class="ac-consent-links" data-dns-request{% if not form.privacy_requests.enabled or 'opt_out' not in form.privacy_requests.kinds %} hidden{% endif %}><button type="button" class="ac-consent-link" data-dns-text="do_not_sell_request">{{ form.text.do_not_sell_request }}</button></div>
+                        </section>
+                        <section class="ac-consent mt-3" style="{{ theme_style|trim }}" data-pages--consent-manager--index-target="doNotSellBanner">
+                            <div class="ac-consent-opt-out ac-consent-opt-out--on"><span class="ac-consent-opt-out-icon"></span><div><p class="ac-consent-opt-out-label" data-dns-text="do_not_sell_opted_out">{{ form.text.do_not_sell_opted_out }}</p><p data-dns-text="do_not_sell_undo">{{ form.text.do_not_sell_undo }}</p></div></div>
                         </section>
                     </div>
                 </div>

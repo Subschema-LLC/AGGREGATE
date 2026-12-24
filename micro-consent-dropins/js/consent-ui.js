@@ -259,7 +259,8 @@
     "doNotSellNoCategories": "This website lists no optional category that it sells or shares. Opting out still records your choice in this browser.",
     "doNotSellOptedOut": "You have opted out in this browser.",
     "doNotSellNotOptedOut": "You have not opted out in this browser.",
-    "doNotSellGpc": "Your browser sends Global Privacy Control, which this website treats as a request to opt out in this browser.",
+    "doNotSellGpc": "Your browser sends Global Privacy Control, which this website treats as a request to opt out in this browser. To undo it, turn the signal off in your browser.",
+    "doNotSellUndo": "To undo this, go back to privacy choices, clear the opt-out box and save.",
     "doNotSellScope": "This choice is saved in this browser only. Make it again on other browsers and devices. To ask this website to stop selling or sharing personal information it already holds, send a privacy request.",
     "doNotSellButton": "Opt out of selling and sharing",
     "doNotSellRequest": "Send an opt-out request",
@@ -773,10 +774,10 @@
   var subscribers = [];
   var root, banner, closeButton, dialog, opener, heading, status, preferences, requests, requestKind, optOutControl, gpcNotice;
   var trackers, trackerBody, trackerHeadings = {};
-  var california, californiaCategories, californiaState, californiaGpc, viewTitles = {};
+  var california, californiaCategories, californiaState, californiaLabel, californiaNote, californiaButton, viewTitles = {};
   var checkboxes = Object.create(null);
   var pendingOpen = null;
-  var priorFocus;
+  var priorFocus, viewOpener = null;
   var openPanel = false;
 
   function gpc() {
@@ -1003,6 +1004,10 @@
     try { restore(window.localStorage.getItem(config.storageKey)); }
     catch (error) { storageAvailable = false; deny(); }
   }
+  function canFocus(node) {
+    return !!node && typeof node.focus === 'function' && node !== document.body && node.isConnected !== false
+      && !node.hidden && !(typeof node.closest === 'function' && node.closest('[hidden]'));
+  }
   function closePanel() {
     if (!dialog || !openPanel) return;
     openPanel = false;
@@ -1010,8 +1015,10 @@
     dialog.hidden = true;
     dialog.removeAttribute('open');
     opener.setAttribute('aria-expanded', 'false');
-    if (priorFocus && typeof priorFocus.focus === 'function') priorFocus.focus();
-    else opener.focus();
+    // A choice can hide what had focus before, such as a link in the banner.
+    if (canFocus(priorFocus)) priorFocus.focus();
+    else if (canFocus(opener)) opener.focus();
+    else if (!banner.hidden) bannerTitle.focus();
     // A GTM config that arrived while the dialog was open takes over now.
     if (pendingSwitch) { var next = pendingSwitch; pendingSwitch = null; switchTo(next); }
   }
@@ -1030,7 +1037,9 @@
     gpcNotice.hidden = !state.gpc;
     renderTrackers(); renderCalifornia();
   }
-  function setConsent(value) {
+  function setConsent(value) { choose(value, false); }
+  // stay: the choice was made in a view that shows its result, so it stays open.
+  function choose(value, stay) {
     if (!started) { log('warn', 'Ignored a choice made before the settings arrived.'); return; }
     config.categories.forEach(function (category) { choices[category] = validConfig && own(value, category) === true; });
     var optOut = own(value, 'doNotSell');
@@ -1052,6 +1061,7 @@
       }
     }
     renderState();
+    if (stay) return;
     closePanel();
     if (status) status.textContent = validConfig
       ? t('statusApplied') + (storageAvailable ? '' : ' ' + t('statusNotSaved'))
@@ -1195,16 +1205,20 @@
       if (entry[0] === name) dialog.setAttribute('aria-labelledby', entry[2].id);
     });
     heading.hidden = name !== 'preferences';
+    dialog.className = 'mc-dialog' + (name === 'preferences' ? '' : ' mc-dialog--view');
     if (name === 'trackers') renderTrackers();
-    if (name === 'california') renderCalifornia();
+    if (name === 'california') { renderCalifornia(); dialog.setAttribute('aria-describedby', 'mc-california-state'); }
+    else dialog.removeAttribute('aria-describedby');
     return name;
   }
   // category, with the tracker list, moves focus to that category's group.
   function open(which, category) {
     if (!dialog) { pendingOpen = {panel: which, category: category}; return; }
     getState(); renderState();
+    var active = document.activeElement;
+    if (!openPanel) { priorFocus = active; viewOpener = null; }
+    else if (!preferences.hidden) viewOpener = active;
     var name = selectPanel(which);
-    if (!openPanel) priorFocus = document.activeElement;
     openPanel = true;
     dialog.hidden = false;
     if (typeof dialog.showModal === 'function') { if (!dialog.open) dialog.showModal(); }
@@ -1215,7 +1229,16 @@
     if (group) {
       group.focus();
       if (typeof group.scrollIntoView === 'function') try { group.scrollIntoView({block: 'start'}); } catch (error) {}
-    } else (name === 'preferences' ? heading : viewTitles[name]).focus();
+    } else {
+      dialog.scrollTop = 0;
+      (name === 'preferences' ? heading : viewTitles[name]).focus();
+    }
+  }
+  // Back from a view: to the preferences, on the link that opened the view.
+  function back() {
+    var link = viewOpener;
+    open(false);
+    if (canFocus(link)) link.focus();
   }
   function openTrackerList(category) { open('trackers', category); }
   // The request form with a request type chosen, as the California view's link opens it.
@@ -1493,13 +1516,18 @@
     form.addEventListener('submit', function (event) {
       event.preventDefault();
       if (pending) return;
+      [email, message].forEach(function (input) { input.removeAttribute('aria-invalid'); input.removeAttribute('aria-describedby'); });
       var address = typeof email.value === 'string' ? email.value.trim() : '';
       var kind = type.value;
       var text = typeof message.value === 'string' ? message.value.trim() : '';
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) || address.length > 254
         || ['access', 'delete', 'correct', 'opt-out'].indexOf(kind) === -1 || text.length > 2000
         || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/.test(text)) {
-        feedback.textContent = t('requestInvalid'); return;
+        // The message names what to fix; focus goes to the field, which it describes.
+        var wrong = text.length > 2000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/.test(text) ? message : email;
+        feedback.textContent = t('requestInvalid');
+        wrong.setAttribute('aria-invalid', 'true'); wrong.setAttribute('aria-describedby', feedback.id); wrong.focus();
+        return;
       }
       if (!requestProvider || typeof window.fetch !== 'function') {
         feedback.textContent = t('requestUnavailable'); return;
@@ -1562,7 +1590,7 @@
     while (root.lastChild) root.removeChild(root.lastChild);
     bannerButtons = {}; checkboxes = Object.create(null);
     regionSelects = []; requests = null; requestKind = null; trackers = null; trackerBody = null; trackerHeadings = {};
-    california = null; californiaCategories = null; californiaState = null; californiaGpc = null; viewTitles = {};
+    california = null; californiaCategories = null; californiaState = null; viewTitles = {};
     // Validated #RRGGBB colors reach the stylesheet through CSSOM, which CSP allows.
     names(themeDefaults).forEach(function (key) {
       var property = '--mc-' + key.replace(/[A-Z]/g, function (letter) { return '-' + letter.toLowerCase(); });
@@ -1578,7 +1606,7 @@
 
     regionPicker(banner, 'mc-region-select');
 
-    bannerTitle = element('h2', t('title')); bannerTitle.id = 'mc-banner-title'; banner.appendChild(bannerTitle);
+    bannerTitle = element('h2', t('title')); bannerTitle.id = 'mc-banner-title'; bannerTitle.tabIndex = -1; banner.appendChild(bannerTitle);
     bannerDescription = element('p', t('description')); banner.appendChild(bannerDescription);
     details().forEach(function (paragraph) { banner.appendChild(element('p', paragraph)); });
     if (!validConfig) banner.appendChild(element('p', 'Privacy controls are misconfigured. Optional categories remain denied. Contact this website’s operator.', 'mc-error'));
@@ -1647,7 +1675,9 @@
       });
       if (!focusable.length) return;
       var first = focusable[0], last = focusable[focusable.length - 1];
-      if (event.shiftKey && (document.activeElement === first || document.activeElement === heading)) { event.preventDefault(); last.focus(); }
+      // A view's title and the opt-out line take focus too, before the first control.
+      var beforeFirst = document.activeElement === heading || (typeof first.compareDocumentPosition === 'function' && (first.compareDocumentPosition(document.activeElement) & 2) !== 0);
+      if (event.shiftKey && (document.activeElement === first || beforeFirst)) { event.preventDefault(); last.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     });
     status = element('p', '', 'mc-status'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
@@ -1666,22 +1696,31 @@
   }
   function backButton(parent, key) {
     var row = element('div', null, 'mc-actions');
-    row.appendChild(button(t(key), function () { open(false); }));
+    row.appendChild(button(t(key), back));
     parent.appendChild(row);
   }
   // The California view. Its button opts out of sale and sharing as the
   // preferences' opt-out does: marketing turns off, and the visitor's other
-  // choices stay as they are.
+  // choices stay as they are. The view stays open afterwards and says so: a
+  // filled panel with a check mark replaces the plain one, and the button that
+  // has done its work goes away.
   function californiaView(section) {
     california = section;
+    // The state comes first, right under the title, and describes the dialog.
+    californiaState = element('div'); californiaState.id = 'mc-california-state';
+    var icon = element('span', null, 'mc-opt-out-icon'); icon.setAttribute('aria-hidden', 'true');
+    californiaState.appendChild(icon);
+    var words = element('div');
+    californiaLabel = element('p', null, 'mc-opt-out-label'); californiaLabel.tabIndex = -1; words.appendChild(californiaLabel);
+    californiaNote = element('p'); words.appendChild(californiaNote);
+    californiaState.appendChild(words); section.appendChild(californiaState);
     section.appendChild(element('p', t('doNotSellIntro')));
     californiaCategories = element('p'); section.appendChild(californiaCategories);
-    californiaState = element('p'); section.appendChild(californiaState);
-    californiaGpc = element('p', t('doNotSellGpc'), 'mc-notice'); section.appendChild(californiaGpc);
     section.appendChild(element('p', t('doNotSellScope')));
     var row = element('div', null, 'mc-actions');
-    row.appendChild(button(t('doNotSellButton'), optOutOfSale));
-    row.appendChild(button(t('doNotSellBack'), function () { open(false); }));
+    californiaButton = button(t('doNotSellButton'), optOutOfSale); californiaButton.disabled = !validConfig;
+    row.appendChild(californiaButton);
+    row.appendChild(button(t('doNotSellBack'), back));
     section.appendChild(row);
     if (requestProvider) {
       var links = element('div', null, 'mc-links');
@@ -1698,14 +1737,20 @@
     californiaCategories.textContent = sale.length
       ? t('doNotSellCategories').split('{categories}').join(sale.map(categoryLabel).join(', '))
       : t('doNotSellNoCategories');
-    californiaState.textContent = t(state.doNotSell ? 'doNotSellOptedOut' : 'doNotSellNotOptedOut');
-    californiaGpc.hidden = !state.gpc;
+    var out = state.doNotSell;
+    californiaState.className = 'mc-opt-out' + (out ? ' mc-opt-out--on' : '');
+    californiaLabel.textContent = t(out ? 'doNotSellOptedOut' : 'doNotSellNotOptedOut');
+    californiaNote.textContent = !out ? '' : state.gpc ? t('doNotSellGpc') : storageAvailable ? t('doNotSellUndo') : t('statusApplied') + ' ' + t('statusNotSaved');
+    californiaNote.hidden = !out;
+    californiaButton.hidden = out;
   }
   function optOutOfSale() {
     var state = snapshot();
     var value = {doNotSell: true};
     config.categories.forEach(function (category) { value[category] = state[category] === true; });
-    setConsent(value);
+    choose(value, true);
+    // Focus was on the button that is now gone. The text it moves to is read aloud.
+    californiaLabel.focus();
   }
 
   // The cookie declaration: listed under each category in the preferences, and

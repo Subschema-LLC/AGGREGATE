@@ -81,6 +81,7 @@ final class ConsentDefaultText
         'tracker_list_back' => 'Back to privacy choices',
         ...ConsentDeclarationText::TEXT,
         ...ConsentDoNotSellText::TEXT,
+        'view_close' => 'Close privacy settings',
     ];
 
     public const STANDALONE = [

@@ -1069,7 +1069,7 @@ test('a privacy request posts exactly the GRANT contract body without credential
   assert.equal(calls.length, 1, 'a second submit while sending is ignored');
   const submitButton = app.findText('Send request');
   assert.equal(submitButton.disabled, true);
-  assert.equal(app.allNodes.find((node) => node.attributes.role === 'status' && node.tagName === 'SPAN').textContent, 'Sending your request…');
+  assert.equal(app.allNodes.find((node) => node.attributes.role === 'status' && node.tagName === 'P').textContent, 'Sending your request…');
   const [{url, init}] = calls;
   assert.equal(url, 'https://grant.example.test/intake/privacy-requests');
   assert.deepEqual({...init, body: undefined, headers: {...init.headers}}, {
