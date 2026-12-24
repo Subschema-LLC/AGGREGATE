@@ -28,6 +28,7 @@ reviewed exceptions, and limits. This option is separate from the built-in
 | `css/consent-ui.css` | Standalone presentation; loaded relative to the core script |
 | `js/aggregate-consent.js` | Optional tracker and tag-manager bridge |
 | `js/gtm-consent-mode.js` | Optional Google Consent Mode signal adapter; never loads Google |
+| `js/tracker-check.js` | The [tracker check](#tracker-check), a console report for testers; loaded only when someone turns it on |
 | `tools/gtm-trackers.cjs` | Optional: writes the [tracker list](#fill-the-list-from-a-gtm-container) from a GTM container export |
 | `DISCLAIMER.md` | No compliance guarantee: what CHECK is and isn't, and who is responsible for compliance |
 
@@ -101,12 +102,13 @@ hosting the file on your own domain is the better choice when you can. See
 | `trackers` | `[]`. Trackers listed by built-in vendor or by name, at most 100; see [tracker list](#tracker-list). |
 | `doNotSellLink` | `false`. `true` adds a "Do Not Sell or Share" link to the footers and its [view](#do-not-sell-or-share-view). |
 | `termsAcceptance` | `false`. `{categories, sendToProvider}` lets the website record that a signed-in visitor accepted its terms; see [Terms acceptance for signed-in visitors](#terms-acceptance-for-signed-in-visitors). |
+| `trackerCheck` | Off. `{value, siteHosts, expected, match, file}` turns on the [tracker check](#tracker-check) for testers. A mistake here only leaves the check off. |
 | `gtmWaitMs` | `2000`. Only in [GTM mode](#google-tag-manager-mode): how long to wait for the template before this page config takes over; 0–30000. |
 
 An unknown or invalid setting keeps every optional category denied and shows a
-configuration error in the banner, so check the page after editing. The one
-exception is `theme`: colors that fail are left out with a console warning, and
-the banner keeps its default colors.
+configuration error in the banner, so check the page after editing. There are two
+exceptions: `theme`, where colors that fail are left out with a console warning and
+the banner keeps its default colors, and `trackerCheck`.
 
 Every optional category starts denied. Visitors can accept, reject, save a
 selection, or reopen preferences. The preference record uses the configured
@@ -325,6 +327,75 @@ category and link, so it stays one file with nothing to fetch. After editing
 `vendors.json`, run `npm run sync:check-vendors` (or
 `node scripts/sync-check-vendors.cjs`) to check it and update that copy; the
 tests fail while the two differ.
+
+### Tracker check
+
+The tracker list is kept by hand, so it can miss things. The tracker check compares
+it with what one page really requests and stores, and prints the differences in
+the browser's console. It is for testers and is off until you give it a value:
+
+```javascript
+trackerCheck: {
+  value: 'spring-check',                  // 1-64 letters, digits, - or _
+  siteHosts: ['cdn.example.net'],         // also the site's own
+  expected: ['fonts.gstatic.com'],        // known, not a tracker
+  match: [{tracker: 'Acme Chat', hosts: ['widget.acme.example'], cookies: ['acme_*']}]
+}
+```
+
+Open a page with `?check_trackers=spring-check` and look at the console. The check
+stays on in that tab until you close it, change the value or open a page with
+`?check_trackers=off`. In GTM mode the CHECK template has the same fields and sends them as
+their own command, `['trackerCheck', settings, {source: 'gtm'}]`, because a banner from
+before this feature rejects a config with a setting it doesn't know.
+
+**It is not a scanner.** It sees one page, in your browser, with your consent
+choice. It can't see HttpOnly cookies, cookies on other companies' domains,
+anything inside another company's iframe, or requests a service worker sends.
+A clean report means nothing unlisted was seen on that page, that time. Don't
+use one as evidence of compliance.
+
+For a fair test, use a private window without an ad blocker and load the page
+three times: with no choice, after rejecting and after accepting.
+
+- **Unlisted:** requests, cookies and storage keys that no row covers. A vendor
+  the check knows is named, such as Hotjar; anything else is shown by address.
+- **Listed, ran too early:** before CHECK started, before a choice, after a
+  rejection or after a withdrawal. Google tags in Advanced Consent Mode run
+  before a choice by design.
+- **Listed, not requested:** waiting for consent, which is right, or allowed but
+  never seen.
+- **Listed, no address to check:** the row is a name the check has no rule for.
+  Add its addresses in `match`.
+
+How it matches: `trackers` rows by vendor, or by a name the check knows;
+`externalTags` rows by the script the banner started; `declaration` rows by
+cookie name, where `*` stands for a part that changes (`_ga_*`); and `match` rows by
+the addresses and names you type. An address is a host, which covers its
+subdomains, with an optional path start: `pay.example/js/`. "Requested" doesn't
+mean "loaded": browsers don't tell a page whether another company's file arrived.
+
+**What it does to the page.** Anyone can read the value in your page or
+container, so it is a switch and not a password. The check never changes consent, never blocks a
+tag and sends nothing. While it is on it notes cookie and storage writes, keeps
+one `sessionStorage` key (`subschema_check_trackers`) and loads
+`js/tracker-check.js`. It never prints cookie values, storage values or URL
+parameters, except Google's public tag IDs. Visitors without the parameter don't
+download that file. `siteHosts`, `expected` and `match` are readable in the page, so put
+no internal notes in them.
+
+In a release the file is `subschema-check-trackers.min.js`. Host it in the same folder
+as the banner, from the same release: the banner carries its integrity hash and
+runs no other version. If your build merges the banner into another file, or the
+banner's address has no file name, set `file` to the checker's address. On another
+domain that server must allow cross-origin loading, and your Content Security
+Policy must allow the file.
+
+Vendor addresses and cookie names are in `tracker-rules.json`; after editing it, run
+`npm run sync:check-vendors`. The rules come from the export script's addresses, vendors'
+own cookie pages where `cookiesFrom` says `vendor`, and general knowledge where it says
+`unverified`. **None has been checked against recorded traffic yet**, so expect some
+wrong flags. A vendor that moves to a new address shows up as unlisted.
 
 ### Fill the list from a GTM container
 
