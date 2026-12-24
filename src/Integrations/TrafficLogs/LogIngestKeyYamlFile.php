@@ -46,7 +46,9 @@ final class LogIngestKeyYamlFile
 
         $keys = [];
         foreach ($entries as $id => $row) {
-            if (!is_string($id) || preg_match(self::ID_PATTERN, $id) !== 1 || !is_array($row)) {
+            // PHP turns an ID of only digits into an integer array key.
+            $id = (string) $id;
+            if (preg_match(self::ID_PATTERN, $id) !== 1 || !is_array($row)) {
                 throw new \RuntimeException('Invalid log ingestion key entry.');
             }
             $keys[$id] = self::parseEntry($id, $row);

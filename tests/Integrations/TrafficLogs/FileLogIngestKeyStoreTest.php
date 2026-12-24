@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Integrations\TrafficLogs;
 
+use App\Entities\TrafficClass\LogIngestKey;
 use App\Integrations\TrafficLogs\FileLogIngestKeyStore;
+use App\Integrations\TrafficLogs\LogIngestKeyYamlFile;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -61,6 +64,30 @@ final class FileLogIngestKeyStoreTest extends TestCase
 
         $this->expectException(\InvalidArgumentException::class);
         $store->create('site-a', 'Expired', $now, $now->modify('-1 minute'));
+    }
+
+    #[DataProvider('numericIds')]
+    public function testAKeyWhoseIdLooksLikeANumberCanBeUsedAndRevoked(string $id): void
+    {
+        $store = new FileLogIngestKeyStore($this->projectDir);
+        $now = new \DateTimeImmutable('2026-12-24T10:00:00Z');
+        $secret = 'agglog_'.$id.'_'.str_repeat('a', 43);
+        $hash = 'sha256:'.hash('sha256', $secret);
+        $key = new LogIngestKey($id, 'site-a', 'Numeric', $hash, $now, null);
+        (new LogIngestKeyYamlFile($store->path()))->write([$id => $key]);
+
+        self::assertSame($id, $store->authenticate($secret, $now)?->id);
+        $store->create('site-b', 'Another', $now);
+        self::assertCount(2, $store->list());
+        self::assertTrue($store->revoke($id));
+        self::assertNull($store->authenticate($secret, $now));
+    }
+
+    public static function numericIds(): iterable
+    {
+        yield 'only digits' => ['22718808'];
+        yield 'leading zero' => ['01234567'];
+        yield 'exponent' => ['12345e67'];
     }
 
     public function testCorruptFileThrowsInsteadOfAuthenticating(): void
