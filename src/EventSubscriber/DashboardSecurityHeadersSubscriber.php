@@ -23,6 +23,7 @@ final class DashboardSecurityHeadersSubscriber implements EventSubscriberInterfa
 {
     public const NONCE_ATTRIBUTE = 'csp_nonce';
     public const FORM_ACTION_ATTRIBUTE = 'csp_form_action';
+    public const SANDBOX_ATTRIBUTE = 'csp_sandbox';
     private const PROTECTED_PATH = '#^/(?:dashboard|login|install)(?:/|$)#';
     /** scheme://host[:port] only: nothing that could end the directive or widen it to a whole scheme. */
     private const FORM_ACTION_SOURCE = '#^https?://[a-z0-9-]+(?:\.[a-z0-9-]+)*(?::\d{1,5})?$#';
@@ -59,6 +60,21 @@ final class DashboardSecurityHeadersSubscriber implements EventSubscriberInterfa
         }
 
         self::apply($event->getResponse(), self::nonceFor($request), $request->isSecure(), self::formActionsFor($request));
+        $sandbox = $request->attributes->get(self::SANDBOX_ATTRIBUTE);
+        if (is_string($sandbox)) {
+            $event->getResponse()->headers->set('Content-Security-Policy', $sandbox);
+        }
+    }
+
+    /**
+     * Serves this response as a page that runs its own inline script, such as a
+     * kept consent banner, without any part in the dashboard: the browser gives
+     * it an origin of its own, so it reaches no session, storage or dashboard
+     * page, and $policy says what else it may do.
+     */
+    public static function sandbox(Request $request, string $policy): void
+    {
+        $request->attributes->set(self::SANDBOX_ATTRIBUTE, "sandbox allow-scripts allow-forms; {$policy}; frame-ancestors 'none'");
     }
 
     public static function appliesTo(Request $request): bool

@@ -449,7 +449,7 @@ E2E::step('reporting views return the expected cells', static function () use ($
     E2E::$summary['views'] = count($names);
 });
 
-E2E::step('each consent banner served is kept with its date, found by day and written to a file', static function () use ($root, $base, $token): void {
+E2E::step('each consent banner served is kept with its date, found by day and written to a file', static function () use ($root, $browser, $base, $token): void {
     $siteId = App\Service\SiteScriptConfig::idForToken($token);
     $file = $root.'/config/tag-manager/sites/'.$siteId.'.yaml';
     $original = is_file($file) ? (string) file_get_contents($file) : null;
@@ -494,6 +494,14 @@ E2E::step('each consent banner served is kept with its date, found by day and wr
     E2E::check(str_contains($html, 'Premi\\u00e8re version \\u20191\\u2019') && str_contains($html, 'requestSending') && strlen($html) > 65536, 'The page does not hold the first banner.');
     $stored = json_encode([$db->fetchAllAssociative('SELECT * FROM consent_banner_history'), $db->fetchAllAssociative('SELECT * FROM consent_banner_scripts')]);
     E2E::check(!str_contains($html.$stored, $key), 'The form’s service key was kept.');
+
+    $listed = $browser->request('GET', $base.'/dashboard/consent-manager/history?'.http_build_query(['site' => $siteId, 'on' => gmdate('Y-m-d', strtotime($all[2]['first_served']))]));
+    $views = $listed->filter('table tbody a[target="_blank"]')->each(static fn ($link): string => (string) $link->attr('href'));
+    $first = '/dashboard/consent-manager/history/'.$siteId.'/'.$all[2]['id'];
+    E2E::check(in_array($first, $views, true), 'The Past banners page: '.json_encode($views).' '.pageProblem($browser));
+    $browser->request('GET', $base.$first);
+    $shown = $browser->getInternalResponse();
+    E2E::check($shown->getStatusCode() === 200 && str_contains($shown->getContent(), 'Premi\\u00e8re version') && str_starts_with((string) $shown->getHeader('content-security-policy'), 'sandbox allow-scripts'), 'The past banner page: '.$shown->getStatusCode().' '.$shown->getHeader('content-security-policy'));
 });
 
 E2E::step('BigQuery dry run exports every syncable view with its schema', static function () use ($root): void {

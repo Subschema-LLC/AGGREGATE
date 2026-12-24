@@ -337,6 +337,7 @@ final class ConsentManagerControllerTest extends TestCase
                 'app_consent_manager' => '/dashboard/consent-manager',
                 'app_consent_manager_save' => '/dashboard/consent-manager/save',
                 'app_tag_manager' => '/dashboard/tag-manager',
+                'app_consent_banner_history' => '/dashboard/consent-manager/history',
                 'app_setup' => '/dashboard/setup',
                 'app_standalone_consent' => '/dashboard/setup/standalone/'.($parameters['siteId'] ?? ''),
             };
