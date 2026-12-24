@@ -16,6 +16,13 @@ final class MemoryBannerHistory implements BannerHistory
     /** @var list<array{BannerVersion, \DateTimeImmutable}> */
     public array $added = [];
     public ?\Throwable $failure = null;
+    private static ?self $shared = null;
+
+    /** The same history for a test and the kernel it boots; empty after $reset. */
+    public static function shared(bool $reset = false): self
+    {
+        return self::$shared = $reset || self::$shared === null ? new self() : self::$shared;
+    }
 
     /** A small banner whose settings hold only this title. */
     public static function banner(string $title, string $siteId = 'aaaaaaaaaaaaaaaaaaaaaaaa'): BannerVersion
