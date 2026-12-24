@@ -1095,6 +1095,27 @@ event immediately.
 would allow long caching with instant updates, at the cost of editing every
 site's snippet after each change.
 
+### Past consent banners are kept as they were served
+
+**Decision.** After a consent banner is served, the application compares it with
+the last version kept and, when it differs, stores the settings the browser
+received and the script that drew it. Versions are kept without a time limit.
+
+**Why.** "What did visitors see on that day?" is a question about what was served.
+Comparing served banners catches a hand edit of YAML and a changed default in an
+update, which a record of dashboard saves would miss, and leaves out settings no
+visitor received. Keeping the script makes a version show the same banner years
+later, without that release. The settings still live only in YAML; these tables are
+a record and nothing reads configuration from them.
+
+**Trade-off.** One database query per website, banner and server each hour, after
+the response, and about 140 KB per release that changes a script. A version exists
+only once a browser loaded it. Someone with write access to the database can change
+the record.
+
+**What would change it.** A need to prove the record was not altered, for which
+rows could be sealed outside the database, or a legal reason to delete old versions.
+
 ### A smaller tracker for the features settings turn off, on by default
 
 **Decision.** With the page speed setting `tracker_omit_unused_features` on,
