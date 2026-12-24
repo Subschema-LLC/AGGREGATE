@@ -28,6 +28,12 @@ format without that field, such as the Common format, says nothing about who mad
 request, so it is skipped and counted as `skipped_no_user_agent`. A request that sent
 no User-Agent (logged as `-` or empty) counts as automation.
 
+Each line also needs a time: the Combined format's own, RFC 3339 with up to nine
+decimals, `YYYY-MM-DD HH:MM:SS` in UTC, or Unix seconds, milliseconds, microseconds or
+nanoseconds, as text or as a number. A line without one is counted as
+`skipped_timestamp`. A time up to five minutes ahead of the server's clock is recorded
+in the current hour; one further ahead is counted as `skipped_future`.
+
 Measure a log file first without writing anything:
 
 ```bash
@@ -88,6 +94,7 @@ parameter is checked against the key and rejected with `403` if it does not matc
    (URL-encode the key header value).
 2. Select at least these fields: `ClientIP`, `ClientRequestMethod`, `ClientRequestURI`,
    `ClientRequestUserAgent`, `EdgeResponseStatus`, and `EdgeStartTimestamp`.
+   Any of Logpush's timestamp formats works.
 3. Set the destination max upload size to **5 MB** (the smallest cap Logpush allows).
 4. **Filter length limit:** Logpush filters hold about **1,000 bytes**, while listing all
    22 known bot tokens takes about **1,700 bytes**. Filter before sending using shorter

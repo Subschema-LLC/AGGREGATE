@@ -81,7 +81,7 @@ final class LogLineParser
             userAgent: LogFields::userAgentField($data, 'ClientRequestUserAgent'),
             ip: LogFields::validIp(LogFields::stringValue($data['ClientIP'] ?? null)),
             host: LogFields::nullableString($data['ClientRequestHost'] ?? null),
-            timestamp: LogFields::nullableString($data['EdgeStartTimestamp'] ?? null),
+            timestamp: LogFields::timestamp($data['EdgeStartTimestamp'] ?? null),
         );
     }
 
@@ -96,8 +96,6 @@ final class LogLineParser
             return null;
         }
         $ip = LogFields::stringValue($request['client_ip'] ?? $request['remote_ip'] ?? null);
-        $timestamp = isset($data['ts']) && is_scalar($data['ts']) ? (string) $data['ts'] : null;
-
         return new ParsedLogLine(
             method: $method,
             target: $target,
@@ -108,7 +106,7 @@ final class LogLineParser
                 : null,
             ip: LogFields::validIp($ip),
             host: LogFields::nullableString($request['host'] ?? null),
-            timestamp: $timestamp,
+            timestamp: LogFields::timestamp($data['ts'] ?? null),
         );
     }
 
@@ -132,7 +130,7 @@ final class LogLineParser
         $ip = LogFields::stringValue(
             $data['remote_addr'] ?? $data['client_ip'] ?? $data['ip'] ?? null,
         );
-        $timestamp = LogFields::nullableString(
+        $timestamp = LogFields::timestamp(
             $data['time_iso8601'] ?? $data['time_local'] ?? $data['time'] ?? $data['ts'] ?? null,
         );
 

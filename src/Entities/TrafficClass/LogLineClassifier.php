@@ -18,6 +18,9 @@ final class LogLineClassifier
     public const SKIP_NO_USER_AGENT = 'skipped_no_user_agent';
     public const SKIP_HUMAN = 'human_requests';
 
+    /** A sender's clock may run this far ahead of this server's. */
+    private const CLOCK_SKEW = '+5 minutes';
+
     public function __construct(
         private readonly PublishedRanges $ranges,
         private readonly BotUserAgents $bots,
@@ -54,9 +57,11 @@ final class LogLineClassifier
         if ($timestamp < $oldestAllowed) {
             return self::SKIP_OLD;
         }
-        if ($timestamp > $now) {
+        if ($timestamp > $now->modify(self::CLOCK_SKEW)) {
             return self::SKIP_FUTURE;
         }
+        // Never record an hour that has not begun here.
+        $timestamp = min($timestamp, $now);
 
         $signals = new Signals(
             knownAgent: KnownAgents::match($parsed->userAgent),

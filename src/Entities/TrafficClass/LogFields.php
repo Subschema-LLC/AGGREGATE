@@ -60,6 +60,14 @@ final class LogFields
         return is_string($value) && $value !== '' ? $value : null;
     }
 
+    /** A timestamp written as text or as a number, such as Unix seconds or nanoseconds. */
+    public static function timestamp(mixed $value): ?string
+    {
+        return is_int($value) || is_float($value)
+            ? (string) $value
+            : self::nullableString($value);
+    }
+
     public static function intValue(mixed $value): ?int
     {
         if (is_int($value)) {

@@ -107,6 +107,24 @@ SQL);
         $this->now = new \DateTimeImmutable('2026-12-24 12:30:00', new \DateTimeZone('UTC'));
     }
 
+    public function testAcceptsASenderWhoseClockRunsSlightlyAhead(): void
+    {
+        $now = new \DateTimeImmutable('2026-12-24 12:58:00', new \DateTimeZone('UTC'));
+
+        $summary = $this->importer->import('site-a', [
+            $this->combined('24/Dec/2026:13:02:59 +0000', '/ahead', 'GPTBot/1.0'),
+            $this->combined('24/Dec/2026:13:03:01 +0000', '/future', 'GPTBot/1.0'),
+        ], $now);
+
+        self::assertSame(1, $summary['events_saved']);
+        self::assertSame(1, $summary['skipped_future']);
+        // The next hour has not begun here, so the row belongs to this one.
+        self::assertSame(
+            '2026-12-24 12:00:00',
+            $this->connection->fetchOne('SELECT created_at FROM events'),
+        );
+    }
+
     public function testSameFileImportedTwiceAddsRowsOnceAndWritesNoBatchAuditEntries(): void
     {
         $lines = [
