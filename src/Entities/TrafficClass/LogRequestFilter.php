@@ -6,7 +6,8 @@ namespace App\Entities\TrafficClass;
 
 /**
  * Decides whether a parsed access log line counts as a page or document
- * request, and strips query strings and fragments before the path is counted.
+ * request, and strips query strings and fragments. The path it returns is the
+ * logged one: LogPathRules sanitizes it before it is counted or stored.
  *
  * Images, styles, scripts, fonts, media, robots.txt and sitemaps are dropped.
  * JSON, Markdown and llms.txt are kept because AI agents and fetchers read them.
@@ -57,7 +58,8 @@ final class LogRequestFilter
 
     private static function stripQueryAndFragment(string $target): string
     {
-        $path = $target;
+        // A proxy logs the absolute form; only its path belongs to the website.
+        $path = preg_replace('#^https?://[^/?\#]*#i', '', $target) ?? '';
         $queryPos = strpos($path, '?');
         if ($queryPos !== false) {
             $path = substr($path, 0, $queryPos);
@@ -66,10 +68,7 @@ final class LogRequestFilter
         if ($hashPos !== false) {
             $path = substr($path, 0, $hashPos);
         }
-        if ($path === '') {
-            return '/';
-        }
-
-        return $path[0] === '/' ? $path : '/'.$path;
+        // One leading slash: "//name" would read as a host, not a path.
+        return '/'.ltrim($path, '/');
     }
 }

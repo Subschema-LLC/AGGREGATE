@@ -12,6 +12,7 @@ use App\Entities\TrafficClass\LogIngestKey;
 use App\Features\TrafficClassification\ReceiveLogBatch\ReceiveLogBatch;
 use App\Integrations\TrafficLogs\FileLogIngestKeyStore;
 use App\Integrations\TrafficRanges\FileRangeStore;
+use App\Tests\Support\TestLogPathRules;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -160,6 +161,7 @@ final class ReceiveLogBatchTest extends TestCase
             $store,
             $this->keys,
             $access,
+            new TestLogPathRules(),
         );
     }
 

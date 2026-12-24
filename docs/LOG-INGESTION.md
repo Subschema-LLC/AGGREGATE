@@ -3,7 +3,10 @@
 Aggregate can ingest automated requests (AI fetchers, AI agents, crawlers, and other
 automation) from server or CDN access logs as anonymous rows in `events` with
 `tracking_source = 'log'`. Human requests, IP addresses, User-Agents, query strings,
-and exact timestamps are discarded in memory and never stored or logged.
+and exact timestamps are discarded in memory and never stored or logged. Paths go
+through the same cleaning as tracked ones, so segments that look like identifiers
+become `_redacted`, and paths covered by the website's `anonymous_excluded_paths`
+are skipped.
 
 Log ingestion is **off by default**. Turn it on in YAML before importing files or
 sending batches:
@@ -18,6 +21,12 @@ Websites using the `strict` collection profile or with `anonymous_tracking_enabl
 always refuse log ingestion.
 
 ## CLI measurement and file import
+
+The log must record the User-Agent header: use the Combined format, Caddy JSON, or
+JSON with `ClientRequestUserAgent`, `user_agent` or `http_user_agent`. A line from a
+format without that field, such as the Common format, says nothing about who made the
+request, so it is skipped and counted as `skipped_no_user_agent`. A request that sent
+no User-Agent (logged as `-` or empty) counts as automation.
 
 Measure a log file first without writing anything:
 

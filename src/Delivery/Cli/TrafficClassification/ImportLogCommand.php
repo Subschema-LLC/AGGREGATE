@@ -120,7 +120,8 @@ final class ImportLogCommand
         $io->table(['Metric', 'Count'], [
             ['Total lines', (string) $summary['total_lines']],
             ['Malformed lines', (string) $summary['malformed_lines']],
-            ['Skipped (non-page / status)', (string) $summary['skipped_lines']],
+            ['Skipped (non-page, status or excluded path)', (string) $summary['skipped_lines']],
+            ['Skipped (log has no User-Agent)', (string) $summary['skipped_no_user_agent']],
             ['Skipped (missing timestamp)', (string) $summary['skipped_timestamp']],
             ['Skipped (too old)', (string) $summary['skipped_old']],
             ['Skipped (future)', (string) $summary['skipped_future']],

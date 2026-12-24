@@ -35,6 +35,7 @@ services:
     App\Entities\TrafficClass\LogBatchStore: '@App\Integrations\TrafficLogs\TaskLogBatchStore'
     App\Entities\TrafficClass\LogIngestKeyStore: '@App\Integrations\TrafficLogs\FileLogIngestKeyStore'
     App\Entities\TrafficClass\LogIngestionAccess: '@App\Integrations\TrafficLogs\ConfigLogIngestionAccess'
+    App\Entities\TrafficClass\LogPathRules: '@App\Integrations\TrafficLogs\CollectionLogPathRules'
     App\Entities\TrafficClass\PublishedRanges: '@App\Integrations\TrafficRanges\FileRangeStore'
     App\Entities\TrafficClass\RangeDownloads: '@App\Integrations\TrafficRanges\HttpRangeDownloads'
     App\Entities\TrafficClass\RangeStore: '@App\Integrations\TrafficRanges\FileRangeStore'

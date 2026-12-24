@@ -15,11 +15,13 @@ final class LogLineClassifier
     public const SKIP_TIMESTAMP = 'skipped_timestamp';
     public const SKIP_OLD = 'skipped_old';
     public const SKIP_FUTURE = 'skipped_future';
+    public const SKIP_NO_USER_AGENT = 'skipped_no_user_agent';
     public const SKIP_HUMAN = 'human_requests';
 
     public function __construct(
         private readonly PublishedRanges $ranges,
         private readonly BotUserAgents $bots,
+        private readonly LogPathRules $paths,
     ) {
     }
 
@@ -37,9 +39,13 @@ final class LogLineClassifier
         if ($parsed === null) {
             return self::SKIP_MALFORMED;
         }
-        $path = LogRequestFilter::pagePath($parsed);
-        if ($path === null) {
+        $logged = LogRequestFilter::pagePath($parsed);
+        $path = $logged === null ? null : $this->paths->sanitize($logged);
+        if ($path === null || $this->paths->isExcluded($websiteToken, $path)) {
             return self::SKIP_NON_PAGE;
+        }
+        if ($parsed->userAgent === null) {
+            return self::SKIP_NO_USER_AGENT;
         }
         $timestamp = LogTimestamp::parse($parsed->timestamp);
         if ($timestamp === null) {

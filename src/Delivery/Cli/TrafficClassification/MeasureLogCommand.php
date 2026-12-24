@@ -26,7 +26,7 @@ final class MeasureLogCommand
     public function __invoke(
         SymfonyStyle $io,
         OutputInterface $output,
-        #[Argument('Path to the access log file (Combined, Common, Caddy JSON, or Logpush JSON)')]
+        #[Argument('Path to the access log file (Combined, Caddy JSON, or Logpush JSON)')]
         string $file,
         #[Option('Maximum number of top automated pages to show')]
         int $top = 20,
@@ -77,6 +77,7 @@ final class MeasureLogCommand
      *     total_lines: int,
      *     malformed_lines: int,
      *     skipped_lines: int,
+     *     skipped_no_user_agent: int,
      *     measured_requests: int,
      *     human_requests: int,
      *     automated_requests: int,
@@ -93,6 +94,7 @@ final class MeasureLogCommand
             ['Lines read' => $summary['total_lines']],
             ['Malformed lines' => $summary['malformed_lines']],
             ['Skipped requests' => $summary['skipped_lines']],
+            ['Skipped, no User-Agent in the log' => $summary['skipped_no_user_agent']],
             ['Measured page requests' => $summary['measured_requests']],
             ['Human requests' => $summary['human_requests']],
             ['Automated requests' => sprintf(

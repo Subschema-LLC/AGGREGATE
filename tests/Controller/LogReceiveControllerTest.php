@@ -11,6 +11,7 @@ use App\Entities\TrafficClass\LogIngestionAccess;
 use App\Features\TrafficClassification\ReceiveLogBatch\ReceiveLogBatch;
 use App\Integrations\TrafficLogs\FileLogIngestKeyStore;
 use App\Integrations\TrafficRanges\FileRangeStore;
+use App\Tests\Support\TestLogPathRules;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Filesystem\Filesystem;
@@ -138,6 +139,7 @@ final class LogReceiveControllerTest extends TestCase
                 $store,
                 $this->keys,
                 $access,
+                new TestLogPathRules(),
             ),
             new NullLogger(),
         );

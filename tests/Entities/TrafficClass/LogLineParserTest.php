@@ -34,7 +34,7 @@ final class LogLineParserTest extends TestCase
         self::assertSame('GET', $parsed->method);
         self::assertSame('/', $parsed->target);
         self::assertSame(200, $parsed->status);
-        self::assertSame('', $parsed->userAgent);
+        self::assertNull($parsed->userAgent, 'the format has no User-Agent field');
         self::assertSame('203.0.113.5', $parsed->ip);
     }
 
@@ -118,5 +118,27 @@ final class LogLineParserTest extends TestCase
         yield 'broken-json' => ['{"status": 200'];
         yield 'json-missing-fields' => ['{"hello": "world"}'];
         yield 'json-non-object' => ['[1,2,3]'];
+    }
+
+    #[DataProvider('userAgentFields')]
+    public function testTellsAnUnsentUserAgentFromAFormatWithoutOne(string $line, ?string $expected): void
+    {
+        $parsed = LogLineParser::parse($line);
+
+        self::assertNotNull($parsed);
+        self::assertSame($expected, $parsed->userAgent);
+    }
+
+    public static function userAgentFields(): iterable
+    {
+        $text = '203.0.113.7 - - [23/Dec/2026:12:00:00 +0000] "GET / HTTP/1.1" 200 50';
+        yield 'Combined, not sent' => [$text.' "-" "-"', ''];
+        yield 'Combined with a field before the referrer' => [$text.' 0.003 "-" "Mozilla/5.0"', null];
+        $cloudflare = '"ClientRequestMethod":"GET","ClientRequestURI":"/","EdgeResponseStatus":200';
+        yield 'Logpush, not sent' => ['{'.$cloudflare.',"ClientRequestUserAgent":""}', ''];
+        yield 'Logpush without the field' => ['{'.$cloudflare.'}', null];
+        yield 'Caddy, not sent' => ['{"request":{"method":"GET","uri":"/","headers":{}},"status":200}', ''];
+        yield 'Caddy without headers' => ['{"request":{"method":"GET","uri":"/"},"status":200}', null];
+        yield 'flat JSON, unknown key' => ['{"method":"GET","path":"/","status":200,"agent":"Mozilla"}', null];
     }
 }

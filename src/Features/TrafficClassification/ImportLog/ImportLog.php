@@ -9,6 +9,7 @@ use App\Entities\TrafficClass\LogBatchStore;
 use App\Entities\TrafficClass\LogEventRecord;
 use App\Entities\TrafficClass\LogIngestionAccess;
 use App\Entities\TrafficClass\LogLineClassifier;
+use App\Entities\TrafficClass\LogPathRules;
 use App\Entities\TrafficClass\PublishedRanges;
 
 /**
@@ -24,6 +25,7 @@ final class ImportLog
         private readonly PublishedRanges $ranges,
         private readonly BotUserAgents $bots,
         private readonly LogBatchStore $store,
+        private readonly LogPathRules $paths,
         private readonly ?LogIngestionAccess $access = null,
     ) {
     }
@@ -43,6 +45,7 @@ final class ImportLog
      *     skipped_old: int,
      *     skipped_future: int,
      *     skipped_timestamp: int,
+     *     skipped_no_user_agent: int,
      *     human_requests: int,
      *     automated_requests: int,
      *     events_saved: int,
@@ -67,6 +70,7 @@ final class ImportLog
             'skipped_old' => 0,
             'skipped_future' => 0,
             'skipped_timestamp' => 0,
+            'skipped_no_user_agent' => 0,
             'human_requests' => 0,
             'automated_requests' => 0,
             'events_saved' => 0,
@@ -139,7 +143,7 @@ final class ImportLog
         \DateTimeImmutable $oldestAllowed,
         array &$summary,
     ): ?LogEventRecord {
-        $result = (new LogLineClassifier($this->ranges, $this->bots))->classify(
+        $result = (new LogLineClassifier($this->ranges, $this->bots, $this->paths))->classify(
             $websiteToken,
             $rawLine,
             $now,

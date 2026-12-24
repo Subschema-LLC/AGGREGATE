@@ -33,17 +33,13 @@ final class LogLineParser
         if (preg_match(self::COMBINED_PATTERN, $line, $m) !== 1) {
             return null;
         }
-        $userAgent = isset($m[6]) ? stripcslashes($m[6]) : '';
-        if ($userAgent === '-') {
-            $userAgent = '';
-        }
 
         return new ParsedLogLine(
             method: $m[3],
             target: $m[4],
             status: (int) $m[5],
-            userAgent: $userAgent,
-            ip: self::validIp($m[1]),
+            userAgent: isset($m[6]) ? LogFields::userAgent(stripcslashes($m[6])) : null,
+            ip: LogFields::validIp($m[1]),
             timestamp: $m[2],
         );
     }
@@ -71,9 +67,9 @@ final class LogLineParser
     /** @param array<mixed> $data */
     private static function parseCloudflare(array $data): ?ParsedLogLine
     {
-        $method = self::stringValue($data['ClientRequestMethod'] ?? null);
-        $target = self::stringValue($data['ClientRequestURI'] ?? null);
-        $status = self::intValue($data['EdgeResponseStatus'] ?? null);
+        $method = LogFields::stringValue($data['ClientRequestMethod'] ?? null);
+        $target = LogFields::stringValue($data['ClientRequestURI'] ?? null);
+        $status = LogFields::intValue($data['EdgeResponseStatus'] ?? null);
         if ($method === '' || $target === '' || $status === null) {
             return null;
         }
@@ -82,10 +78,10 @@ final class LogLineParser
             method: $method,
             target: $target,
             status: $status,
-            userAgent: self::stringValue($data['ClientRequestUserAgent'] ?? null),
-            ip: self::validIp(self::stringValue($data['ClientIP'] ?? null)),
-            host: self::nullableString($data['ClientRequestHost'] ?? null),
-            timestamp: self::nullableString($data['EdgeStartTimestamp'] ?? null),
+            userAgent: LogFields::userAgentField($data, 'ClientRequestUserAgent'),
+            ip: LogFields::validIp(LogFields::stringValue($data['ClientIP'] ?? null)),
+            host: LogFields::nullableString($data['ClientRequestHost'] ?? null),
+            timestamp: LogFields::nullableString($data['EdgeStartTimestamp'] ?? null),
         );
     }
 
@@ -93,24 +89,25 @@ final class LogLineParser
     private static function parseCaddy(array $data): ?ParsedLogLine
     {
         $request = $data['request'];
-        $method = self::stringValue($request['method'] ?? null);
-        $target = self::stringValue($request['uri'] ?? null);
-        $status = self::intValue($data['status'] ?? null);
+        $method = LogFields::stringValue($request['method'] ?? null);
+        $target = LogFields::stringValue($request['uri'] ?? null);
+        $status = LogFields::intValue($data['status'] ?? null);
         if ($method === '' || $target === '' || $status === null) {
             return null;
         }
-        $headers = is_array($request['headers'] ?? null) ? $request['headers'] : [];
-        $userAgent = self::headerValue($headers, 'User-Agent');
-        $ip = self::stringValue($request['client_ip'] ?? $request['remote_ip'] ?? null);
+        $ip = LogFields::stringValue($request['client_ip'] ?? $request['remote_ip'] ?? null);
         $timestamp = isset($data['ts']) && is_scalar($data['ts']) ? (string) $data['ts'] : null;
 
         return new ParsedLogLine(
             method: $method,
             target: $target,
             status: $status,
-            userAgent: $userAgent,
-            ip: self::validIp($ip),
-            host: self::nullableString($request['host'] ?? null),
+            // Caddy lists the headers a request sent, so a missing one was not sent.
+            userAgent: is_array($request['headers'] ?? null)
+                ? LogFields::headerValue($request['headers'], 'User-Agent')
+                : null,
+            ip: LogFields::validIp($ip),
+            host: LogFields::nullableString($request['host'] ?? null),
             timestamp: $timestamp,
         );
     }
@@ -118,8 +115,8 @@ final class LogLineParser
     /** @param array<mixed> $data */
     private static function parseFlatJson(array $data): ?ParsedLogLine
     {
-        $method = self::stringValue($data['method'] ?? $data['request_method'] ?? null);
-        $target = self::stringValue(
+        $method = LogFields::stringValue($data['method'] ?? $data['request_method'] ?? null);
+        $target = LogFields::stringValue(
             $data['uri'] ?? $data['path'] ?? $data['request_uri'] ?? null,
         );
         if (($method === '' || $target === '') && is_string($data['request'] ?? null)) {
@@ -128,17 +125,14 @@ final class LogLineParser
                 $target = $target === '' ? $m[2] : $target;
             }
         }
-        $status = self::intValue($data['status'] ?? $data['response_status'] ?? null);
+        $status = LogFields::intValue($data['status'] ?? $data['response_status'] ?? null);
         if ($method === '' || $target === '' || $status === null) {
             return null;
         }
-        $userAgent = self::stringValue(
-            $data['user_agent'] ?? $data['http_user_agent'] ?? null,
-        );
-        $ip = self::stringValue(
+        $ip = LogFields::stringValue(
             $data['remote_addr'] ?? $data['client_ip'] ?? $data['ip'] ?? null,
         );
-        $timestamp = self::nullableString(
+        $timestamp = LogFields::nullableString(
             $data['time_iso8601'] ?? $data['time_local'] ?? $data['time'] ?? $data['ts'] ?? null,
         );
 
@@ -146,53 +140,10 @@ final class LogLineParser
             method: $method,
             target: $target,
             status: $status,
-            userAgent: $userAgent === '-' ? '' : $userAgent,
-            ip: self::validIp($ip),
-            host: self::nullableString($data['host'] ?? null),
+            userAgent: LogFields::userAgentField($data, 'user_agent', 'http_user_agent'),
+            ip: LogFields::validIp($ip),
+            host: LogFields::nullableString($data['host'] ?? null),
             timestamp: $timestamp,
         );
-    }
-
-    /** @param array<mixed> $headers */
-    private static function headerValue(array $headers, string $name): string
-    {
-        foreach ($headers as $key => $value) {
-            if (is_string($key) && strcasecmp($key, $name) === 0) {
-                if (is_array($value)) {
-                    return self::stringValue($value[0] ?? null);
-                }
-
-                return self::stringValue($value);
-            }
-        }
-
-        return '';
-    }
-
-    private static function validIp(string $candidate): string
-    {
-        return filter_var($candidate, FILTER_VALIDATE_IP) !== false ? $candidate : '';
-    }
-
-    private static function stringValue(mixed $value): string
-    {
-        return is_string($value) ? $value : '';
-    }
-
-    private static function nullableString(mixed $value): ?string
-    {
-        return is_string($value) && $value !== '' ? $value : null;
-    }
-
-    private static function intValue(mixed $value): ?int
-    {
-        if (is_int($value)) {
-            return $value;
-        }
-        if (is_string($value) && ctype_digit($value)) {
-            return (int) $value;
-        }
-
-        return null;
     }
 }

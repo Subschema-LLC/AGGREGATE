@@ -12,6 +12,7 @@ use App\Service\AnalyticsDataLifecyclePolicy;
 use App\Service\EventRowWriter;
 use App\Service\Operations\AuditTrail;
 use App\Service\Operations\ProcessingTasks;
+use App\Tests\Support\TestLogPathRules;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\TestCase;
@@ -102,7 +103,7 @@ SQL);
         $bots = $this->createStub(BotUserAgents::class);
         $bots->method('isBot')->willReturn(false);
 
-        $this->importer = new ImportLog($ranges, $bots, $store);
+        $this->importer = new ImportLog($ranges, $bots, $store, new TestLogPathRules(['/private']));
         $this->now = new \DateTimeImmutable('2026-12-24 12:30:00', new \DateTimeZone('UTC'));
     }
 
@@ -148,6 +149,41 @@ SQL);
         self::assertSame('succeeded', $batchRows[0]['status']);
         self::assertNotNull($batchRows[0]['lock_key']);
         self::assertSame(0, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM audit_trail'));
+    }
+
+    public function testStoresPathsAsTheTrackerDoesAndSkipsExcludedOnes(): void
+    {
+        $lines = [];
+        foreach ([
+            '/account/jane.doe@example.com',
+            '/orders/123456;jsessionid=ABC',
+            'http://www.example.com/docs?token=secret',
+            '//docs',
+            "/caf\xE9",
+            '/private?x=1',
+            '/%70rivate',
+        ] as $target) {
+            $lines[] = $this->combined('24/Dec/2026:10:00:00 +0000', $target, 'GPTBot/1.0');
+        }
+
+        $summary = $this->importer->import('site-a', $lines, $this->now, 10);
+
+        self::assertSame(3, $summary['skipped_lines'], 'both /private spellings and the invalid bytes');
+        self::assertSame(
+            ['/account/_redacted', '/orders/_redacted', '/docs', '/docs'],
+            $this->connection->fetchFirstColumn('SELECT url FROM events ORDER BY id'),
+        );
+    }
+
+    public function testALogWithoutUserAgentsRecordsNobody(): void
+    {
+        $line = '203.0.113.10 - - [24/Dec/2026:10:00:00 +0000] "GET /pricing HTTP/1.1" 200 5';
+
+        $summary = $this->importer->import('site-a', [$line, $line], $this->now, 10);
+
+        self::assertSame(2, $summary['skipped_no_user_agent']);
+        self::assertSame(0, $summary['automated_requests']);
+        self::assertSame(0, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM events'));
     }
 
     public function testOldAndFutureLinesAreSkipped(): void

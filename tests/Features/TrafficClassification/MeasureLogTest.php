@@ -10,6 +10,7 @@ use App\Entities\TrafficClass\PublishedRanges;
 use App\Entities\TrafficClass\RangeSource;
 use App\Entities\TrafficClass\TrafficClass;
 use App\Features\TrafficClassification\MeasureLog\MeasureLog;
+use App\Tests\Support\TestLogPathRules;
 use PHPUnit\Framework\TestCase;
 
 final class MeasureLogTest extends TestCase
@@ -29,18 +30,21 @@ final class MeasureLogTest extends TestCase
         $lines[] = '203.0.113.6 - - [23/Dec/2026:12:00:00 +0000] '
             .'"GET /llms.txt HTTP/1.1" 200 50 "-" "curl/8.7.1"';
         $lines[] = '203.0.113.7 - - [23/Dec/2026:12:00:00 +0000] '
+            .'"GET /llms.txt HTTP/1.1" 200 50 "-" "-"';
+        $lines[] = '203.0.113.9 - - [23/Dec/2026:12:00:00 +0000] '
             .'"GET /llms.txt HTTP/1.1" 200 50';
         $lines[] = '203.0.113.8 - - [23/Dec/2026:12:00:00 +0000] '
             .'"GET /logo.png HTTP/1.1" 200 999 "-" "GPTBot/1.0"';
         $lines[] = 'malformed line';
 
-        $feature = new MeasureLog($this->emptyRanges(), $this->noBots());
+        $feature = new MeasureLog($this->emptyRanges(), $this->noBots(), new TestLogPathRules());
         $summary = $feature->measure($lines, 10);
 
         $expectedBots = count(KnownAgents::tokens());
-        self::assertSame($expectedBots + 5, $summary['total_lines']);
+        self::assertSame($expectedBots + 6, $summary['total_lines']);
         self::assertSame(1, $summary['malformed_lines']);
         self::assertSame(1, $summary['skipped_lines']);
+        self::assertSame(1, $summary['skipped_no_user_agent']);
         self::assertSame($expectedBots + 3, $summary['measured_requests']);
         self::assertSame(1, $summary['human_requests']);
         self::assertSame($expectedBots + 2, $summary['automated_requests']);
@@ -70,7 +74,7 @@ final class MeasureLogTest extends TestCase
                 return [];
             }
         };
-        $feature = new MeasureLog($ranges, $this->noBots());
+        $feature = new MeasureLog($ranges, $this->noBots(), new TestLogPathRules());
         $summary = $feature->measure([
             '192.0.2.42 - - [23/Dec/2026:12:00:00 +0000] "GET / HTTP/1.1" 200 100 "-" "Mozilla/5.0"',
         ]);

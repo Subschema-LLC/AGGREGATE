@@ -10,6 +10,7 @@ use App\Entities\TrafficClass\Confidence;
 use App\Entities\TrafficClass\KnownAgents;
 use App\Entities\TrafficClass\LogAutomation;
 use App\Entities\TrafficClass\LogLineParser;
+use App\Entities\TrafficClass\LogPathRules;
 use App\Entities\TrafficClass\LogRequestFilter;
 use App\Entities\TrafficClass\PublishedRanges;
 use App\Entities\TrafficClass\Signals;
@@ -25,6 +26,7 @@ final class MeasureLog
     public function __construct(
         private readonly PublishedRanges $ranges,
         private readonly BotUserAgents $bots,
+        private readonly LogPathRules $paths,
     ) {
     }
 
@@ -35,6 +37,7 @@ final class MeasureLog
      *     total_lines: int,
      *     malformed_lines: int,
      *     skipped_lines: int,
+     *     skipped_no_user_agent: int,
      *     measured_requests: int,
      *     human_requests: int,
      *     automated_requests: int,
@@ -50,6 +53,7 @@ final class MeasureLog
         $total = 0;
         $malformed = 0;
         $skipped = 0;
+        $noUserAgent = 0;
         $measured = 0;
         $automated = 0;
         $byClass = self::emptyClassCounts();
@@ -67,9 +71,14 @@ final class MeasureLog
                 $malformed++;
                 continue;
             }
-            $path = LogRequestFilter::pagePath($parsed);
+            $logged = LogRequestFilter::pagePath($parsed);
+            $path = $logged === null ? null : $this->paths->sanitize($logged);
             if ($path === null) {
                 $skipped++;
+                continue;
+            }
+            if ($parsed->userAgent === null) {
+                $noUserAgent++;
                 continue;
             }
             $measured++;
@@ -102,6 +111,7 @@ final class MeasureLog
             'total_lines' => $total,
             'malformed_lines' => $malformed,
             'skipped_lines' => $skipped,
+            'skipped_no_user_agent' => $noUserAgent,
             'measured_requests' => $measured,
             'human_requests' => $measured - $automated,
             'automated_requests' => $automated,
