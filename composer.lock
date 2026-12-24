@@ -4387,16 +4387,16 @@
         },
         {
             "name": "symfony/mailgun-mailer",
-            "version": "v7.4.24",
+            "version": "v7.4.26",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/mailgun-mailer.git",
-                "reference": "183227728d0f100d64e4348f828643fd2ee212d4"
+                "reference": "4a93eb16891ccc84e16885c927a65636633474fc"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/mailgun-mailer/zipball/183227728d0f100d64e4348f828643fd2ee212d4",
-                "reference": "183227728d0f100d64e4348f828643fd2ee212d4",
+                "url": "https://api.github.com/repos/symfony/mailgun-mailer/zipball/4a93eb16891ccc84e16885c927a65636633474fc",
+                "reference": "4a93eb16891ccc84e16885c927a65636633474fc",
                 "shasum": ""
             },
             "require": {
@@ -4436,7 +4436,7 @@
             "description": "Symfony Mailgun Mailer Bridge",
             "homepage": "https://symfony.com",
             "support": {
-                "source": "https://github.com/symfony/mailgun-mailer/tree/v7.4.24"
+                "source": "https://github.com/symfony/mailgun-mailer/tree/v7.4.26"
             },
             "funding": [
                 {
@@ -4456,7 +4456,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-10T08:15:43+00:00"
+            "time": "2026-12-05T15:13:25+00:00"
         },
         {
             "name": "symfony/messenger",
