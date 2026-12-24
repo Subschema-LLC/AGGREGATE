@@ -192,7 +192,7 @@
         "src/Controller/WebsitesController.php": 280,
         "src/Entity/Event.php": 344,
         "src/EventSubscriber/AdminAuditSubscriber.php": 256,
-        "src/Security/Access/DashboardPages.php": 320,
+        "src/Security/Access/DashboardPages.php": 319,
         "src/Security/Access/PermissionGroupCatalog.php": 288,
         "src/Security/IpRateLimiter.php": 201,
         "src/Service/AggregateConfigLoader.php": 534,

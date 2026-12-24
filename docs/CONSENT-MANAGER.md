@@ -938,7 +938,13 @@ adds a category, and an application update that changes the default wording or
 styling. Turning the banner off, and on again, is kept too. Settings that no
 visitor was served are not kept.
 
-List a website's versions, those of one day in UTC, or write one to an HTML file:
+On the dashboard, open **Past banners** from the Consent manager lite page. Choose a
+day (UTC) to see which banner was served then, **View** to open it in a new tab, or
+**Download** for a file to keep. Anyone who may view the Consent manager page for a
+website may see its past banners. For a website you have removed, use the command line.
+
+The same from the command line: list a website's versions, those of one day in UTC,
+or write one to an HTML file:
 
 ```bash
 php bin/console app:consent:history <site-id>

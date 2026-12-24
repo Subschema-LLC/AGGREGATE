@@ -47,6 +47,7 @@
     <div class="content">
         <p>Saved in <code>config/tag-manager/sites/{{ selected_site }}.yaml</code> under <code>consent_manager</code>, where you can also edit them directly. The same validation applies to both. Its categories are enhanced analytics, the ones you add below, and those this website’s enabled tags use on the <a href="{{ path('app_tag_manager', {site: selected_site}) }}">Tag manager</a> page.</p>
         <p>The hosted banner changes within five minutes, as browsers reuse it that long. A banner you downloaded from <a href="{{ path('app_setup', {website: site.token, step: 3, tags: '1'}) }}">Setup</a> to host yourself is a snapshot: download it again after saving. The <a href="{{ path('app_standalone_consent', {siteId: selected_site}) }}">standalone banner</a> is configured separately.</p>
+        {% if dashboard_allowed('app_consent_banner_history') %}<p><a href="{{ path('app_consent_banner_history', {site: selected_site}) }}">Past banners</a> shows what this website’s visitors were served on an earlier day.</p>{% endif %}
     </div>
 
     {% if configuration_error %}

@@ -1,0 +1,84 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Past banners - {{ app_branding.name }}{% endblock %}
+
+{% block body %}
+<div class="consent-banner-history">
+    <h1 class="title">Past banners</h1>
+    <p class="subtitle">The consent banners each website’s visitors were served, and when.</p>
+    {{ component('Ui:DocsLink', {topic: 'tracking.consent-manager', label: 'Consent manager guide'}) }}
+    <p class="mt-3 mb-5"><a href="{{ path('app_consent_manager', selected_site ? {site: selected_site} : {}) }}">Back to Consent manager lite</a></p>
+
+    {% if sites is empty %}
+        <p class="notification is-info is-light">Register a website first. Its banners are kept once visitors’ browsers load them.</p>
+    {% else %}
+    <form method="get" action="{{ path('app_consent_banner_history') }}" class="box">
+        <div class="columns is-multiline is-align-items-flex-end">
+            <div class="column is-half-tablet is-one-third-desktop">
+                <label class="label" for="banner-history-site">Website</label>
+                <div class="control"><div class="select is-fullwidth">
+                    <select id="banner-history-site" name="site">
+                        {% for site in sites %}
+                            <option value="{{ site.id }}"{% if site.id == selected_site %} selected{% endif %}>{{ site.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div></div>
+            </div>
+            <div class="column is-half-tablet is-one-quarter-desktop">
+                <label class="label" for="banner-history-on">Served on (UTC)</label>
+                <div class="control"><input class="input" type="date" id="banner-history-on" name="on" value="{{ on }}"{% if invalid_day %} aria-invalid="true" aria-describedby="banner-history-on-error"{% endif %}></div>
+            </div>
+            <div class="column is-narrow">
+                <div class="buttons mb-0">
+                    <button class="button is-primary" type="submit">Show banners</button>
+                    {% if on %}<a class="button" href="{{ path('app_consent_banner_history', {site: selected_site}) }}">All dates</a>{% endif %}
+                </div>
+            </div>
+        </div>
+        {% if invalid_day %}<p class="help is-danger" id="banner-history-on-error">That is not a date, so every banner is listed. Use the form YYYY-MM-DD.</p>{% endif %}
+    </form>
+
+    <h2 class="title is-4">{{ site_name }}</h2>
+    {% if started is null %}
+        <p class="notification is-info is-light">No banner has been kept for this website yet. The first is kept once a visitor’s browser loads it.</p>
+    {% else %}
+        <p class="mb-4">This website’s history starts on {{ started|date('Y-m-d H:i', 'UTC') }} UTC. Earlier banners were not kept.</p>
+        {% if periods is empty %}
+            <p class="notification is-info is-light">No banner is kept for {{ on }}.</p>
+        {% else %}
+        <div class="table-container">
+            <table class="table is-fullwidth is-striped">
+                <thead><tr>
+                    <th scope="col">Banner</th>
+                    <th scope="col">First served (UTC)</th>
+                    <th scope="col">Served until (UTC)</th>
+                    <th scope="col">Release</th>
+                    <th scope="col">See it</th>
+                </tr></thead>
+                <tbody>
+                {% for period in periods %}
+                    {% set from = period.from|date('Y-m-d H:i:s', 'UTC') %}
+                    <tr>
+                        <td>{{ period.label }}{% if period.isOff %} <span class="tag is-light">Turned off</span>{% endif %}</td>
+                        <td>{{ from }}</td>
+                        <td>{{ period.until ? period.until|date('Y-m-d H:i:s', 'UTC') : 'Latest' }}</td>
+                        <td>{{ period.release ?: 'Not recorded' }}</td>
+                        <td>
+                            {% if period.isOff %}
+                                No banner was served
+                            {% else %}
+                                {% set show = {siteId: period.siteId, id: period.id} %}
+                                <a href="{{ path('app_consent_banner_history_show', show) }}" target="_blank" rel="noopener" aria-label="View the banner first served {{ from }} in a new tab">View</a>
+                                · <a href="{{ path('app_consent_banner_history_show', show|merge({download: 1})) }}" data-turbo="false" aria-label="Download the banner first served {{ from }}">Download</a>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    {% endif %}
+    {% endif %}
+</div>
+{% endblock %}

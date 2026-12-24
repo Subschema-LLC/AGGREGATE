@@ -22,6 +22,7 @@ services:
     App\Delivery\Web\TagManager\ShareEventSnippetController: ~
     App\Delivery\Web\TagManager\SharedEventSnippetController: ~
     App\Controller\ConsentManagerController: ~
+    App\Delivery\Web\ConsentManager\BannerHistoryController: ~
     App\Controller\BrowserAssetsController: ~
     App\Controller\DataLifecycleController: ~
     App\Controller\DataTransferController: ~
