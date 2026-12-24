@@ -83,7 +83,7 @@
       if (path.slice(-rule.path.length) !== rule.path) return false;
     } else {
       if (/\.\*$/.test(rule.host)) {
-        if (!new RegExp('(^|\\.)' + rule.host.slice(0, -2).replace(/[.\-]/g, '\\$&') + '\\.[a-z]{2,3}(\\.[a-z]{2})?$').test(host)) return false;
+        if (!new RegExp('(^|\\.)' + rule.host.slice(0, -2).replace(/[.*+?^${}()|[\]\\\/\-]/g, '\\$&') + '\\.[a-z]{2,3}(\\.[a-z]{2})?$').test(host)) return false;
       } else if (host !== rule.host && host.slice(-rule.host.length - 1) !== '.' + rule.host) return false;
       if (path.slice(0, rule.path.length) !== rule.path) return false;
     }

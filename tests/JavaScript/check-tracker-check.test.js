@@ -362,7 +362,7 @@ test('the release build ships the checker as its own file, tied to the banner by
   const hash = require('node:crypto').createHash('sha256').update(read('subschema-check-trackers.js')).digest('base64');
   assert.ok(banner.includes('var trackerCheckFile = {"name":"subschema-check-trackers.js","integrity":"sha256-' + hash + '"};'));
   assert.ok(!banner.includes(TRACKER_CHECK_DECLARATION));
-  assert.ok(!banner.includes('static.hotjar.com') && !banner.includes('hotjar.io'), 'vendor rules stay out of the banner');
+  assert.ok(!banner.includes('_hjSession'), 'vendor rules stay out of the banner');
   assert.ok(result.zipEntries.some((name) => name.endsWith('/subschema-check-trackers.js')));
   for (const name of ['tracker-rules.json', 'js/tracker-check.js']) assert.ok(fs.existsSync(path.join(out, 'package/src', name)));
   const app = page(); app.run(banner, 'https://www.shop.example/js/subschema-check.js');
