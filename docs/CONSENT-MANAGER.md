@@ -32,6 +32,7 @@ only one banner per page.
 - [Regions and the close button](#regions-and-the-close-button)
 - [Extra views](#extra-views): [privacy requests](#privacy-requests) and the
   [tracker list](#tracker-list)
+- [Past banners](#past-banners)
 - [Behavior and limits](#behavior-and-limits)
 
 ## Configure it in the dashboard
@@ -922,6 +923,62 @@ The receipt shows what the browser recorded. It is not proof of who accepted.
 Whether accepting the terms is a valid basis for allowing any category is for
 the website's operator and their counsel to decide. Turning this on does not
 make a website compliant with any law.
+
+## Past banners
+
+Aggregate keeps a dated copy of each version of a website's banner, so you can
+show later what visitors were served on a given day. It covers the built-in
+banner and the hosted [standalone banner](../micro-consent-dropins/README.md).
+There is nothing to turn on.
+
+A version is kept when a visitor's browser loads the banner and it differs from
+the last one kept. Because the check looks at what is served, it notices a save on
+the dashboard, `app:config`, a hand edit of the website's YAML file, a tag that
+adds a category, and an application update that changes the default wording or
+styling. Turning the banner off, and on again, is kept too. Settings that no
+visitor was served are not kept.
+
+List a website's versions, those of one day in UTC, or write one to an HTML file:
+
+```bash
+php bin/console app:consent:history <site-id>
+php bin/console app:consent:history <site-id> --on=2026-12-31
+php bin/console app:consent:history <site-id> --id=12 --output=banner.html
+```
+
+The file opens on its own in any browser and runs the banner that was served, with
+its dates, the application release and a SHA-256 fingerprint above it. It loads
+nothing, sends nothing and saves nothing.
+
+What is kept: the settings the browser received (wording, colors, buttons,
+regions, categories, listed trackers) and the banner's script with its default
+wording and stylesheet. The script is stored once for all versions that share it.
+What is not kept:
+
+- anything about a visitor: no address, browser, time of a visit or choice;
+- the privacy request form's service keys (GRANT's site key and the Formspree form
+  ID), so changing only a key adds no version; and
+- who made a change. The [audit trail](AUDIT-TRAIL.md) records that, by setting name.
+
+Know its limits before you rely on it:
+
+- **It starts with the update that adds it.** Each website's history begins when
+  its banner is first loaded after that. Earlier banners cannot be recreated.
+- **The dates are when a version was first served.** Browsers and CDNs may show the
+  version before for up to five minutes longer.
+- **It covers banners this installation serves.** A copy you downloaded and host
+  yourself, CHECK installed from npm or GTM, the unconfigured `/consent-manager.js`
+  and other consent managers are not seen.
+- **Your website's own styles are not part of it.** They, a content blocker or an
+  error on the page can change what a visitor saw.
+- **If the database cannot be reached,** the banner is still served and the copy is
+  tried again a minute later. The application log says so. A version that came and
+  went meanwhile is missed.
+- **It is a record, not a proof.** Someone who can change the database can change
+  it. Nothing deletes versions, so the history grows by one small row for each
+  change and by about 140 KB for each release that changes a banner's script.
+
+The tables are described in [the database guide](DATABASE.md#consent-banner-history).
 
 ## Behavior and limits
 
