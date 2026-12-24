@@ -229,8 +229,7 @@ final class AdminActions
             'app:user:reset-password' => $end(Area::USERS, 'password_changed', $text($argument('username'))),
             'app:user:access' => self::changesAccess($input) ? $end(Area::USERS, 'user_updated', $text($argument('username'))) : null,
             'app:user:delete' => $end(Area::USERS, 'user_deleted', $text($argument('username'))),
-            'app:user:profile' => $option('display-name') !== null || $option('email') !== null || $option('rename') !== null
-                ? $end(Area::USERS, 'user_updated', $text($argument('username'))) : null,
+            'app:user:profile' => $option('display-name') !== null || $option('email') !== null || $option('rename') !== null ? $end(Area::USERS, 'user_updated', $text($argument('username'))) : null,
             'app:permission-groups' => match ($argument('action')) {
                 'create' => $end(Area::USERS, 'permission_group_created', $text($option('name'))),
                 'update' => $end(Area::USERS, 'permission_group_updated', $text($option('id'))),
@@ -255,6 +254,8 @@ final class AdminActions
             },
             'app:api:token:create' => $end(Area::INTEGRATIONS, 'api_token_created', $text($argument('name'))),
             'app:api:token:revoke' => $end(Area::INTEGRATIONS, 'api_token_revoked', $text($argument('id'))),
+            'app:traffic:log-key:create' => $end(Area::INTEGRATIONS, 'log_key_created', $text($option('name'))),
+            'app:traffic:log-key:revoke' => $end(Area::INTEGRATIONS, 'log_key_revoked', $text($argument('id'))),
             'app:mcp:connection:revoke' => $end(Area::INTEGRATIONS, 'assistant_connection_revoked', $text($argument('id'))),
             'app:reporting-database:configure' => $end(Area::INTEGRATIONS, $option('remove') === true ? 'reporting_database_connection_removed' : 'reporting_database_connection_saved'),
             'app:forensic-database:configure' => $end(Area::INTEGRATIONS, $option('remove') === true ? 'forensic_database_connection_removed' : 'forensic_database_connection_saved'),
@@ -284,8 +285,7 @@ final class AdminActions
             'app:collection-address' => $text($argument('url')) !== null || $option('clear') === true ? $end(Area::SETTINGS, 'general_settings_saved') : null,
             'app:queue:retention' => $text($argument('days')) !== null ? $end(Area::SETTINGS, 'data_lifecycle_saved') : null,
             'app:dashboard' => $text($argument('state')) !== null ? $end(Area::SETTINGS, 'dashboard_switched', $text($argument('state'))) : null,
-            'app:cluster:settings' => $option('max-age-minutes') !== null || $option('alert-destinations') !== null || $option('collection-port') !== null
-                ? $end(Area::SETTINGS, 'cluster_settings_saved') : null,
+            'app:cluster:settings' => $option('max-age-minutes') !== null || $option('alert-destinations') !== null || $option('collection-port') !== null ? $end(Area::SETTINGS, 'cluster_settings_saved') : null,
             'app:cluster:server' => match ($argument('action')) {
                 'add' => $end(Area::SETTINGS, 'cluster_server_added', $text($argument('name'))),
                 'remove' => $end(Area::SETTINGS, 'cluster_server_removed', $text($argument('name'))),

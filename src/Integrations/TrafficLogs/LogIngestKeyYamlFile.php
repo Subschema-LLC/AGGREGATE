@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Integrations\TrafficLogs;
 
 use App\Entities\TrafficClass\LogIngestKey;
+use App\Service\Operations\ConfigurationChanges;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -16,8 +17,11 @@ final class LogIngestKeyYamlFile
     public const ID_PATTERN = '/^[a-f0-9]{8}$/D';
     private const HASH_PATTERN = '/^sha256:[a-f0-9]{64}$/D';
 
-    public function __construct(private readonly string $path)
-    {
+    /** @param string $name the file as the audit trail names it */
+    public function __construct(
+        private readonly string $path,
+        private readonly string $name,
+    ) {
     }
 
     /**
@@ -62,6 +66,7 @@ final class LogIngestKeyYamlFile
      */
     public function write(array $keys): void
     {
+        $before = $this->read();
         $rows = [];
         foreach ($keys as $id => $key) {
             $rows[$id] = [
@@ -87,6 +92,10 @@ final class LogIngestKeyYamlFile
             @unlink($tmp);
             throw new \RuntimeException('Could not save log ingestion keys file.');
         }
+        ConfigurationChanges::record($this->name, array_map(
+            static fn (string|int $id): string => 'keys.'.$id,
+            array_keys(array_diff_key($before, $keys) + array_diff_key($keys, $before)),
+        ));
     }
 
     /**

@@ -26,7 +26,7 @@ final class FileLogIngestKeyStore implements LogIngestKeyStore
         #[Autowire('%kernel.project_dir%')]
         private readonly string $projectDir,
     ) {
-        $this->file = new LogIngestKeyYamlFile($this->projectDir.'/'.self::FILE);
+        $this->file = new LogIngestKeyYamlFile($this->path(), self::FILE);
     }
 
     public function path(): string

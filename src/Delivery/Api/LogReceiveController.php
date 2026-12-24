@@ -68,7 +68,7 @@ final class LogReceiveController
             );
         }
 
-        return new JsonResponse($result->body, $result->status);
+        return new JsonResponse($result->body, $result->status, $result->headers);
     }
 
     private static function extractKey(Request $request): string

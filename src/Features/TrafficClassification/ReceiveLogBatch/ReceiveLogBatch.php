@@ -8,6 +8,7 @@ use App\Entities\TrafficClass\BotUserAgents;
 use App\Entities\TrafficClass\LogBatchStore;
 use App\Entities\TrafficClass\LogIngestionAccess;
 use App\Entities\TrafficClass\LogIngestKeyStore;
+use App\Entities\TrafficClass\LogIngestLimit;
 use App\Entities\TrafficClass\LogLineClassifier;
 use App\Entities\TrafficClass\LogRequestRules;
 use App\Entities\TrafficClass\PublishedRanges;
@@ -28,6 +29,7 @@ final class ReceiveLogBatch
         private readonly LogIngestKeyStore $keys,
         private readonly LogIngestionAccess $access,
         private readonly LogRequestRules $rules,
+        private readonly LogIngestLimit $limit,
     ) {
     }
 
@@ -49,6 +51,14 @@ final class ReceiveLogBatch
         $key = $rawSecret === '' ? null : $this->keys->authenticate($rawSecret, $now);
         if ($key === null) {
             return new LogBatchResponse(401, ['error' => 'Invalid or expired log ingestion key.']);
+        }
+        $wait = $this->limit->secondsToWait($key->id);
+        if ($wait > 0) {
+            return new LogBatchResponse(
+                429,
+                ['error' => 'Too many batches from this key. Send fewer, larger ones.'],
+                ['Retry-After' => (string) $wait],
+            );
         }
         if ($requestedWebsite !== '' && !hash_equals($key->websiteToken, $requestedWebsite)) {
             return new LogBatchResponse(403, ['error' => 'Key does not belong to this website.']);

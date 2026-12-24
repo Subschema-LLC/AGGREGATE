@@ -16,6 +16,11 @@ framework:
             policy: fixed_window
             limit: 120
             interval: '1 minute'
+        # Batches per log ingestion key (docs/LOG-INGESTION.md#limits-and-retry-behavior).
+        log_ingestion:
+            policy: fixed_window
+            limit: 120
+            interval: '1 minute'
         # Requests per MCP credential: token or assistant connection (docs/MCP.md#limits).
         mcp:
             policy: fixed_window

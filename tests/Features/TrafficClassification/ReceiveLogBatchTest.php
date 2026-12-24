@@ -9,6 +9,7 @@ use App\Entities\TrafficClass\LogBatchStore;
 use App\Entities\TrafficClass\LogEventRecord;
 use App\Entities\TrafficClass\LogIngestionAccess;
 use App\Entities\TrafficClass\LogIngestKey;
+use App\Entities\TrafficClass\LogIngestLimit;
 use App\Features\TrafficClassification\ReceiveLogBatch\ReceiveLogBatch;
 use App\Integrations\TrafficLogs\FileLogIngestKeyStore;
 use App\Integrations\TrafficRanges\FileRangeStore;
@@ -129,8 +130,29 @@ final class ReceiveLogBatchTest extends TestCase
         self::assertSame(413, $feature->receive($this->secret, $bomb, 'gzip', '', $this->now)->status);
     }
 
-    private function feature(LogBatchStore $store, bool $enabled, ?string $rejection): ReceiveLogBatch
+    public function testAKeyOverItsLimitIsToldWhenToRetryAndSavesNothing(): void
     {
+        $limit = $this->createMock(LogIngestLimit::class);
+        $limit->expects(self::once())->method('secondsToWait')
+            ->with($this->keys->authenticate($this->secret, $this->now)?->id)
+            ->willReturn(42);
+        $store = $this->createMock(LogBatchStore::class);
+        $store->expects(self::never())->method('saveBatch');
+        $feature = $this->feature($store, true, null, $limit);
+
+        // Only a valid key is counted.
+        self::assertSame(401, $feature->receive('agglog_no', 'x', '', '', $this->now)->status);
+        $response = $feature->receive($this->secret, 'x', '', '', $this->now);
+        self::assertSame(429, $response->status);
+        self::assertSame(['Retry-After' => '42'], $response->headers);
+    }
+
+    private function feature(
+        LogBatchStore $store,
+        bool $enabled,
+        ?string $rejection,
+        ?LogIngestLimit $limit = null,
+    ): ReceiveLogBatch {
         $bots = new class implements BotUserAgents {
             public function isBot(string $userAgent): bool
             {
@@ -167,6 +189,7 @@ final class ReceiveLogBatchTest extends TestCase
             $this->keys,
             $access,
             new TestLogRequestRules(),
+            $limit ?? $this->createStub(LogIngestLimit::class),
         );
     }
 

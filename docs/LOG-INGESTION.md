@@ -78,6 +78,9 @@ php bin/console app:traffic:log-key:list
 php bin/console app:traffic:log-key:revoke <id>
 ```
 
+Creating and revoking a key is recorded in the [audit trail](AUDIT-TRAIL.md) by the key's
+name or ID.
+
 Send NDJSON log lines (plain or `Content-Encoding: gzip`) to:
 
 ```text
@@ -101,6 +104,10 @@ parameter is checked against the key and rejected with `403` if it does not matc
   The sample Nginx (`docs/nginx/aggregate-analytics.conf`) and Apache
   (`docs/apache/aggregate-analytics.conf`) configs raise the body limit for
   `/api/logs/receive` only and disable access logging for that path.
+- **Rate:** 120 batches per minute for each key, the same as a reporting API token. Past
+  that the answer is `429` with `Retry-After`, and the Worker recipe below sends the
+  batch again later. Requests without a valid key are not counted, so limit them at the web
+  server or proxy as for any public address.
 - **Bad lines and test uploads:** malformed or non-page lines (including Cloudflare
   Logpush's test upload) are skipped and counted, returning `200 OK`.
 - **Duplicate batches:** resending an identical batch returns `200 OK` with
@@ -109,7 +116,7 @@ parameter is checked against the key and rejected with `403` if it does not matc
   retry cleanly.
 - **Status codes:** `404` when `log_ingestion` is off, `401` for missing/invalid/expired
   keys, `403` for another website's key or an unregistered, strict or disabled website, `400` for invalid
-  gzip, `413` above 5 MiB, `415` for unsupported `Content-Encoding`.
+  gzip, `413` above 5 MiB, `415` for unsupported `Content-Encoding`, `429` past 120 batches per minute.
 
 ## Cloudflare Logpush setup
 

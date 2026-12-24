@@ -10,23 +10,28 @@ use App\Entities\TrafficClass\LogBatchStore;
 use App\Entities\TrafficClass\LogIngestionAccess;
 use App\Features\TrafficClassification\ReceiveLogBatch\ReceiveLogBatch;
 use App\Integrations\TrafficLogs\FileLogIngestKeyStore;
+use App\Integrations\TrafficLogs\FrameworkLogIngestLimit;
 use App\Integrations\TrafficRanges\FileRangeStore;
 use App\Tests\Support\TestLogRequestRules;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 
 final class LogReceiveControllerTest extends TestCase
 {
     private string $projectDir;
     private FileLogIngestKeyStore $keys;
     private string $secret;
+    private InMemoryStorage $limits;
 
     protected function setUp(): void
     {
         $this->projectDir = sys_get_temp_dir().'/aggregate-log-ctrl-'.bin2hex(random_bytes(5));
         mkdir($this->projectDir.'/config/secrets', 0700, true);
+        $this->limits = new InMemoryStorage();
         $this->keys = new FileLogIngestKeyStore($this->projectDir);
         $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $this->secret = $this->keys->create('site-a', 'Worker', $now, $now->modify('+1 day'))['secret'];
@@ -56,6 +61,28 @@ final class LogReceiveControllerTest extends TestCase
             'CONTENT_LENGTH' => (string) (ReceiveLogBatch::MAX_COMPRESSED_BYTES + 1),
         ], 'small');
         self::assertSame(413, $controller($tooBig)->getStatusCode());
+    }
+
+    public function testLimitsEachKeyOnItsOwn(): void
+    {
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $other = $this->keys->create('site-b', 'Other', $now)['secret'];
+        $controller = $this->controller(true, false);
+        $send = static fn (string $key) => $controller(Request::create(
+            '/api/logs/receive',
+            'POST',
+            server: ['HTTP_AUTHORIZATION' => 'Bearer '.$key],
+            content: '{}',
+        ));
+
+        self::assertSame([200, 200], [
+            $send($this->secret)->getStatusCode(),
+            $send($this->secret)->getStatusCode(),
+        ]);
+        $limited = $send($this->secret);
+        self::assertSame(429, $limited->getStatusCode());
+        self::assertGreaterThan(0, (int) $limited->headers->get('Retry-After'));
+        self::assertSame(200, $send($other)->getStatusCode());
     }
 
     public function testReturns500WhenSaveFailsWithoutLeakingSecretOrPayload(): void
@@ -145,6 +172,10 @@ final class LogReceiveControllerTest extends TestCase
                 $this->keys,
                 $access,
                 new TestLogRequestRules(),
+                new FrameworkLogIngestLimit(new RateLimiterFactory(
+                    ['id' => 'logs', 'policy' => 'fixed_window', 'limit' => 2, 'interval' => '1 minute'],
+                    $this->limits,
+                )),
             ),
             new NullLogger(),
         );

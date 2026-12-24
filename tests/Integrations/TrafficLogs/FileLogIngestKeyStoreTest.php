@@ -7,6 +7,7 @@ namespace App\Tests\Integrations\TrafficLogs;
 use App\Entities\TrafficClass\LogIngestKey;
 use App\Integrations\TrafficLogs\FileLogIngestKeyStore;
 use App\Integrations\TrafficLogs\LogIngestKeyYamlFile;
+use App\Service\Operations\ConfigurationChanges;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
@@ -74,7 +75,7 @@ final class FileLogIngestKeyStoreTest extends TestCase
         $secret = 'agglog_'.$id.'_'.str_repeat('a', 43);
         $hash = 'sha256:'.hash('sha256', $secret);
         $key = new LogIngestKey($id, 'site-a', 'Numeric', $hash, $now, null);
-        (new LogIngestKeyYamlFile($store->path()))->write([$id => $key]);
+        (new LogIngestKeyYamlFile($store->path(), FileLogIngestKeyStore::FILE))->write([$id => $key]);
 
         self::assertSame($id, $store->authenticate($secret, $now)?->id);
         $store->create('site-b', 'Another', $now);
@@ -97,5 +98,20 @@ final class FileLogIngestKeyStoreTest extends TestCase
 
         $this->expectException(\RuntimeException::class);
         $store->list();
+    }
+
+    public function testCreatingAndRevokingNamesTheKeyInTheAuditTrailButNoSecret(): void
+    {
+        $store = new FileLogIngestKeyStore($this->projectDir);
+        ConfigurationChanges::start();
+        $created = $store->create('site-a', 'Worker', new \DateTimeImmutable('2026-12-24'));
+        $changes = ConfigurationChanges::finish();
+        $id = $created['key']->id;
+
+        self::assertSame([FileLogIngestKeyStore::FILE => ['keys.'.$id]], $changes);
+
+        ConfigurationChanges::start();
+        $store->revoke($id);
+        self::assertSame([FileLogIngestKeyStore::FILE => ['keys.'.$id]], ConfigurationChanges::finish());
     }
 }

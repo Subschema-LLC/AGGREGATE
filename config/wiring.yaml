@@ -34,6 +34,7 @@ services:
     App\Entities\TrafficClass\BotUserAgents: '@App\Integrations\TrafficRanges\BotDetectorUserAgents'
     App\Entities\TrafficClass\LogBatchStore: '@App\Integrations\TrafficLogs\TaskLogBatchStore'
     App\Entities\TrafficClass\LogIngestKeyStore: '@App\Integrations\TrafficLogs\FileLogIngestKeyStore'
+    App\Entities\TrafficClass\LogIngestLimit: '@App\Integrations\TrafficLogs\FrameworkLogIngestLimit'
     App\Entities\TrafficClass\LogIngestionAccess: '@App\Integrations\TrafficLogs\ConfigLogIngestionAccess'
     App\Entities\TrafficClass\LogRequestRules: '@App\Integrations\TrafficLogs\CollectionLogRequestRules'
     App\Entities\TrafficClass\PublishedRanges: '@App\Integrations\TrafficRanges\FileRangeStore'
