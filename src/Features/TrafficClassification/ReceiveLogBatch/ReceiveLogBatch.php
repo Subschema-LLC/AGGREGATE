@@ -9,7 +9,7 @@ use App\Entities\TrafficClass\LogBatchStore;
 use App\Entities\TrafficClass\LogIngestionAccess;
 use App\Entities\TrafficClass\LogIngestKeyStore;
 use App\Entities\TrafficClass\LogLineClassifier;
-use App\Entities\TrafficClass\LogPathRules;
+use App\Entities\TrafficClass\LogRequestRules;
 use App\Entities\TrafficClass\PublishedRanges;
 
 /**
@@ -27,7 +27,7 @@ final class ReceiveLogBatch
         private readonly LogBatchStore $store,
         private readonly LogIngestKeyStore $keys,
         private readonly LogIngestionAccess $access,
-        private readonly LogPathRules $paths,
+        private readonly LogRequestRules $rules,
     ) {
     }
 
@@ -75,11 +75,12 @@ final class ReceiveLogBatch
 
         $nowUtc = $now->setTimezone(new \DateTimeZone('UTC'));
         $oldestAllowed = $nowUtc->modify('-'.$this->store->retentionDays().' days');
-        $classifier = new LogLineClassifier($this->ranges, $this->bots, $this->paths);
+        $classifier = new LogLineClassifier($this->ranges, $this->bots, $this->rules);
         $summary = [
             'total_lines' => count($lines),
             'malformed_lines' => 0,
             'skipped_lines' => 0,
+            'skipped_other_host' => 0,
             'skipped_timestamp' => 0,
             'skipped_no_user_agent' => 0,
             'skipped_old' => 0,

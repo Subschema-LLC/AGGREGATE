@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace App\Tests\Integrations\TrafficLogs;
 
-use App\Integrations\TrafficLogs\CollectionLogPathRules;
+use App\Integrations\TrafficLogs\CollectionLogRequestRules;
 use App\Service\AggregateConfigLoader;
 use App\Service\PrivacySanitizer;
+use App\Service\WebsiteConfigManager;
 use App\Service\WebsiteScopeCatalog;
 use App\Service\WebsiteScopeResolver;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
-final class CollectionLogPathRulesTest extends TestCase
+final class CollectionLogRequestRulesTest extends TestCase
 {
     private string $projectDir;
 
@@ -43,12 +44,35 @@ final class CollectionLogPathRulesTest extends TestCase
         self::assertTrue($this->rules('')->isExcluded('', '/docs'), 'no usable website');
     }
 
-    private function rules(string $yaml): CollectionLogPathRules
+    public function testAcceptsOnlyTheHostsOfTheWebsitesDomainPolicy(): void
+    {
+        file_put_contents($this->projectDir.'/config/websites.yaml', <<<'YAML'
+websites:
+  - { name: A, domain: a.example, token: site-a }
+  - { name: B, domain: b.example, token: site-b, domain_policy: { mode: all } }
+YAML);
+        $rules = $this->rules('');
+
+        foreach (['a.example', 'WWW.A.example', 'a.example:443', 'a.example.'] as $host) {
+            self::assertTrue($rules->acceptsHost('site-a', $host), $host);
+        }
+        foreach (['b.example', 'nota.example', 'a.example/x', 'a.example@b.example'] as $host) {
+            self::assertFalse($rules->acceptsHost('site-a', $host), $host);
+        }
+        self::assertTrue($rules->acceptsHost('site-b', 'anything.example'));
+        self::assertFalse($rules->acceptsHost('unknown', 'a.example'));
+    }
+
+    private function rules(string $yaml): CollectionLogRequestRules
     {
         file_put_contents($this->projectDir.'/config/aggregate.yaml', $yaml);
         $loader = new AggregateConfigLoader($this->projectDir, 'test');
         $catalog = new WebsiteScopeCatalog($this->projectDir, 'test');
 
-        return new CollectionLogPathRules(new PrivacySanitizer(), new WebsiteScopeResolver($loader, $catalog));
+        return new CollectionLogRequestRules(
+            new PrivacySanitizer(),
+            new WebsiteScopeResolver($loader, $catalog),
+            new WebsiteConfigManager($this->projectDir),
+        );
     }
 }

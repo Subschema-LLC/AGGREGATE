@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Features\TrafficClassification\LogIngestKeys;
 
+use App\Entities\TrafficClass\LogIngestionAccess;
 use App\Entities\TrafficClass\LogIngestKeyStore;
 
 /**
@@ -14,6 +15,7 @@ final class LogIngestKeys
 {
     public function __construct(
         private readonly LogIngestKeyStore $store,
+        private readonly LogIngestionAccess $access,
     ) {
     }
 
@@ -32,6 +34,9 @@ final class LogIngestKeys
         \DateTimeImmutable $now,
         ?\DateTimeImmutable $expiresAt = null,
     ): array {
+        if (!$this->access->isRegistered($websiteToken)) {
+            throw new \InvalidArgumentException('No registered website has this token.');
+        }
         $created = $this->store->create($websiteToken, $name, $now, $expiresAt);
         $key = $created['key'];
 

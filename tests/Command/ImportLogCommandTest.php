@@ -11,7 +11,7 @@ use App\Entities\TrafficClass\PublishedRanges;
 use App\Features\TrafficClassification\ImportLog\ImportLog;
 use App\Service\Operations\AuditTrail;
 use App\Service\Operations\ProcessingTasks;
-use App\Tests\Support\TestLogPathRules;
+use App\Tests\Support\TestLogRequestRules;
 use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
@@ -56,7 +56,7 @@ SQL);
                 $ranges,
                 $this->createStub(BotUserAgents::class),
                 $store,
-                new TestLogPathRules(),
+                new TestLogRequestRules(),
             ),
             new ProcessingTasks($connection, new AuditTrail($connection)),
         ));

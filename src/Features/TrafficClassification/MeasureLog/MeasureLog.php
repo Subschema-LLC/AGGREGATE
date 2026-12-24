@@ -10,7 +10,7 @@ use App\Entities\TrafficClass\Confidence;
 use App\Entities\TrafficClass\KnownAgents;
 use App\Entities\TrafficClass\LogAutomation;
 use App\Entities\TrafficClass\LogLineParser;
-use App\Entities\TrafficClass\LogPathRules;
+use App\Entities\TrafficClass\LogRequestRules;
 use App\Entities\TrafficClass\LogRequestFilter;
 use App\Entities\TrafficClass\PublishedRanges;
 use App\Entities\TrafficClass\Signals;
@@ -26,7 +26,7 @@ final class MeasureLog
     public function __construct(
         private readonly PublishedRanges $ranges,
         private readonly BotUserAgents $bots,
-        private readonly LogPathRules $paths,
+        private readonly LogRequestRules $rules,
     ) {
     }
 
@@ -72,7 +72,7 @@ final class MeasureLog
                 continue;
             }
             $logged = LogRequestFilter::pagePath($parsed);
-            $path = $logged === null ? null : $this->paths->sanitize($logged);
+            $path = $logged === null ? null : $this->rules->sanitize($logged);
             if ($path === null) {
                 $skipped++;
                 continue;

@@ -29,6 +29,11 @@ format without that field, such as the Common format, says nothing about who mad
 request, so it is skipped and counted as `skipped_no_user_agent`. A request that sent
 no User-Agent (logged as `-` or empty) counts as automation.
 
+When a line names the host it was sent to (`ClientRequestHost`, Caddy's `request.host` or
+`host`), the host must be one the website's domain policy allows; others are counted as
+`skipped_other_host`. A log without hosts is taken to be the website's own, so split a log
+that several websites share before importing it.
+
 Each line also needs a time: the Combined format's own, RFC 3339 with up to nine
 decimals, `YYYY-MM-DD HH:MM:SS` in UTC, or Unix seconds, milliseconds, microseconds or
 nanoseconds, as text or as a number. A line without one is counted as
@@ -58,7 +63,7 @@ them:
 
 ## HTTPS ingestion endpoint
 
-Create a write-only key bound to one website (shown once; only its SHA-256 hash is stored
+Create a write-only key bound to one registered website (shown once; only its SHA-256 hash is stored
 in `config/secrets/log-ingest-keys.yaml`):
 
 ```bash
@@ -91,7 +96,7 @@ parameter is checked against the key and rejected with `403` if it does not matc
 - **Failures:** only server-side save failures return `500` (or `503` when a cluster
   node is paused), so senders such as Logpush retry cleanly.
 - **Status codes:** `404` when `log_ingestion` is off, `401` for missing/invalid/expired
-  keys, `403` for another website's key or a strict/disabled website, `400` for invalid
+  keys, `403` for another website's key or an unregistered, strict or disabled website, `400` for invalid
   gzip, `413` above 5 MiB, `415` for unsupported `Content-Encoding`.
 
 ## Cloudflare Logpush setup
@@ -99,8 +104,9 @@ parameter is checked against the key and rejected with `403` if it does not matc
 1. Choose the **HTTP requests** dataset (`http_requests`) and destination URL:
    `https://analytics.example.com/api/logs/receive?header_Authorization=Bearer%20<key>`
    (URL-encode the key header value).
-2. Select at least these fields: `ClientIP`, `ClientRequestMethod`, `ClientRequestURI`,
-   `ClientRequestUserAgent`, `EdgeResponseStatus`, and `EdgeStartTimestamp`.
+2. Select at least these fields: `ClientIP`, `ClientRequestHost`, `ClientRequestMethod`,
+   `ClientRequestURI`, `ClientRequestUserAgent`, `EdgeResponseStatus`, and
+   `EdgeStartTimestamp`.
    Any of Logpush's timestamp formats works.
 3. Set the destination max upload size to **5 MB** (the smallest cap Logpush allows).
 4. **Filter length limit:** Logpush filters hold about **1,000 bytes**, while listing all

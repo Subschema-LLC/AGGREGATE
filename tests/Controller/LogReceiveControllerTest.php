@@ -11,7 +11,7 @@ use App\Entities\TrafficClass\LogIngestionAccess;
 use App\Features\TrafficClassification\ReceiveLogBatch\ReceiveLogBatch;
 use App\Integrations\TrafficLogs\FileLogIngestKeyStore;
 use App\Integrations\TrafficRanges\FileRangeStore;
-use App\Tests\Support\TestLogPathRules;
+use App\Tests\Support\TestLogRequestRules;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Filesystem\Filesystem;
@@ -98,6 +98,11 @@ final class LogReceiveControllerTest extends TestCase
                 return $this->enabled;
             }
 
+            public function isRegistered(string $websiteToken): bool
+            {
+                return true;
+            }
+
             public function rejectionReason(string $websiteToken): ?string
             {
                 return null;
@@ -139,7 +144,7 @@ final class LogReceiveControllerTest extends TestCase
                 $store,
                 $this->keys,
                 $access,
-                new TestLogPathRules(),
+                new TestLogRequestRules(),
             ),
             new NullLogger(),
         );

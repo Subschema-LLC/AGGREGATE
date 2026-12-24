@@ -7,6 +7,7 @@ namespace App\Tests\Command;
 use App\Delivery\Cli\TrafficClassification\LogKeyCreateCommand;
 use App\Delivery\Cli\TrafficClassification\LogKeyListCommand;
 use App\Delivery\Cli\TrafficClassification\LogKeyRevokeCommand;
+use App\Entities\TrafficClass\LogIngestionAccess;
 use App\Features\TrafficClassification\LogIngestKeys\LogIngestKeys;
 use App\Integrations\TrafficLogs\FileLogIngestKeyStore;
 use PHPUnit\Framework\TestCase;
@@ -31,7 +32,11 @@ final class LogKeyCommandsTest extends TestCase
 
     public function testCreateListAndRevokeKeyViaCommands(): void
     {
-        $keys = new LogIngestKeys(new FileLogIngestKeyStore($this->projectDir));
+        $access = $this->createStub(LogIngestionAccess::class);
+        $access->method('isRegistered')->willReturnCallback(
+            static fn (string $token): bool => $token === 'site-a',
+        );
+        $keys = new LogIngestKeys(new FileLogIngestKeyStore($this->projectDir), $access);
 
         $create = new CommandTester(new Command(null, new LogKeyCreateCommand($keys)));
         $exit = $create->execute([
@@ -43,6 +48,9 @@ final class LogKeyCommandsTest extends TestCase
         $created = json_decode($create->getDisplay(), true, 8, JSON_THROW_ON_ERROR);
         self::assertSame('site-a', $created['website_token']);
         self::assertStringStartsWith('agglog_'.$created['id'].'_', $created['secret']);
+
+        self::assertSame(Command::FAILURE, $create->execute(['--website' => 'site-aa']));
+        self::assertStringContainsString('No registered website', $create->getDisplay());
 
         $list = new CommandTester(new Command(null, new LogKeyListCommand($keys)));
         self::assertSame(Command::SUCCESS, $list->execute([]));

@@ -7,6 +7,7 @@ namespace App\Tests\Integrations\TrafficLogs;
 use App\Integrations\TrafficLogs\ConfigLogIngestionAccess;
 use App\Service\AggregateConfigLoader;
 use App\Service\FeatureFlags;
+use App\Service\WebsiteConfigManager;
 use App\Service\WebsiteScopeCatalog;
 use App\Service\WebsiteScopeResolver;
 use PHPUnit\Framework\TestCase;
@@ -80,6 +81,18 @@ final class ConfigLogIngestionAccessTest extends TestCase
         self::assertNull($this->access()->rejectionReason('site-a'));
     }
 
+    public function testRefusesATokenNoWebsiteHas(): void
+    {
+        $this->writeConfig(['feature_flags' => ['log_ingestion' => ['enabled' => true]]]);
+
+        self::assertTrue($this->access()->isRegistered('site-a'));
+        self::assertFalse($this->access()->isRegistered('site-aa'));
+        self::assertStringContainsString(
+            'No registered website',
+            (string) $this->access()->rejectionReason('site-aa'),
+        );
+    }
+
     /** @param array<string, mixed> $config */
     private function writeConfig(array $config): void
     {
@@ -94,6 +107,7 @@ final class ConfigLogIngestionAccessTest extends TestCase
         return new ConfigLogIngestionAccess(
             new FeatureFlags($loader),
             new WebsiteScopeResolver($loader, $catalog),
+            new WebsiteConfigManager($this->projectDir),
         );
     }
 }

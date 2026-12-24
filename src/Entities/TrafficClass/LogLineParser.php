@@ -80,7 +80,7 @@ final class LogLineParser
             status: $status,
             userAgent: LogFields::userAgentField($data, 'ClientRequestUserAgent'),
             ip: LogFields::validIp(LogFields::stringValue($data['ClientIP'] ?? null)),
-            host: LogFields::nullableString($data['ClientRequestHost'] ?? null),
+            host: LogFields::host($data['ClientRequestHost'] ?? null),
             timestamp: LogFields::timestamp($data['EdgeStartTimestamp'] ?? null),
         );
     }
@@ -105,7 +105,7 @@ final class LogLineParser
                 ? LogFields::headerValue($request['headers'], 'User-Agent')
                 : null,
             ip: LogFields::validIp($ip),
-            host: LogFields::nullableString($request['host'] ?? null),
+            host: LogFields::host($request['host'] ?? null),
             timestamp: LogFields::timestamp($data['ts'] ?? null),
         );
     }
@@ -140,7 +140,7 @@ final class LogLineParser
             status: $status,
             userAgent: LogFields::userAgentField($data, 'user_agent', 'http_user_agent'),
             ip: LogFields::validIp($ip),
-            host: LogFields::nullableString($data['host'] ?? null),
+            host: LogFields::host($data['host'] ?? null),
             timestamp: $timestamp,
         );
     }

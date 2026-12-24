@@ -10,7 +10,7 @@ use App\Entities\TrafficClass\PublishedRanges;
 use App\Entities\TrafficClass\RangeSource;
 use App\Entities\TrafficClass\TrafficClass;
 use App\Features\TrafficClassification\MeasureLog\MeasureLog;
-use App\Tests\Support\TestLogPathRules;
+use App\Tests\Support\TestLogRequestRules;
 use PHPUnit\Framework\TestCase;
 
 final class MeasureLogTest extends TestCase
@@ -37,7 +37,7 @@ final class MeasureLogTest extends TestCase
             .'"GET /logo.png HTTP/1.1" 200 999 "-" "GPTBot/1.0"';
         $lines[] = 'malformed line';
 
-        $feature = new MeasureLog($this->emptyRanges(), $this->noBots(), new TestLogPathRules());
+        $feature = new MeasureLog($this->emptyRanges(), $this->noBots(), new TestLogRequestRules());
         $summary = $feature->measure($lines, 10);
 
         $expectedBots = count(KnownAgents::tokens());
@@ -74,7 +74,7 @@ final class MeasureLogTest extends TestCase
                 return [];
             }
         };
-        $feature = new MeasureLog($ranges, $this->noBots(), new TestLogPathRules());
+        $feature = new MeasureLog($ranges, $this->noBots(), new TestLogRequestRules());
         $summary = $feature->measure([
             '192.0.2.42 - - [23/Dec/2026:12:00:00 +0000] "GET / HTTP/1.1" 200 100 "-" "Mozilla/5.0"',
         ]);

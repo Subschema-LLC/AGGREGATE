@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace App\Entities\TrafficClass;
 
 /**
- * The path rules the collection endpoint applies, for access-log lines: an
- * imported request must not keep more of its path than a tracked one.
+ * The rules the collection endpoint applies to a request, for access-log lines:
+ * an imported request must come from the website's own hosts, and must not keep
+ * more of its path than a tracked one.
  */
-interface LogPathRules
+interface LogRequestRules
 {
+    /** Whether the website's domain policy allows this logged host. */
+    public function acceptsHost(string $websiteToken, string $host): bool;
+
     /**
      * The path as the collection endpoint would store it, with identifiers
      * redacted, or null when it cannot be used.

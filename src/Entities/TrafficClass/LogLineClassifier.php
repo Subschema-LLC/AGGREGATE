@@ -12,6 +12,7 @@ final class LogLineClassifier
 {
     public const SKIP_MALFORMED = 'malformed_lines';
     public const SKIP_NON_PAGE = 'skipped_lines';
+    public const SKIP_OTHER_HOST = 'skipped_other_host';
     public const SKIP_TIMESTAMP = 'skipped_timestamp';
     public const SKIP_OLD = 'skipped_old';
     public const SKIP_FUTURE = 'skipped_future';
@@ -24,7 +25,7 @@ final class LogLineClassifier
     public function __construct(
         private readonly PublishedRanges $ranges,
         private readonly BotUserAgents $bots,
-        private readonly LogPathRules $paths,
+        private readonly LogRequestRules $rules,
     ) {
     }
 
@@ -42,9 +43,12 @@ final class LogLineClassifier
         if ($parsed === null) {
             return self::SKIP_MALFORMED;
         }
+        if ($parsed->host !== null && !$this->rules->acceptsHost($websiteToken, $parsed->host)) {
+            return self::SKIP_OTHER_HOST;
+        }
         $logged = LogRequestFilter::pagePath($parsed);
-        $path = $logged === null ? null : $this->paths->sanitize($logged);
-        if ($path === null || $this->paths->isExcluded($websiteToken, $path)) {
+        $path = $logged === null ? null : $this->rules->sanitize($logged);
+        if ($path === null || $this->rules->isExcluded($websiteToken, $path)) {
             return self::SKIP_NON_PAGE;
         }
         if ($parsed->userAgent === null) {

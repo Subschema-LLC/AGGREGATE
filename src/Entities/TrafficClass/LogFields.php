@@ -68,6 +68,12 @@ final class LogFields
             : self::nullableString($value);
     }
 
+    /** The host a request named, or null when the log has none ("-"). */
+    public static function host(mixed $value): ?string
+    {
+        return $value === '-' ? null : self::nullableString($value);
+    }
+
     public static function intValue(mixed $value): ?int
     {
         if (is_int($value)) {

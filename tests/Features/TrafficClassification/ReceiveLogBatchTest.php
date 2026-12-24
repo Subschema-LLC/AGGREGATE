@@ -12,7 +12,7 @@ use App\Entities\TrafficClass\LogIngestKey;
 use App\Features\TrafficClassification\ReceiveLogBatch\ReceiveLogBatch;
 use App\Integrations\TrafficLogs\FileLogIngestKeyStore;
 use App\Integrations\TrafficRanges\FileRangeStore;
-use App\Tests\Support\TestLogPathRules;
+use App\Tests\Support\TestLogRequestRules;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -149,6 +149,11 @@ final class ReceiveLogBatchTest extends TestCase
                 return $this->enabled;
             }
 
+            public function isRegistered(string $websiteToken): bool
+            {
+                return true;
+            }
+
             public function rejectionReason(string $websiteToken): ?string
             {
                 return $this->rejection;
@@ -161,7 +166,7 @@ final class ReceiveLogBatchTest extends TestCase
             $store,
             $this->keys,
             $access,
-            new TestLogPathRules(),
+            new TestLogRequestRules(),
         );
     }
 

@@ -12,7 +12,7 @@ use App\Service\AnalyticsDataLifecyclePolicy;
 use App\Service\EventRowWriter;
 use App\Service\Operations\AuditTrail;
 use App\Service\Operations\ProcessingTasks;
-use App\Tests\Support\TestLogPathRules;
+use App\Tests\Support\TestLogRequestRules;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\TestCase;
@@ -103,7 +103,7 @@ SQL);
         $bots = $this->createStub(BotUserAgents::class);
         $bots->method('isBot')->willReturn(false);
 
-        $this->importer = new ImportLog($ranges, $bots, $store, new TestLogPathRules(['/private']));
+        $this->importer = new ImportLog($ranges, $bots, $store, new TestLogRequestRules(['/private']));
         $this->now = new \DateTimeImmutable('2026-12-24 12:30:00', new \DateTimeZone('UTC'));
     }
 
@@ -119,6 +119,21 @@ SQL);
                 'SELECT started_at, finished_at FROM processing_tasks',
             ),
         );
+    }
+
+    public function testSkipsRequestsToAnotherWebsitesHost(): void
+    {
+        $line = '{"method":"GET","uri":"/a","status":200,"user_agent":"GPTBot/1.0",'
+            .'"time":"2026-12-24T10:00:00Z","host":"%s"}';
+
+        $summary = $this->importer->import('site-a', [
+            sprintf($line, 'site-a.example'),
+            sprintf($line, '-'),
+            sprintf($line, 'other.example'),
+        ], $this->now);
+
+        self::assertSame(2, $summary['events_saved']);
+        self::assertSame(1, $summary['skipped_other_host']);
     }
 
     public function testAcceptsASenderWhoseClockRunsSlightlyAhead(): void

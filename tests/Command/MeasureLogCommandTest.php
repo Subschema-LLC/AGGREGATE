@@ -8,7 +8,7 @@ use App\Delivery\Cli\TrafficClassification\MeasureLogCommand;
 use App\Entities\TrafficClass\BotUserAgents;
 use App\Features\TrafficClassification\MeasureLog\MeasureLog;
 use App\Integrations\TrafficRanges\FileRangeStore;
-use App\Tests\Support\TestLogPathRules;
+use App\Tests\Support\TestLogRequestRules;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -101,7 +101,7 @@ final class MeasureLogCommandTest extends TestCase
         };
 
         return new CommandTester(new Command(null, new MeasureLogCommand(
-            new MeasureLog(new FileRangeStore($this->directory.'/ranges'), $bots, new TestLogPathRules()),
+            new MeasureLog(new FileRangeStore($this->directory.'/ranges'), $bots, new TestLogRequestRules()),
         )));
     }
 }

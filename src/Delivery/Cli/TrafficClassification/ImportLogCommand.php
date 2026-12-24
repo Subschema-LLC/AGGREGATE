@@ -120,6 +120,7 @@ final class ImportLogCommand
             ['Total lines', (string) $summary['total_lines']],
             ['Malformed lines', (string) $summary['malformed_lines']],
             ['Skipped (non-page, status or excluded path)', (string) $summary['skipped_lines']],
+            ['Skipped (another website\'s host)', (string) $summary['skipped_other_host']],
             ['Skipped (log has no User-Agent)', (string) $summary['skipped_no_user_agent']],
             ['Skipped (missing timestamp)', (string) $summary['skipped_timestamp']],
             ['Skipped (too old)', (string) $summary['skipped_old']],

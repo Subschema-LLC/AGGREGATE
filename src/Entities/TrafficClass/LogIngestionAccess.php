@@ -14,9 +14,12 @@ interface LogIngestionAccess
      */
     public function isFeatureEnabled(): bool;
 
+    /** Whether exactly one registered website has this token. */
+    public function isRegistered(string $websiteToken): bool;
+
     /**
      * Returns null when log ingestion is allowed, or a concise reason why it
-     * is refused (feature flag off, invalid scope, strict profile, or tracking
+     * is refused (feature flag off, unknown website, invalid scope, strict profile, or tracking
      * disabled).
      */
     public function rejectionReason(string $websiteToken): ?string;
