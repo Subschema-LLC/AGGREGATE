@@ -9,6 +9,7 @@ use App\Service\FeatureFlags;
 use App\Service\Mcp\OAuth\OAuthStore;
 use App\Service\ReportingApi\ApiTokenStore;
 use App\Service\ReportingApi\ReportingApiSettings;
+use App\Service\WebsiteConfigManager;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -36,7 +37,7 @@ final class McpControllerTest extends WebTestCase
     protected function setUp(): void
     {
         $this->environment = [$_ENV, $_SERVER];
-        foreach (['REPORTING_API_PRIVATE_VIEWS', 'REPORTING_API_MAX_PAGE_SIZE', 'REPORTING_TIMEZONE'] as $key) {
+        foreach (['REPORTING_API_PRIVATE_VIEWS', 'REPORTING_API_MAX_PAGE_SIZE', 'MCP_OWN_ACTIVITY_WEBSITE', 'REPORTING_TIMEZONE'] as $key) {
             unset($_ENV[$key], $_SERVER[$key]);
         }
         $this->projectDir = sys_get_temp_dir().'/aggregate-mcp-http-'.bin2hex(random_bytes(8));
@@ -113,6 +114,33 @@ final class McpControllerTest extends WebTestCase
         ], array_map(static fn (array $entry): array => [...$entry, 'details' => null], $entries));
         self::assertMatchesRegularExpression('/^rows=2; ms=\d+; group_by=website_token$/', (string) $entries[0]['details']);
         self::assertStringContainsString('error=view_not_permitted', (string) $entries[1]['details']);
+    }
+
+    /** Every tool call the audit trail records is counted once, and nothing asked or answered is kept. */
+    public function testItsOwnRequestsAreCountedUnderTheChosenWebsite(): void
+    {
+        $secret = $this->boot(views: ['bi_anonymous_daily_v1'], ownWebsite: 'own-server');
+        $this->rpc('initialize', ['clientInfo' => ['name' => 'claude-code', 'version' => '9.9']], $secret);
+        $this->rpc('tools/call', ['name' => 'query_view', 'arguments' => ['view' => 'bi_anonymous_daily_v1', 'filters' => [['column' => 'page_group', 'operator' => 'eq', 'value' => '/marker-word']]]], $secret);
+        $this->rpc('tools/call', ['name' => 'query_view', 'arguments' => ['view' => 'bi_anonymous_events_v1']], $secret);
+        $this->rpc('tools/call', ['name' => 'marker-word'], $secret);
+        $this->rpc('resources/read', ['uri' => 'aggregate://guide'], $secret);
+        $this->rpc('ping', [], $secret);
+
+        $events = $this->connection->fetchAllAssociative('SELECT * FROM events ORDER BY id');
+        self::assertSame([
+            ['mcp_discovery', '/mcp/discovery', '{"mcp_app":"claude_code","mcp_outcome":"ok"}'],
+            ['mcp_tool_call', '/mcp/tools/query_view', '{"mcp_app":"not_stated","mcp_outcome":"ok"}'],
+            ['mcp_tool_call', '/mcp/tools/query_view', '{"mcp_app":"not_stated","mcp_outcome":"error"}'],
+            ['mcp_content_read', '/mcp/resources/guide', '{"mcp_app":"not_stated","mcp_outcome":"ok"}'],
+        ], array_map(static fn (array $event): array => [$event['event_name'], $event['url'], $event['custom_data']], $events));
+        self::assertSame(['own-server'], array_values(array_unique(array_column($events, 'website_token'))));
+        self::assertSame(['mcp'], array_values(array_unique(array_column($events, 'tracking_source'))));
+        self::assertSame(
+            (int) $this->connection->fetchOne('SELECT COUNT(*) FROM audit_trail'),
+            (int) $this->connection->fetchOne("SELECT COUNT(*) FROM events WHERE event_name = 'mcp_tool_call'"),
+        );
+        self::assertStringNotContainsString('marker-word', (string) json_encode($events));
     }
 
     public function testResourcesListTheGuideAndReadableViews(): void
@@ -289,7 +317,7 @@ final class McpControllerTest extends WebTestCase
      *
      * @param list<string>|null $views
      */
-    private function boot(bool $flag = true, ?array $views = null, bool $mcp = true): string
+    private function boot(bool $flag = true, ?array $views = null, bool $mcp = true, ?string $ownWebsite = null): string
     {
         file_put_contents($this->projectDir.'/config/aggregate.yaml', Yaml::dump([
             'feature_flags' => ['mcp_server' => ['enabled' => true, 'hide_from_navigation' => true]],
@@ -304,8 +332,12 @@ final class McpControllerTest extends WebTestCase
         $file['tokens'] = ['00000000' => [...$file['tokens'][$id], 'hash' => 'sha256:'.hash('sha256', $secret)]];
         file_put_contents($this->projectDir.'/'.ApiTokenStore::FILE, Yaml::dump($file, 4));
         file_put_contents($this->projectDir.'/config/aggregate.yaml', Yaml::dump([
-            'feature_flags' => ['mcp_server' => ['enabled' => $flag, 'hide_from_navigation' => true]],
+            'feature_flags' => ['mcp_server' => ['enabled' => $flag, 'hide_from_navigation' => true], 'mcp_activity' => ['enabled' => $ownWebsite !== null]],
+            ...($ownWebsite === null ? [] : ['mcp_own_activity_website' => $ownWebsite]),
         ], 4));
+        file_put_contents($this->projectDir.'/config/websites.yaml', Yaml::dump(['websites' => [
+            ['name' => 'Analytics assistants', 'domain' => 'analytics.example', 'token' => 'own-server'],
+        ]], 4));
 
         $container = self::getContainer();
         // A fresh loader: the one above has read the file before the flag was set.
@@ -313,6 +345,7 @@ final class McpControllerTest extends WebTestCase
         $container->set('doctrine.dbal.default_connection', $this->connection = $this->database());
         $container->set(ApiTokenStore::class, new ApiTokenStore($this->projectDir, new FeatureFlags($config), new ReportingApiSettings($config)));
         $container->set(OAuthStore::class, new OAuthStore($this->projectDir));
+        $container->set(WebsiteConfigManager::class, new WebsiteConfigManager($this->projectDir));
 
         return $secret;
     }
@@ -332,6 +365,7 @@ final class McpControllerTest extends WebTestCase
         $connection->executeStatement('CREATE TABLE daily (website_token TEXT, event_day TEXT, page_group TEXT, event_count INTEGER)');
         $connection->executeStatement('CREATE VIEW bi_anonymous_daily_v1 AS SELECT website_token, event_day, page_group, event_count FROM daily');
         $connection->executeStatement('CREATE TABLE audit_trail (id INTEGER PRIMARY KEY AUTOINCREMENT, occurred_at TEXT, category TEXT, operation TEXT, subject TEXT, outcome TEXT, actor TEXT, processing_task_id INTEGER, details TEXT)');
+        $connection->executeStatement('CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, website_token TEXT, event_name TEXT, url TEXT, referrer TEXT, generalized_user_agent TEXT, privacy_mode TEXT, tracking_source TEXT, device_class TEXT, viewport_bucket TEXT, geo_area TEXT, screen_width INTEGER, visitor_id TEXT, session_id TEXT, consent_state TEXT, custom_data TEXT, goal_event TEXT, created_at TEXT, archived_at TEXT)');
         foreach ([['site-a', '2026-10-01', '/blog', 12], ['site-a', '2026-10-02', '/blog', 9], ['site-b', '2026-10-01', '/pricing', 30]] as $row) {
             $connection->insert('daily', array_combine(['website_token', 'event_day', 'page_group', 'event_count'], $row));
         }

@@ -27,7 +27,7 @@ dashboard, or with an API token in a header.
 - [Protocol](#protocol)
 - [Troubleshooting](#troubleshooting)
 
-To count what AI apps ask of your own website's MCP server, see
+To count what AI apps ask of your own website's MCP server, or of this one, see
 [MCP activity](MCP-ACTIVITY.md).
 
 ## What an assistant can do

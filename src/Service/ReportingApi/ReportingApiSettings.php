@@ -20,6 +20,9 @@ use App\Service\AggregateConfigLoader;
  * - reporting_api_max_page_size (default 10000): the most rows one request
  *   may ask for with limit. Responses are streamed, so a larger page costs
  *   time and bandwidth rather than server memory.
+ * - mcp_own_activity_website (default empty: not counted): the token of the
+ *   website that assistants' requests to this installation's MCP server are
+ *   counted under, while the mcp_activity feature is on.
  *
  * Whether the API exists at all is the reporting_api feature flag.
  */
@@ -27,10 +30,12 @@ class ReportingApiSettings
 {
     public const PRIVATE_VIEWS = 'reporting_api_private_views';
     public const MAX_PAGE_SIZE = 'reporting_api_max_page_size';
+    public const OWN_ACTIVITY_WEBSITE = 'mcp_own_activity_website';
 
     public const DEFAULTS = [
         self::PRIVATE_VIEWS => false,
         self::MAX_PAGE_SIZE => 10000,
+        self::OWN_ACTIVITY_WEBSITE => '',
     ];
     /** The range the page size setting accepts. */
     public const PAGE_SIZE_RANGE = [1, 1000000];
@@ -44,7 +49,7 @@ class ReportingApiSettings
     /**
      * The effective, validated settings.
      *
-     * @return array{reporting_api_private_views: bool, reporting_api_max_page_size: int}
+     * @return array{reporting_api_private_views: bool, reporting_api_max_page_size: int, mcp_own_activity_website: string}
      *
      * @throws \InvalidArgumentException for the first invalid value
      * @throws \RuntimeException         when the configuration cannot be read
@@ -122,7 +127,7 @@ class ReportingApiSettings
     /**
      * @param array<string, mixed> $values
      *
-     * @return array{reporting_api_private_views: bool, reporting_api_max_page_size: int}
+     * @return array{reporting_api_private_views: bool, reporting_api_max_page_size: int, mcp_own_activity_website: string}
      */
     public static function validate(array $values): array
     {
@@ -137,7 +142,14 @@ class ReportingApiSettings
             throw new \InvalidArgumentException(sprintf('%s must be a whole number of rows from %s to %s.', self::MAX_PAGE_SIZE, number_format($minimum), number_format($maximum)));
         }
 
-        return [self::PRIVATE_VIEWS => $private, self::MAX_PAGE_SIZE => $size];
+        $website = $values[self::OWN_ACTIVITY_WEBSITE] ?? '';
+        // YAML reads an unquoted token of digits as a number.
+        $website = is_int($website) ? (string) $website : $website;
+        if (!is_string($website) || preg_match('/^[A-Za-z0-9_-]{0,191}$/D', $website) !== 1) {
+            throw new \InvalidArgumentException(self::OWN_ACTIVITY_WEBSITE.' must be a website token, or empty to count nothing.');
+        }
+
+        return [self::PRIVATE_VIEWS => $private, self::MAX_PAGE_SIZE => $size, self::OWN_ACTIVITY_WEBSITE => $website];
     }
 
     private static function boolean(mixed $value): ?bool

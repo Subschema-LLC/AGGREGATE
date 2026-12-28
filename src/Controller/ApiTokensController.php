@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Delivery\Web\ReportingApi\ReportingApiForm;
+use App\Features\McpActivity\DescribeOwnActivity\DescribeOwnActivity;
 use App\Service\AggregateConfigLoader;
 use App\Service\FeatureFlags;
 use App\Service\Mcp\McpConnection;
@@ -46,6 +48,7 @@ final class ApiTokensController extends AbstractController
         private readonly FeatureFlags $features,
         private readonly OAuthStore $connections,
         private readonly LoggerInterface $logger,
+        private readonly DescribeOwnActivity $ownActivity,
     ) {
     }
 
@@ -155,20 +158,8 @@ final class ApiTokensController extends AbstractController
         if (!$this->validCsrf($request)) {
             return $this->back();
         }
-        $form = $request->request;
         try {
-            $candidate = [];
-            if ($form->has('private_views')) {
-                $candidate[ReportingApiSettings::PRIVATE_VIEWS] = match ($form->get('private_views')) {
-                    '1' => true,
-                    '0' => false,
-                    default => throw new \InvalidArgumentException('Choose whether the API may serve private views.'),
-                };
-            }
-            if ($form->has('max_page_size')) {
-                $candidate[ReportingApiSettings::MAX_PAGE_SIZE] = trim((string) $form->get('max_page_size'));
-            }
-            $this->settings->save($candidate);
+            $this->settings->save(ReportingApiForm::settings($request->request));
             $this->addFlash('success', 'Reporting API settings saved.');
         } catch (\InvalidArgumentException $error) {
             $this->addFlash('error', $error->getMessage());
@@ -221,6 +212,7 @@ final class ApiTokensController extends AbstractController
             'settings' => $settings,
             'settings_error' => $settingsError,
             'overrides' => $this->settings->environmentOverrides(),
+            'own_activity' => $this->ownActivity->describe(),
             'private_views_allowed' => $this->settings->privateViewsAllowed(),
             'approved_views' => ViewCatalog::APPROVED,
             'private_views' => ViewCatalog::PRIVATE,

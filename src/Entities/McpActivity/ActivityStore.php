@@ -20,6 +20,13 @@ interface ActivityStore
         \DateTimeImmutable $now,
     ): bool;
 
+    /** Stores one request to Aggregate's own MCP server, which is never sent twice. */
+    public function save(
+        string $websiteToken,
+        Activity $activity,
+        \DateTimeImmutable $now,
+    ): void;
+
     /**
      * The hour each key last had a batch stored.
      *

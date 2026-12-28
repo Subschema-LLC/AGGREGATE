@@ -6,8 +6,9 @@ actions to them through a [Model Context Protocol](https://modelcontextprotocol.
 can count what AI apps ask of such a server, beside the page views of the same website,
 as anonymous rows in `events` with `tracking_source = 'mcp'`.
 
-This page is about a website's own MCP server sending its activity to Aggregate. To let
-an AI assistant read your analytics, see [MCP server for AI assistants](MCP.md).
+Any website's MCP server can [send its activity](#send-activity), and Aggregate can
+[count its own](#count-aggregates-own-mcp-server). To let an AI assistant read your
+analytics, see [MCP server for AI assistants](MCP.md).
 
 ## What it counts
 
@@ -228,6 +229,36 @@ threading.Thread(target=_send_regularly, daemon=True).start()
 
 A server that stops loses what it had not sent yet, up to ten seconds of activity in the
 Node.js and Python examples.
+
+## Count Aggregate's own MCP server
+
+Aggregate's [MCP server for AI assistants](MCP.md) can count the requests it answers. It
+is the quickest way to see MCP activity in your reports, but it measures people asking
+about your analytics, not use of your website. So give it a website entry of its own:
+
+1. Add a website on the Websites page, or with `app:create-website`, for example named
+   "Analytics assistants".
+2. Turn on the `mcp_activity` feature flag.
+3. Choose that website under **Reporting → API tokens → Settings**, in YAML, or on the
+   command line. No key is needed.
+
+```bash
+php bin/console app:config set reporting-api.mcp_own_activity_website <token>
+```
+
+```yaml
+mcp_own_activity_website: '<token>'   # empty: not counted, the default
+```
+
+A tool call is stored as `/mcp/tools/query_view`, a read of the guide or of a view's
+description as `/mcp/resources/guide` or `/mcp/resources/views/<view>`, and a handshake or
+listing as discovery. The tool's arguments, including which view was asked for, are not
+stored here. The [audit trail](MCP.md#usage-log) records each tool call with its view, and
+the two should agree: every tool call in the audit trail is one `mcp_tool_call`.
+
+The app is known when an assistant [signed in](MCP.md#sign-in), and from the handshake. An
+API token does not say which app uses it, so its calls are `not_stated`. An assistant is
+answered even when its request cannot be counted.
 
 ## Limits and answers
 
