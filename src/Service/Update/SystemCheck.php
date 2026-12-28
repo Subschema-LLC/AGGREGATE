@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Update;
 
+use App\Entities\PhpRuntime\PhpSecurityFixes;
 use App\Security\IpRateLimiter;
 use App\Service\ApplicationUpdateService;
 use App\Service\FeatureFlags;
@@ -29,7 +30,6 @@ class SystemCheck
     public const WARNING = 'warning';
     public const ERROR = 'error';
 
-    public const MINIMUM_PHP_VERSION = '8.2.0';
     public const REQUIRED_EXTENSIONS = ['ctype', 'iconv', 'pdo', 'mbstring', 'xml', 'curl', 'intl', 'sodium', 'zip'];
     /** The folders an update writes; those under var/ are checked only when they exist. */
     private const WRITABLE = ['', 'bin', 'config', 'migrations', 'public', 'src', 'templates', 'var', 'vendor', ...self::WORK_WRITABLE];
@@ -105,28 +105,28 @@ class SystemCheck
             $missing[] = $driver;
         }
 
-        $phpProblems = [];
-        if (!$phpVersionOk) {
-            $phpProblems[] = $phpCheck['detail'];
-        }
+        $phpProblems = $phpVersionOk ? [] : [$phpCheck['detail']];
         if ($missing !== []) {
             $phpProblems[] = 'missing: '.implode(', ', $missing);
         }
-
-        $phpOk = $phpVersionOk && $missing === [];
+        $phpOk = $phpProblems === [];
         $phpDetail = $phpOk
             ? $phpCheck['detail'].' with the required extensions.'
             : 'PHP '.PHP_VERSION.' ('.implode('; ', $phpProblems).').';
         if (!$phpOk && \PHP_SAPI === 'cli') {
             // Servers often have a second PHP for the command line, such as
             // the operating system's next to a hosting panel's.
-            $better = $this->toolchain->suggestPhp(array_values(array_unique([...self::REQUIRED_EXTENSIONS, ...($driver !== null ? [$driver] : [])])), self::MINIMUM_PHP_VERSION);
+            $better = $this->toolchain->suggestPhp(array_values(array_unique([...self::REQUIRED_EXTENSIONS, ...($driver !== null ? [$driver] : [])])), PhpRequirementResolver::DEFAULT_MINIMUM_PHP_VERSION);
             $phpDetail .= $better !== null
                 ? ' This is '.\PHP_BINARY.'; '.$better.' on this server has everything. Run the command with it: '.$better.' bin/console …'
                 : ' This is '.\PHP_BINARY.'. Run the command with the PHP the website uses (on Plesk, /opt/plesk/php/'.\PHP_MAJOR_VERSION.'.'.\PHP_MINOR_VERSION.'/bin/php).';
         }
 
         $add('php', 'PHP runtime', $phpOk ? self::OK : self::ERROR, $phpDetail);
+        $ending = PhpSecurityFixes::warning(\PHP_VERSION, \PHP_SAPI);
+        if ($ending !== null) {
+            $add('php_security_fixes', 'PHP security fixes', self::WARNING, $ending);
+        }
 
         if ($source !== null && $source['source'] === 'release') {
             $this->releaseChecks($add);

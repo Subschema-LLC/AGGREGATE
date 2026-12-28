@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service;
 
+use App\Entities\DataModel\LaterReservedColumns;
 use App\Service\AggregateConfigLoader;
 use App\Service\CustomDataSettings;
 use App\Service\InternalTrafficSettings;
@@ -46,6 +47,26 @@ final class CustomDataSettingsTest extends TestCase
         self::assertSame([], $settings->toBrowserConfig()['consentFreeProperties']);
         self::assertSame(array_combine(array_keys($utm), array_keys($utm)), $settings->toBrowserConfig()['queryParameters']);
         self::assertSame(array_combine(array_keys($utm), array_keys($utm)) + ['org_internal_traffic' => 'org_internal_traffic', 'entry_channel' => 'entry_channel'], $settings->reportingColumns());
+    }
+
+    public function testANameReservedLaterCostsOnlyItsReportingColumn(): void
+    {
+        $properties = [
+            'plan' => ['consent_required' => false, 'column' => 'tracking_source'],
+            'price' => ['type' => 'integer', 'column' => 'price', 'numeric_column' => 'tracking_source'],
+        ];
+        $settings = $this->settings(['custom_data_properties' => $properties, 'query_parameter_mappings' => []]);
+
+        // Collection goes on: refusing the saved model would stop it for the whole website.
+        self::assertSame(['plan' => 'pro'], $settings->filterEventData(['plan' => 'pro'], false));
+        self::assertSame(['price' => 'price'], $settings->reportingColumns());
+        self::assertSame([], $settings->numericReportingColumns());
+        self::assertStringContainsString('column of plan, price has', (string) LaterReservedColumns::notice($properties));
+        self::assertNull(LaterReservedColumns::notice(['plan' => ['column' => 'plan']]));
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('cannot use a built-in column name');
+        $settings->validate(['custom_data_properties' => $properties, 'query_parameter_mappings' => []]);
     }
 
     public function testTheDefaultModelGivesBothBuiltInPropertiesAReportingColumn(): void

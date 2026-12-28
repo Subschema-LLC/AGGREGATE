@@ -23,6 +23,8 @@ final readonly class McpPrincipal
         public string $id,
         public string $label,
         public ViewGrant $grant,
+        /** The name the assistant signed in with; a token does not say which app uses it. */
+        public ?string $app = null,
     ) {
     }
 
@@ -33,7 +35,7 @@ final readonly class McpPrincipal
 
     public static function connection(McpConnection $connection): self
     {
-        return new self(self::CONNECTION, $connection->id, sprintf('assistant %s (%s, approved by %s)', $connection->id, $connection->clientName, $connection->approvedBy), $connection);
+        return new self(self::CONNECTION, $connection->id, sprintf('assistant %s (%s, approved by %s)', $connection->id, $connection->clientName, $connection->approvedBy), $connection, $connection->clientName);
     }
 
     /** The rate limiter key: one budget per token or connection. */

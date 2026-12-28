@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service\Operations;
 
+use App\Entities\Operations\UnauditedRoutes;
 use App\Service\Operations\AuditTrailSettings as Area;
 use App\Service\Settings\SettingsSections;
 use Symfony\Component\Console\Input\InputInterface;
@@ -126,20 +127,7 @@ final class AdminActions
     ];
 
     /** Form routes that are not administrator actions, and why. */
-    public const NOT_AUDITED = [
-        'api_receive' => 'Collection requests from websites.',
-        'app_login' => 'Sign-ins are recorded from the security events, under sign_ins.',
-        'app_logout' => 'Sign-outs are recorded from the security events, under sign_ins.',
-        'app_login_code_request' => 'Asking for a sign-in code is recorded by SignInCodeRequests, under sign_ins.',
-        'app_login_code_verify' => 'Signing in with a code is recorded from the security events, under sign_ins.',
-        'app_bi_glossary_suggestions' => 'Returns suggested labels; changes nothing.',
-        'app_tag_manager_preview' => 'Tests a tag from the editor without saving it; changes nothing but the user\'s own session.',
-        'app_home' => 'The home page accepts any method and changes nothing.',
-        'mcp' => 'AI assistant requests; each tool call is recorded by McpUsageLog under assistant.',
-        'mcp_oauth_register' => 'An assistant registering itself before sign-in; an administrator\'s approval is recorded under integrations.',
-        'mcp_oauth_token' => 'An assistant exchanging an approved code or renewing its tokens.',
-        'mcp_oauth_revoke' => 'An assistant revoking its own tokens.',
-    ];
+    public const NOT_AUDITED = UnauditedRoutes::REASONS;
 
     /** Actions recorded even while their area is off: turning auditing off must leave a trace. */
     public const ALWAYS = ['audit_settings_saved'];
@@ -150,8 +138,7 @@ final class AdminActions
     /** A readable label for an action code: bigquery_sync_started is "BigQuery sync started". */
     public static function label(string $code): string
     {
-        $words = array_map(static fn (string $word): string => self::LABEL_WORDS[$word] ?? $word, explode('_', $code));
-        return ucfirst(implode(' ', $words));
+        return ucfirst(implode(' ', array_map(static fn (string $word): string => self::LABEL_WORDS[$word] ?? $word, explode('_', $code))));
     }
 
     /**
@@ -229,8 +216,7 @@ final class AdminActions
             'app:user:reset-password' => $end(Area::USERS, 'password_changed', $text($argument('username'))),
             'app:user:access' => self::changesAccess($input) ? $end(Area::USERS, 'user_updated', $text($argument('username'))) : null,
             'app:user:delete' => $end(Area::USERS, 'user_deleted', $text($argument('username'))),
-            'app:user:profile' => $option('display-name') !== null || $option('email') !== null || $option('rename') !== null
-                ? $end(Area::USERS, 'user_updated', $text($argument('username'))) : null,
+            'app:user:profile' => $option('display-name') !== null || $option('email') !== null || $option('rename') !== null ? $end(Area::USERS, 'user_updated', $text($argument('username'))) : null,
             'app:permission-groups' => match ($argument('action')) {
                 'create' => $end(Area::USERS, 'permission_group_created', $text($option('name'))),
                 'update' => $end(Area::USERS, 'permission_group_updated', $text($option('id'))),
@@ -255,6 +241,10 @@ final class AdminActions
             },
             'app:api:token:create' => $end(Area::INTEGRATIONS, 'api_token_created', $text($argument('name'))),
             'app:api:token:revoke' => $end(Area::INTEGRATIONS, 'api_token_revoked', $text($argument('id'))),
+            'app:traffic:log-key:create' => $end(Area::INTEGRATIONS, 'log_key_created', $text($option('name'))),
+            'app:traffic:log-key:revoke' => $end(Area::INTEGRATIONS, 'log_key_revoked', $text($argument('id'))),
+            'app:mcp-activity:key:create' => $end(Area::INTEGRATIONS, 'mcp_activity_key_created', $text($option('name'))),
+            'app:mcp-activity:key:revoke' => $end(Area::INTEGRATIONS, 'mcp_activity_key_revoked', $text($argument('id'))),
             'app:mcp:connection:revoke' => $end(Area::INTEGRATIONS, 'assistant_connection_revoked', $text($argument('id'))),
             'app:reporting-database:configure' => $end(Area::INTEGRATIONS, $option('remove') === true ? 'reporting_database_connection_removed' : 'reporting_database_connection_saved'),
             'app:forensic-database:configure' => $end(Area::INTEGRATIONS, $option('remove') === true ? 'forensic_database_connection_removed' : 'forensic_database_connection_saved'),
@@ -284,8 +274,7 @@ final class AdminActions
             'app:collection-address' => $text($argument('url')) !== null || $option('clear') === true ? $end(Area::SETTINGS, 'general_settings_saved') : null,
             'app:queue:retention' => $text($argument('days')) !== null ? $end(Area::SETTINGS, 'data_lifecycle_saved') : null,
             'app:dashboard' => $text($argument('state')) !== null ? $end(Area::SETTINGS, 'dashboard_switched', $text($argument('state'))) : null,
-            'app:cluster:settings' => $option('max-age-minutes') !== null || $option('alert-destinations') !== null || $option('collection-port') !== null
-                ? $end(Area::SETTINGS, 'cluster_settings_saved') : null,
+            'app:cluster:settings' => $option('max-age-minutes') !== null || $option('alert-destinations') !== null || $option('collection-port') !== null ? $end(Area::SETTINGS, 'cluster_settings_saved') : null,
             'app:cluster:server' => match ($argument('action')) {
                 'add' => $end(Area::SETTINGS, 'cluster_server_added', $text($argument('name'))),
                 'remove' => $end(Area::SETTINGS, 'cluster_server_removed', $text($argument('name'))),

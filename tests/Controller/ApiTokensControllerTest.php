@@ -5,11 +5,17 @@ declare(strict_types=1);
 namespace App\Tests\Controller;
 
 use App\Controller\ApiTokensController;
+use App\Features\McpActivity\DescribeOwnActivity\DescribeOwnActivity;
+use App\Integrations\McpActivity\ConfigActivityAccess;
+use App\Integrations\McpActivity\ConfigOwnWebsite;
 use App\Service\AggregateConfigLoader;
 use App\Service\FeatureFlags;
 use App\Service\Mcp\OAuth\OAuthStore;
 use App\Service\ReportingApi\ApiTokenStore;
 use App\Service\ReportingApi\ReportingApiSettings;
+use App\Service\WebsiteConfigManager;
+use App\Service\WebsiteScopeCatalog;
+use App\Service\WebsiteScopeResolver;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\DependencyInjection\Container;
@@ -44,7 +50,7 @@ final class ApiTokensControllerTest extends TestCase
     protected function setUp(): void
     {
         $this->environment = [$_ENV, $_SERVER];
-        foreach (['DASHBOARD_ENABLED', 'REPORTING_API_PRIVATE_VIEWS', 'REPORTING_API_MAX_PAGE_SIZE'] as $key) {
+        foreach (['DASHBOARD_ENABLED', 'REPORTING_API_PRIVATE_VIEWS', 'REPORTING_API_MAX_PAGE_SIZE', 'MCP_OWN_ACTIVITY_WEBSITE'] as $key) {
             unset($_ENV[$key], $_SERVER[$key]);
         }
         $this->projectDir = sys_get_temp_dir().'/aggregate-api-tokens-page-'.bin2hex(random_bytes(8));
@@ -126,6 +132,33 @@ final class ApiTokensControllerTest extends TestCase
     {
         $this->call('create', $this->request('POST', '/dashboard/api-tokens/create', ['_csrf_token' => 'valid', 'name' => 'Long', 'scope' => 'all', 'expires' => 'date', 'expires_date' => '2075-06-30']));
         self::assertSame('2075-06-30', array_values($this->store()->tokens())[0]->expiresAt?->format('Y-m-d'));
+    }
+
+    public function testAssistantsRequestsCanBeCountedUnderAWebsiteOfTheirOwn(): void
+    {
+        file_put_contents($this->projectDir.'/config/websites.yaml', Yaml::dump(['websites' => [
+            ['name' => 'Shop', 'domain' => 'shop.example', 'token' => 'shop'],
+            ['name' => 'Analytics assistants', 'domain' => 'analytics.example', 'token' => 'own-server'],
+        ]], 4));
+        $select = 'select[name="own_activity_website"]';
+        self::assertCount(0, $this->crawl($this->call('index', $this->request('GET', '/dashboard/api-tokens')))->filter($select), 'Offered only while MCP activity is on');
+
+        $flags = ['reporting_api' => ['enabled' => true], 'mcp_server' => ['enabled' => true], 'mcp_activity' => ['enabled' => true]];
+        $this->configure(['feature_flags' => $flags]);
+        $page = $this->crawl($this->call('index', $this->request('GET', '/dashboard/api-tokens')));
+        self::assertSame(['', 'shop', 'own-server'], $page->filter($select.' option')->extract(['value']));
+        self::assertCount(0, $page->filter($select.' option[selected]'), 'Nothing is counted until a website is chosen');
+
+        $this->call('saveSettings', $this->request('POST', '/dashboard/api-tokens/settings', ['_csrf_token' => 'valid', 'own_activity_website' => 'own-server']));
+        self::assertSame('own-server', Yaml::parseFile($this->projectDir.'/config/aggregate.yaml')['mcp_own_activity_website']);
+        $page = $this->crawl($this->call('index', $this->request('GET', '/dashboard/api-tokens')));
+        self::assertSame('own-server', $page->filter($select.' option[selected]')->attr('value'));
+        self::assertStringNotContainsString('Nothing is counted now', $page->text());
+
+        $this->configure(['feature_flags' => $flags, 'mcp_own_activity_website' => 'removed-site']);
+        $page = $this->crawl($this->call('index', $this->request('GET', '/dashboard/api-tokens')));
+        self::assertSame('removed-site', $page->filter($select.' option[selected]')->attr('value'), 'Saving the form keeps a choice it cannot name');
+        self::assertStringContainsString('Nothing is counted now: No registered website', $page->text());
     }
 
     public function testSettingsAreSavedToYamlUnlessTheEnvironmentControlsThem(): void
@@ -217,7 +250,11 @@ final class ApiTokensControllerTest extends TestCase
     private function controller(Request $request, bool $csrfValid): ApiTokensController
     {
         $config = new AggregateConfigLoader($this->projectDir, 'test');
-        $controller = new ApiTokensController($config, $this->store(), new ReportingApiSettings($config), new FeatureFlags($config), new OAuthStore($this->projectDir), new NullLogger());
+        $settings = new ReportingApiSettings($config);
+        $websites = new WebsiteConfigManager($this->projectDir);
+        $scopes = new WebsiteScopeResolver($config, new WebsiteScopeCatalog($this->projectDir, 'test'));
+        $ownActivity = new DescribeOwnActivity(new ConfigOwnWebsite($settings, $websites), new ConfigActivityAccess(new FeatureFlags($config), $scopes, $websites));
+        $controller = new ApiTokensController($config, $this->store(), $settings, new FeatureFlags($config), new OAuthStore($this->projectDir), new NullLogger(), $ownActivity);
 
         $authorization = $this->createStub(AuthorizationCheckerInterface::class);
         $authorization->method('isGranted')->willReturn(true);

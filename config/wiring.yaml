@@ -25,6 +25,10 @@ services:
     App\Entities\TagManager\SnippetShares: '@App\Integrations\TagManager\YamlSnippetShares'
     App\Entities\Incident\DeliveryHistory: '@App\Integrations\Alerts\AuditDeliveryHistory'
     App\Entities\Incident\IncidentStates: '@App\Integrations\Alerts\TaskIncidentStates'
+    App\Entities\McpActivity\ActivityAccess: '@App\Integrations\McpActivity\ConfigActivityAccess'
+    App\Entities\McpActivity\ActivityLimit: '@App\Integrations\McpActivity\FrameworkActivityLimit'
+    App\Entities\McpActivity\ActivityStore: '@App\Integrations\McpActivity\TaskActivityStore'
+    App\Entities\McpActivity\OwnWebsite: '@App\Integrations\McpActivity\ConfigOwnWebsite'
     App\Entities\WebsiteScope\CollectionValues: '@App\Integrations\WebsiteScope\CollectionScopeValues'
     App\Entities\WebsiteScope\ModelValues: '@App\Integrations\WebsiteScope\ModelScopeValues'
     App\Entities\WebsiteScope\ScopeOverrides: '@App\Integrations\WebsiteScope\CatalogScopeOverrides'
@@ -32,6 +36,19 @@ services:
     App\Entities\Release\LatestRelease: '@App\Integrations\Releases\GitHubLatestRelease'
     App\Entities\Release\ReleaseBundle: '@App\Integrations\Releases\ZipReleaseBundle'
     App\Entities\TrafficClass\BotUserAgents: '@App\Integrations\TrafficRanges\BotDetectorUserAgents'
+    App\Entities\TrafficClass\LogBatchStore: '@App\Integrations\TrafficLogs\TaskLogBatchStore'
+    App\Entities\TrafficClass\IngestKeyStore: '@App\Integrations\TrafficLogs\FileIngestKeyStore'
+    App\Entities\TrafficClass\LogIngestLimit: '@App\Integrations\TrafficLogs\FrameworkLogIngestLimit'
+    App\Entities\TrafficClass\LogIngestionAccess: '@App\Integrations\TrafficLogs\ConfigLogIngestionAccess'
+    App\Entities\TrafficClass\LogRequestRules: '@App\Integrations\TrafficLogs\CollectionLogRequestRules'
+    # The same store over a file of its own; services.yaml gives it to the
+    # features that take MCP activity keys. The alias above is access-log keys.
+    app.mcp_activity.keys:
+        class: App\Integrations\TrafficLogs\FileIngestKeyStore
+        arguments:
+            $projectDir: '%kernel.project_dir%'
+            $name: 'config/secrets/mcp-activity-keys.yaml'
+            $prefix: 'aggactivity_'
     App\Entities\TrafficClass\PublishedRanges: '@App\Integrations\TrafficRanges\FileRangeStore'
     App\Entities\TrafficClass\RangeDownloads: '@App\Integrations\TrafficRanges\HttpRangeDownloads'
     App\Entities\TrafficClass\RangeStore: '@App\Integrations\TrafficRanges\FileRangeStore'

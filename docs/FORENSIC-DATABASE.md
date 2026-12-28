@@ -52,7 +52,7 @@ at every sync.
 
 | Copy | Source | Contents |
 | --- | --- | --- |
-| `forensic_events_v1` | `events` | Every retained event in both privacy modes, every column: `id`, `website_token`, `event_name`, `url`, `referrer`, `generalized_user_agent`, `privacy_mode`, `device_class`, `viewport_bucket`, `geo_area`, `screen_width`, `visitor_hash`, `session_hash`, `consent_state`, `custom_data` (the stored JSON, as text), `goal_event`, `created_at`, `archived_at` |
+| `forensic_events_v1` | `events` | Every retained event in both privacy modes, every column: `id`, `website_token`, `event_name`, `url`, `referrer`, `generalized_user_agent`, `privacy_mode`, `tracking_source`, `device_class`, `viewport_bucket`, `geo_area`, `screen_width`, `visitor_hash`, `session_hash`, `consent_state`, `custom_data` (the stored JSON, as text), `goal_event`, `created_at`, `archived_at` |
 | `forensic_archive_events_v1` | `analytics_archive_events` | Archived hourly event cells, without suppression |
 | `forensic_archive_geo_events_v1` | `analytics_archive_geo_events` | Archived daily geography cells, without suppression |
 | `forensic_archive_goals_v1` | `analytics_archive_goals` | Archived daily goal cells, without suppression |

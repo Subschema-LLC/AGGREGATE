@@ -426,6 +426,7 @@ final class UpdatesControllerTest extends TestCase
         self::assertStringContainsString('<details class="box content update-panel" id="command-line">', $html);
         self::assertStringContainsString('php bin/console app:updates:method release', $html);
         self::assertStringNotContainsStringIgnoringCase('plesk', $html, 'The page names no hosting vendor.');
+        self::assertStringNotContainsString('id="php-security-fixes"', $html);
     }
 
     public function testRepositoryMethodShowsOnlyTheRepositoryPanelWithAnAdvancedWarning(): void
@@ -619,6 +620,23 @@ php /srv/site/bin/console app:updates:deployed --git-dir=/var/www/vhosts/example
         $this->controller($updates, $request, csrfValid: false, csrfId: UpdatesController::METHOD_CSRF_TOKEN_ID)->saveMethod($request);
 
         self::assertStringContainsString('Invalid security token', $request->getSession()->getFlashBag()->peek('error')[0]);
+    }
+
+    public function testAnEndingPhpVersionIsShownAboveTheClosedSystemCheckAndStopsNothing(): void
+    {
+        $updates = $this->createMock(ApplicationUpdateService::class);
+        $updates->method('check')->willReturn(array_replace($this->availableStatus(), ['installation_type' => 'release', 'latest_version' => '2026.09.02']));
+        $checks = [
+            ['id' => 'php', 'label' => 'PHP runtime', 'status' => 'ok', 'detail' => 'PHP 8.2.30.', 'scope' => 'update'],
+            ['id' => 'php_security_fixes', 'label' => 'PHP security fixes', 'status' => 'warning', 'detail' => 'No <fixes> after December.', 'scope' => 'update'],
+        ];
+
+        $html = (string) $this->controller($updates, checks: $checks, method: 'release')->index()->getContent();
+
+        self::assertStringContainsString('id="php-security-fixes" role="status"', $html);
+        self::assertSame(2, substr_count($html, 'No &lt;fixes&gt; after December.'), 'Above the panels, and in the system check.');
+        self::assertStringContainsString('<details class="box update-panel" id="system-check">', $html);
+        self::assertStringContainsString('Nothing here stops updates from the dashboard.', $html);
     }
 
     public function testSystemCheckProblemsOpenThatPanelAndDisableTheButtons(): void

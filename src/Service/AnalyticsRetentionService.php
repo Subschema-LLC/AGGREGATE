@@ -26,28 +26,19 @@ final class AnalyticsRetentionService
         int $batchSize,
         bool $onlyArchived,
         callable $heartbeat,
+        ?\DateTimeImmutable $logCutoff = null,
     ): int {
         $deleted = 0;
 
         do {
             $batchCount = $this->connection->transactional(function () use (
-                $anonymousCutoff,
-                $enhancedCutoff,
-                $batchSize,
-                $onlyArchived,
-                $heartbeat,
+                $anonymousCutoff, $enhancedCutoff, $logCutoff, $batchSize, $onlyArchived, $heartbeat,
             ): int {
                 $heartbeat();
                 $query = $this->connection->createQueryBuilder()
                     ->select('id')
                     ->from('events')
-                    ->where(<<<'SQL'
-(
-    (privacy_mode = :anonymous_mode AND created_at < :anonymous_cutoff)
-    OR
-    (privacy_mode = :enhanced_mode AND created_at < :enhanced_cutoff)
-)
-SQL)
+                    ->where($this->rawCutoffWhere($logCutoff))
                     ->orderBy('id', 'ASC')
                     ->setMaxResults($batchSize)
                     ->setParameter('anonymous_mode', 'anonymous', Types::STRING)
@@ -55,14 +46,15 @@ SQL)
                     ->setParameter('anonymous_cutoff', $anonymousCutoff, Types::DATETIME_IMMUTABLE)
                     ->setParameter('enhanced_cutoff', $enhancedCutoff, Types::DATETIME_IMMUTABLE);
 
+                if ($logCutoff !== null) {
+                    $query->setParameter('log_source', 'log', Types::STRING)
+                        ->setParameter('log_cutoff', $logCutoff, Types::DATETIME_IMMUTABLE);
+                }
                 if ($onlyArchived) {
                     $query->andWhere('archived_at IS NOT NULL');
                 }
 
-                $ids = array_map(
-                    'intval',
-                    $query->executeQuery()->fetchFirstColumn(),
-                );
+                $ids = array_map('intval', $query->executeQuery()->fetchFirstColumn());
                 if ($ids === []) {
                     return 0;
                 }
@@ -156,27 +148,34 @@ SQL)
     public function countRawEventsBefore(
         \DateTimeImmutable $anonymousCutoff,
         \DateTimeImmutable $enhancedCutoff,
+        ?\DateTimeImmutable $logCutoff = null,
     ): int {
-        return (int) $this->connection->fetchOne(
-            <<<'SQL'
-SELECT COUNT(*)
-FROM events
-WHERE (privacy_mode = :anonymous_mode AND created_at < :anonymous_cutoff)
-   OR (privacy_mode = :enhanced_mode AND created_at < :enhanced_cutoff)
-SQL,
-            [
-                'anonymous_mode' => 'anonymous',
-                'enhanced_mode' => 'enhanced',
-                'anonymous_cutoff' => $anonymousCutoff,
-                'enhanced_cutoff' => $enhancedCutoff,
-            ],
-            [
-                'anonymous_mode' => Types::STRING,
-                'enhanced_mode' => Types::STRING,
-                'anonymous_cutoff' => Types::DATETIME_IMMUTABLE,
-                'enhanced_cutoff' => Types::DATETIME_IMMUTABLE,
-            ],
-        );
+        $params = [
+            'anonymous_mode' => 'anonymous', 'enhanced_mode' => 'enhanced',
+            'anonymous_cutoff' => $anonymousCutoff, 'enhanced_cutoff' => $enhancedCutoff,
+        ];
+        $types = [
+            'anonymous_mode' => Types::STRING, 'enhanced_mode' => Types::STRING,
+            'anonymous_cutoff' => Types::DATETIME_IMMUTABLE, 'enhanced_cutoff' => Types::DATETIME_IMMUTABLE,
+        ];
+        if ($logCutoff !== null) {
+            $params['log_source'] = 'log';
+            $params['log_cutoff'] = $logCutoff;
+            $types['log_source'] = Types::STRING;
+            $types['log_cutoff'] = Types::DATETIME_IMMUTABLE;
+        }
+
+        return (int) $this->connection->fetchOne('SELECT COUNT(*) FROM events WHERE '.$this->rawCutoffWhere($logCutoff), $params, $types);
+    }
+
+    private function rawCutoffWhere(?\DateTimeImmutable $logCutoff): string
+    {
+        $tracker = '((privacy_mode = :anonymous_mode AND created_at < :anonymous_cutoff)'
+            .' OR (privacy_mode = :enhanced_mode AND created_at < :enhanced_cutoff))';
+
+        return $logCutoff === null
+            ? $tracker
+            : '((tracking_source = :log_source AND created_at < :log_cutoff) OR (tracking_source <> :log_source AND '.$tracker.'))';
     }
 
     public function countArchiveCellsBefore(\DateTimeImmutable $cutoff): int

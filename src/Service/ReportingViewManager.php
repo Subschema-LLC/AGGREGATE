@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Entities\DataModel\ReportingViewBuiltinColumns;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
@@ -20,27 +21,7 @@ class ReportingViewManager
         'analytics_custom_goals_v1',
     ];
 
-    public const BUILTIN_COLUMNS = [
-        'id', 'website_token', 'event_name', 'page_path', 'referrer_channel',
-        'privacy_mode', 'device_class', 'viewport_bucket', 'geo_area',
-        'goal_event', 'created_at', 'archived_at',
-    ];
-
-    /** The SELECT expressions of BUILTIN_COLUMNS, in the same order. */
-    private const BUILTIN_SELECT = [
-        'events.id',
-        'events.website_token',
-        'events.event_name',
-        'events.url AS page_path',
-        'events.referrer AS referrer_channel',
-        'events.privacy_mode',
-        'events.device_class',
-        'events.viewport_bucket',
-        'events.geo_area',
-        'events.goal_event',
-        'events.created_at',
-        'events.archived_at',
-    ];
+    public const BUILTIN_COLUMNS = ReportingViewBuiltinColumns::NAMES;
 
     public function __construct(
         private readonly Connection $connection,
@@ -152,7 +133,7 @@ class ReportingViewManager
                 $missing[] = $name;
                 continue;
             }
-            $expected = [...self::BUILTIN_COLUMNS, ...$this->columnOrder($existing)];
+            $expected = [...array_keys(ReportingViewBuiltinColumns::FIRST), ...$this->columnOrder($existing)];
             array_push($added, ...array_diff($expected, $existing));
             array_push($removed, ...array_diff($existing, $expected));
         }
@@ -230,9 +211,9 @@ class ReportingViewManager
     }
 
     /**
-     * The configured reporting aliases in the order a view gets them: those
-     * the view already has, in their deployed order, then new ones in model
-     * order (text aliases before numeric ones).
+     * The columns after the first built-in ones, in the order a view gets them:
+     * those it already has, in their deployed order, then built-in columns added
+     * later, then new aliases in model order (text before numeric).
      *
      * @param list<string> $deployed the view's current columns, built-ins first
      *
@@ -240,8 +221,8 @@ class ReportingViewManager
      */
     private function columnOrder(array $deployed): array
     {
-        $configured = [...array_keys($this->settings->reportingColumns()), ...array_keys($this->settings->numericReportingColumns())];
-        $kept = array_values(array_intersect(array_slice($deployed, count(self::BUILTIN_COLUMNS)), $configured));
+        $configured = [...array_keys(ReportingViewBuiltinColumns::ADDED), ...array_keys($this->settings->reportingColumns()), ...array_keys($this->settings->numericReportingColumns())];
+        $kept = array_values(array_intersect(array_slice($deployed, count(ReportingViewBuiltinColumns::FIRST)), $configured));
 
         return [...$kept, ...array_values(array_diff($configured, $kept))];
     }
@@ -277,7 +258,7 @@ class ReportingViewManager
      */
     private function selectSql(AbstractPlatform $platform, array $deployed = []): array
     {
-        $expressions = [];
+        $expressions = ReportingViewBuiltinColumns::ADDED;
         foreach ($this->settings->reportingColumns() as $column => $key) {
             $expressions[$column] = $key === CustomDataSettings::WEBSITE_GROUP_PROPERTY
                 ? $this->websiteGroupExpression($platform)
@@ -293,7 +274,7 @@ class ReportingViewManager
         ];
         $selects = [];
         foreach ($conditions as $name => $condition) {
-            $fields = self::BUILTIN_SELECT;
+            $fields = array_values(ReportingViewBuiltinColumns::FIRST);
             foreach ($this->columnOrder($deployed[$name] ?? []) as $column) {
                 $fields[] = $expressions[$column].' AS '.$platform->quoteSingleIdentifier($column);
             }
@@ -448,7 +429,7 @@ class ReportingViewManager
         $numericColumns = $this->settings->numericReportingColumns();
         foreach (self::VIEW_NAMES as $name) {
             $existing = $deployed[$name] ?? [];
-            $expected = [...self::BUILTIN_COLUMNS, ...$this->columnOrder($existing)];
+            $expected = [...array_keys(ReportingViewBuiltinColumns::FIRST), ...$this->columnOrder($existing)];
             if ($existing !== array_slice($expected, 0, count($existing))) {
                 $gone = array_values(array_diff($existing, $expected));
                 throw new \InvalidArgumentException('Deployed reporting columns cannot be removed or renamed by a regeneration'.($gone === [] ? '' : ' ('.implode(', ', $gone).')').'. Restore them in the model, or recreate the views on purpose with Force recreate views or app:analytics:views:regenerate --force, which drops their grants.');
@@ -489,7 +470,10 @@ class ReportingViewManager
                 };
             }
         }
-        foreach (array_slice($existing, count(self::BUILTIN_COLUMNS)) as $column) {
+        foreach (array_slice($existing, count(ReportingViewBuiltinColumns::FIRST)) as $column) {
+            if (isset(ReportingViewBuiltinColumns::ADDED[$column])) {
+                continue;
+            }
             $expected = isset($textColumns[$column]) ? 'text'
                 : ($numericColumns[$column]['type'] === 'integer' ? 'integer' : 'double');
             if (($types[$column] ?? null) !== $expected) {

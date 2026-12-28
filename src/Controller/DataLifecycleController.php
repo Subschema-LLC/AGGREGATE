@@ -77,6 +77,7 @@ final class DataLifecycleController extends AbstractController
             AnalyticsDataLifecyclePolicy::KEY_RETENTION_ENABLED => true,
             AnalyticsDataLifecyclePolicy::KEY_ANONYMOUS_RETENTION_DAYS => true,
             AnalyticsDataLifecyclePolicy::KEY_ENHANCED_RETENTION_DAYS => true,
+            AnalyticsDataLifecyclePolicy::KEY_LOG_RETENTION_DAYS => true,
             AnalyticsDataLifecyclePolicy::KEY_ARCHIVE_RETENTION_DAYS => true,
             AnalyticsDataLifecyclePolicy::KEY_MAINTENANCE_BATCH_SIZE => true,
             AnalyticsDataLifecyclePolicy::KEY_AUDIT_TRAIL_RETENTION_DAYS => true,

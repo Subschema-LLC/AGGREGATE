@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Service\Update;
 
+use App\Entities\PhpRuntime\PhpSecurityFixes;
 use App\Integrations\Releases\ZipReleaseBundle;
 use App\Service\AggregateConfigLoader;
 use App\Service\ApplicationUpdateService;
@@ -200,6 +201,20 @@ final class ApplicationUpdaterTest extends TestCase
         self::assertSame('warning', $checks['release_metadata']['status']);
         self::assertStringContainsString('stop its automatic deployments first', $checks['release_metadata']['detail']);
         self::assertContains($checks['signing_key']['detail'], $this->updater()->preflight()['problems']);
+    }
+
+    public function testAnEndingPhpVersionIsAWarningThatNeverStopsAnUpdate(): void
+    {
+        $preflight = $this->updater()->preflight();
+        $checks = array_column($preflight['checks'], null, 'id');
+        // Null unless the tests run on that version, which the CI workflow does.
+        $warning = PhpSecurityFixes::warning(\PHP_VERSION, \PHP_SAPI);
+
+        self::assertSame('ok', $checks['php']['status']);
+        self::assertSame($warning === null ? null : 'warning', $checks['php_security_fixes']['status'] ?? null);
+        self::assertSame($warning, $checks['php_security_fixes']['detail'] ?? null);
+        self::assertSame($warning !== null, in_array($warning, $preflight['warnings'], true));
+        self::assertNotContains($warning, $preflight['problems']);
     }
 
     public function testSystemCheckReportsTheChosenMethodAndStopsOnAMismatch(): void
@@ -503,6 +518,10 @@ final class ApplicationUpdaterTest extends TestCase
         // The fresh process continues after the handoff and records the deployment.
         $finished = $updater->resume($this->record(...));
         self::assertSame('completed', $finished['status']);
+        $warning = PhpSecurityFixes::warning(\PHP_VERSION, \PHP_SAPI);
+        $last = end($finished['log']);
+        self::assertSame($warning === null ? 'success' : 'warning', $last['level']);
+        self::assertSame($warning !== null, $last['message'] === $warning, 'An ending PHP version is the last thing a finished run says.');
         self::assertSame('deployment', json_decode($this->read('var/php-reload-requested'), true)['reason'], 'A hosting panel can reload PHP-FPM when this appears.');
         self::assertSame($commit, (new DeploymentState($this->project))->record()['commit']);
         self::assertNull((new MaintenanceMode($this->project))->status());

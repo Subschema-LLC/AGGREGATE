@@ -158,6 +158,20 @@ final class SettingsSectionsTest extends TestCase
         (new ReportingApiSection($this->config()))->apply(['reporting_api_max_page_size' => 500]);
         self::assertSame(500, $this->saved()['reporting_api_max_page_size']);
 
+        $websites = $this->createStub(WebsiteConfigManager::class);
+        $websites->method('findOneByToken')->willReturnCallback(static fn (string $token): ?array => $token === 'own-server' ? ['name' => 'Own'] : null);
+        $reportingApi = new ReportingApiSection($this->config(), $websites);
+        $reportingApi->apply(['mcp_own_activity_website' => 'own-server']);
+        self::assertSame('own-server', $this->saved()['mcp_own_activity_website']);
+        try {
+            $reportingApi->apply(['mcp_own_activity_website' => 'own-sever']);
+            self::fail('A token no website has is refused.');
+        } catch (\InvalidArgumentException $error) {
+            self::assertStringContainsString('No registered website', $error->getMessage());
+        }
+        $reportingApi->apply(['mcp_own_activity_website' => '']);
+        self::assertSame('', $this->saved()['mcp_own_activity_website']);
+
         (new OrganizationTrafficSection($this->config(), new InternalTrafficSettings($this->config())))->apply(['internal_traffic_name' => 'teamVisit']);
         self::assertSame('teamVisit', $this->saved()['internal_traffic_name']);
 

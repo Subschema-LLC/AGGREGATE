@@ -106,6 +106,7 @@ Details:
 - **Forensic database:** copy the raw events, archives and private views into a separate, restricted database for investigating problems, with visitor and session IDs replaced by hashes made with a new random key at every sync. Administrators only; the dashboard holds its settings, never its rows. See [Forensic database](docs/FORENSIC-DATABASE.md).
 - **Reporting API (beta):** read the reporting views over HTTPS with a token, for scripts, notebooks and AI tools that cannot open a database connection, with filters, grouped totals, paging and a generated OpenAPI document. Off by default; private views need their own switch. See [Reporting API](docs/REPORTING-API.md).
 - **MCP server for AI assistants (beta):** a read-only Model Context Protocol server at `/mcp`, so Claude, ChatGPT, Copilot, Gemini CLI and other assistants can list, describe and query the reporting views. Assistants sign in through a dashboard approval page or use an API token; every tool call is in the audit trail. Off by default. See [MCP server](docs/MCP.md).
+- **MCP activity (beta):** count what AI apps ask of your website's own MCP server (content reads, tool calls and skill loads) beside its page views, as anonymous events without inputs, prompts or people. Off by default. See [MCP activity](docs/MCP-ACTIVITY.md).
 - **Optional page depth:** a capped page count shared by events on each page, with tab storage or URL parameter passing configured through UI/YAML. See [storage, URL and reporting boundaries](docs/DATA-MODEL.md#optional-page-depth) before enabling it.
 - **Consent-based enhanced detail:** visitor/session IDs, properties, and exact dimensions when enabled by your consent manager.
 - **Headless operation:** an ingestion API, YAML configuration, and CLI commands, with an optional admin dashboard.
@@ -361,6 +362,7 @@ It is built from these files on `master` and describes the current release.
 | [Forensic database](docs/FORENSIC-DATABASE.md) | Copying raw events, archives and private views into a restricted database for investigating problems: hashing, marking, database setup, scheduling and privacy |
 | [Reporting API](docs/REPORTING-API.md) | Reading the reporting views over HTTPS: tokens, filters, grouping and paging, private views and their risks, errors and the OpenAPI document |
 | [MCP server for AI assistants](docs/MCP.md) | Connecting AI assistants: sign-in and tokens, which assistants work, the tools, reading results correctly, the usage log and privacy |
+| [MCP activity](docs/MCP-ACTIVITY.md) | Counting what AI apps ask of your website's own MCP server: what can and cannot be counted, keys, sender examples in PHP, Node.js and Python, and privacy |
 
 ### Contribute
 

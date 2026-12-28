@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Features\McpActivity\RecordOwnActivity\RecordOwnActivity;
 use App\Service\FeatureFlags;
 use App\Service\Mcp\McpHttpError;
 use App\Service\Mcp\McpRequestGuard;
@@ -56,6 +57,7 @@ final class McpController
         #[Target('mcp_sign_in')]
         private readonly RateLimiterFactoryInterface $signInLimiter,
         private readonly LoggerInterface $logger,
+        private readonly RecordOwnActivity $ownActivity,
     ) {
     }
 
@@ -72,12 +74,8 @@ final class McpController
                 throw new McpHttpError(400, sprintf('Unsupported MCP-Protocol-Version. This server supports %s.', implode(', ', McpServer::PROTOCOL_VERSIONS)));
             }
             $principal = $this->guard->authenticate($request, $this->signInAvailable() ? $this->baseUrl($request).OAuthServer::RESOURCE_METADATA_PATH : null);
-            $length = $request->headers->get('Content-Length');
-            if ($length !== null && (int) $length > self::MAX_BODY_BYTES) {
-                throw new McpHttpError(413, 'The request body is larger than 1 MiB.');
-            }
-            $body = $request->getContent();
-            if (strlen($body) > self::MAX_BODY_BYTES) {
+            // A declared length over the limit is refused without reading the body.
+            if ((int) $request->headers->get('Content-Length', '0') > self::MAX_BODY_BYTES || strlen($body = $request->getContent()) > self::MAX_BODY_BYTES) {
                 throw new McpHttpError(413, 'The request body is larger than 1 MiB.');
             }
             try {
@@ -89,6 +87,8 @@ final class McpController
             if ($answer === null) {
                 return $this->protect(new Response('', Response::HTTP_ACCEPTED));
             }
+
+            $this->ownActivity->record((array) $message, $answer, $principal->app, new \DateTimeImmutable());
 
             return $this->rpc($answer, isset($answer['error']) && $answer['id'] === null ? 400 : 200);
         } catch (McpHttpError $error) {

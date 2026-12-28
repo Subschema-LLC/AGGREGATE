@@ -973,6 +973,14 @@ bumped to 8.x leave a lock file that cannot install at all. Without the
 platform setting, Composer resolves for whichever PHP runs the update, and
 proposed PHPUnit 13 and Symfony 8 packages that need PHP 8.4.
 
+The PHP project ends security fixes for PHP 8.2 on December 31, 2026. Sites on
+it get a warning at setup, on the Updates page, in the system check and at the
+end of an update, but nothing refuses to run: a release that required PHP 8.3
+could not be installed on those sites, so they would miss Aggregate's own fixes
+as well. The version, date and advice are in one place,
+`App\Entities\PhpRuntime\PhpSecurityFixes`. It recommends the newest version the
+CI matrix tests, so change the two together.
+
 **Trade-off.** Ingestion is not as fast as a purpose-built collector. Large sites
 scale through the database and an optional worker. New Symfony features wait
 for the next LTS. Development tools stay on versions that run on PHP 8.2:
@@ -1490,6 +1498,39 @@ command option.
 
 **What would change it.** A reviewed need to quarantine bad rows instead of
 refusing them, with the same refusal still available.
+
+### MCP requests are counted as anonymous events, never as connections
+
+**Decision.** What AI apps ask of a website's MCP server is stored in `events` with a
+third `tracking_source`, `mcp`, one row per request: content reads under the page's own
+path, tool calls, skill loads and discovery. The website's server sends it in batches to
+`/api/mcp/receive` with a write-only key of its own kind. A line has five fields (kind,
+name, page, app, outcome) and is refused whole when it carries another. Aggregate sets the
+source and the hour. The app is matched to a short list, and it and the outcome are kept
+in `custom_data`, which only the private views show. Each batch carries a random ID, kept
+as a keyed hash in `processing_tasks`, so a retry counts once. The feature starts off.
+Aggregate's own MCP server is counted in-process under a website entry chosen for it, off
+until one is chosen. See [MCP activity](MCP-ACTIVITY.md).
+
+**Why.** More of a site's content reaches people through AI apps that never load a page,
+and a page and its content answered over MCP share a path, so both can be read side by
+side. Connections and users are not promised because they cannot be counted: the 2026
+revision of MCP removed sessions, and in earlier ones an app reconnects at will. Using
+`events` brings suppression, retention, archives and every reporting tool with no new
+table. Aggregate's own server needs an entry of its own because people asking about
+analytics are not use of a real site. A source of its own keeps page view reports as they were. Batches need an ID, unlike
+access logs, which are recognized by their text: without a time in each line, two honest
+batches can be the same.
+
+**Trade-off.** The app and the outcome are not in the approved views, and small counts are
+withheld, so a site with few requests sees a daily total rather than a breakdown. The app's
+name is its own claim. A skill installed in the app is invisible. Aggregate cannot check
+that a sent name is one the server defined, so the guide makes that the sender's rule. A
+batch sent again after its `processing_tasks` row was purged would count twice.
+
+**What would change it.** A content site sending data for a month, which would justify a
+weekly view by app and tool, or a site that cannot change its MCP server, which would
+justify counting at a proxy from the headers the 2026 revision requires.
 
 ### Alerts evaluate completed UTC hours and keep state in processing_tasks
 

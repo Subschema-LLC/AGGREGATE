@@ -7,12 +7,15 @@ namespace App\Service\Settings\Section;
 use App\Service\AggregateConfigLoader;
 use App\Service\ReportingApi\ReportingApiSettings;
 use App\Service\Settings\AbstractSection;
+use App\Service\WebsiteConfigManager;
 
 /** The reporting API's settings, as the API tokens page saves them. */
 final class ReportingApiSection extends AbstractSection
 {
-    public function __construct(private readonly AggregateConfigLoader $config)
-    {
+    public function __construct(
+        private readonly AggregateConfigLoader $config,
+        private readonly ?WebsiteConfigManager $websites = null,
+    ) {
     }
 
     public function name(): string
@@ -41,6 +44,11 @@ final class ReportingApiSection extends AbstractSection
     {
         $this->assertTarget($target);
         $this->assertKnown($changes);
+        // The page offers a list; here a mistyped token would only show as nothing counted.
+        $website = $changes[ReportingApiSettings::OWN_ACTIVITY_WEBSITE] ?? '';
+        if (is_string($website) && $website !== '' && $this->websites !== null && $this->websites->findOneByToken($website) === null) {
+            throw new \InvalidArgumentException('No registered website has this token.');
+        }
         $settings = new ReportingApiSettings($this->config);
         $overridden = array_values(array_intersect(array_keys($changes), $this->environmentOverrides()));
         if ($check) {
