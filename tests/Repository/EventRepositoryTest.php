@@ -73,6 +73,8 @@ final class EventRepositoryTest extends TestCase
         // Requests imported from an access log do not show that the tracker works.
         $this->insert($connection, 'first', '2026-10-17 09:00:00', 'log');
         $this->insert($connection, 'only-logs', '2026-10-17 09:00:00', 'log');
+        // Nor do requests to the website's MCP server.
+        $this->insert($connection, 'first', '2026-10-17 10:00:00', 'mcp');
 
         $latest = $this->repository()->findLastEventDatesByTokens(['first', 'second', 'never-sent', 'only-logs', '', 'first']);
 
@@ -80,6 +82,28 @@ final class EventRepositoryTest extends TestCase
         self::assertSame('2026-10-15 23:00:00', $latest['first']->format('Y-m-d H:i:s'));
         self::assertSame('2026-09-30 17:00:00', $latest['second']->format('Y-m-d H:i:s'));
         self::assertSame([], $this->repository()->findLastEventDatesByTokens([]));
+    }
+
+    public function testAnEventCountNeverMixesTrackingSources(): void
+    {
+        foreach (['tracker' => 1, 'log' => 2, 'mcp' => 3] as $source => $rows) {
+            for ($i = 0; $i < $rows; ++$i) {
+                $this->insert($this->manager->getConnection(), 'first', '2026-10-17 09:00:00', $source);
+            }
+        }
+        $count = fn (string ...$source): int => $this->repository()->countEventsUpTo(
+            'first',
+            new \DateTimeImmutable('2026-10-17 00:00:00 UTC'),
+            new \DateTimeImmutable('2026-10-18 00:00:00 UTC'),
+            100,
+            'all',
+            null,
+            ...$source,
+        );
+
+        self::assertSame(1, $count(), 'Alert rules count tracked events');
+        self::assertSame(2, $count('log'));
+        self::assertSame(3, $count('mcp'));
     }
 
     public function testTheMappingIndexesEventsByWebsiteAndTime(): void

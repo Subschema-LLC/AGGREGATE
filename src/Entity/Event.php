@@ -268,7 +268,7 @@ class Event
         }
 
         if (!TrackingSource::isValid($this->trackingSource)) {
-            throw new \LogicException('Tracking source must be tracker or log.');
+            throw new \LogicException('Tracking source must be tracker, log or mcp.');
         }
         if ($this->privacyMode === 'enhanced') {
             if ($this->consentState !== 'granted') {

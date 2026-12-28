@@ -7,6 +7,7 @@ namespace App\Tests\Service;
 use App\Service\AnonymousBiViewManager;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class TrackingSourceViewsAndHealthTest extends TestCase
@@ -141,7 +142,15 @@ SQL);
         self::assertSame([['tracking_source' => 'tracker', 'event_count' => 5]], $rows);
     }
 
-    public function testTrackerFilteredViewsAreUnchangedAfterLogRowsArrive(): void
+    /** @return iterable<string, array{string, string}> source and event name */
+    public static function sourcesBesideTheTracker(): iterable
+    {
+        yield 'access log' => ['log', 'log_crawler'];
+        yield 'MCP server' => ['mcp', 'mcp_tool_call'];
+    }
+
+    #[DataProvider('sourcesBesideTheTracker')]
+    public function testTrackerFilteredViewsAreUnchangedAfterOtherRowsArrive(string $source, string $event): void
     {
         for ($i = 0; $i < 6; ++$i) {
             $this->db->insert('events', [
@@ -174,13 +183,13 @@ SQL);
             $this->db->insert('events', [
                 'website_token' => 'site',
                 'created_at' => $this->yesterday.' 10:00:00',
-                'event_name' => 'log_crawler',
+                'event_name' => $event,
                 'url' => '/',
                 'referrer' => 'direct',
                 'device_class' => 'bot',
                 'viewport_bucket' => 'unknown',
                 'privacy_mode' => 'anonymous',
-                'tracking_source' => 'log',
+                'tracking_source' => $source,
             ]);
         }
 
@@ -190,5 +199,11 @@ SQL);
             );
             self::assertSame($before[$view], $after, $view);
         }
+        self::assertSame(
+            [['event_name' => $event, 'event_count' => 8]],
+            $this->db->fetchAllAssociative('SELECT event_name, event_count FROM bi_anonymous_events_v1 WHERE tracking_source = ?', [$source]),
+        );
+        self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM bi_anonymous_goals_v1'));
+        self::assertSame(0, (int) $this->db->fetchOne('SELECT COUNT(*) FROM bi_anonymous_geo_events_v1'));
     }
 }

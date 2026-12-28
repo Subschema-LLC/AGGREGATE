@@ -243,8 +243,10 @@ resource and in each view's notes. They are the same rules as for
   [access-log ingestion](LOG-INGESTION.md) is enabled, automated log requests
   appear with `tracking_source = 'log'` and `log_*` event names. Page-view
   queries (`event_name = 'view'`) stay unchanged, but totals across all events
-  include log rows unless filtered to `tracking_source = 'tracker'`. Never add
-  `tracker` and `log` rows together.
+  include log rows unless filtered to `tracking_source = 'tracker'`. Requests
+  AI apps made to an MCP server appear the same way, with
+  `tracking_source = 'mcp'` and `mcp_*` event names. Never add rows of
+  different sources together.
 - **A missing row means withheld or not complete yet, never zero.** Small
   counts are withheld for privacy, and the current hour and day are never
   included.

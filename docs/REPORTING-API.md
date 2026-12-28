@@ -217,7 +217,9 @@ GET /api/v1/views/bi_anonymous_daily_rollup_v1?group=event_day&filter[event_name
   appear in the event views with `tracking_source = 'log'` (and `log_*` event
   names). Page-view queries (`filter[event_name]=view`) are unaffected, but a
   total across all events rises unless you filter `filter[tracking_source]=tracker`.
-  Never add `tracker` and `log` counts together.
+  Requests AI apps made to an MCP server appear the same way, with
+  `tracking_source = 'mcp'` and `mcp_*` event names. Never add counts of
+  different sources together.
 
 Grouping saves downloading every hourly or daily row to add them up yourself,
 and it is how AI assistants total results.
