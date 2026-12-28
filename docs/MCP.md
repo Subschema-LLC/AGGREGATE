@@ -27,6 +27,9 @@ dashboard, or with an API token in a header.
 - [Protocol](#protocol)
 - [Troubleshooting](#troubleshooting)
 
+To count what AI apps ask of your own website's MCP server, see
+[MCP activity](MCP-ACTIVITY.md).
+
 ## What an assistant can do
 
 | Tool | What it does |
@@ -246,7 +249,7 @@ resource and in each view's notes. They are the same rules as for
   include log rows unless filtered to `tracking_source = 'tracker'`. Requests
   AI apps made to an MCP server appear the same way, with
   `tracking_source = 'mcp'` and `mcp_*` event names. Never add rows of
-  different sources together.
+  different sources together. See [MCP activity](MCP-ACTIVITY.md).
 - **A missing row means withheld or not complete yet, never zero.** Small
   counts are withheld for privacy, and the current hour and day are never
   included.

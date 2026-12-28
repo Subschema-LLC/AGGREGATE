@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace App\Tests\Integrations\TrafficLogs;
 
-use App\Entities\TrafficClass\LogIngestKey;
-use App\Integrations\TrafficLogs\FileLogIngestKeyStore;
-use App\Integrations\TrafficLogs\LogIngestKeyYamlFile;
+use App\Entities\TrafficClass\IngestKey;
+use App\Integrations\TrafficLogs\FileIngestKeyStore;
+use App\Integrations\TrafficLogs\IngestKeyYamlFile;
 use App\Service\Operations\ConfigurationChanges;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
-final class FileLogIngestKeyStoreTest extends TestCase
+final class FileIngestKeyStoreTest extends TestCase
 {
     private string $projectDir;
 
@@ -29,7 +29,7 @@ final class FileLogIngestKeyStoreTest extends TestCase
 
     public function testCreateListAuthenticateAndRevokeWithoutStoringPlaintext(): void
     {
-        $store = new FileLogIngestKeyStore($this->projectDir);
+        $store = new FileIngestKeyStore($this->projectDir);
         $now = new \DateTimeImmutable('2026-12-24T10:00:00Z');
 
         $created = $store->create(
@@ -60,7 +60,7 @@ final class FileLogIngestKeyStoreTest extends TestCase
 
     public function testRejectsInvalidExpiryAndEmptyWebsite(): void
     {
-        $store = new FileLogIngestKeyStore($this->projectDir);
+        $store = new FileIngestKeyStore($this->projectDir);
         $now = new \DateTimeImmutable('2026-12-24T10:00:00Z');
 
         $this->expectException(\InvalidArgumentException::class);
@@ -70,12 +70,12 @@ final class FileLogIngestKeyStoreTest extends TestCase
     #[DataProvider('numericIds')]
     public function testAKeyWhoseIdLooksLikeANumberCanBeUsedAndRevoked(string $id): void
     {
-        $store = new FileLogIngestKeyStore($this->projectDir);
+        $store = new FileIngestKeyStore($this->projectDir);
         $now = new \DateTimeImmutable('2026-12-24T10:00:00Z');
         $secret = 'agglog_'.$id.'_'.str_repeat('a', 43);
         $hash = 'sha256:'.hash('sha256', $secret);
-        $key = new LogIngestKey($id, 'site-a', 'Numeric', $hash, $now, null);
-        (new LogIngestKeyYamlFile($store->path(), FileLogIngestKeyStore::FILE))->write([$id => $key]);
+        $key = new IngestKey($id, 'site-a', 'Numeric', $hash, $now, null);
+        (new IngestKeyYamlFile($store->path(), FileIngestKeyStore::FILE))->write([$id => $key]);
 
         self::assertSame($id, $store->authenticate($secret, $now)?->id);
         $store->create('site-b', 'Another', $now);
@@ -91,9 +91,27 @@ final class FileLogIngestKeyStoreTest extends TestCase
         yield 'exponent' => ['12345e67'];
     }
 
+    public function testAKeyOfOneKindIsNeverAcceptedForAnother(): void
+    {
+        $now = new \DateTimeImmutable('2026-12-24T10:00:00Z');
+        $logs = new FileIngestKeyStore($this->projectDir);
+        $other = new FileIngestKeyStore($this->projectDir, 'config/secrets/other-keys.yaml', 'aggother_');
+        $logSecret = $logs->create('site-a', 'Logs', $now)['secret'];
+        $otherSecret = $other->create('site-a', 'Other', $now)['secret'];
+
+        self::assertStringStartsWith('aggother_', $otherSecret);
+        self::assertNotNull($logs->authenticate($logSecret, $now));
+        self::assertNotNull($other->authenticate($otherSecret, $now));
+        self::assertNull($logs->authenticate($otherSecret, $now));
+        self::assertNull($other->authenticate($logSecret, $now));
+        // Not even when an entry is copied into the wrong file.
+        copy($logs->path(), $other->path());
+        self::assertNull($other->authenticate($logSecret, $now));
+    }
+
     public function testCorruptFileThrowsInsteadOfAuthenticating(): void
     {
-        $store = new FileLogIngestKeyStore($this->projectDir);
+        $store = new FileIngestKeyStore($this->projectDir);
         file_put_contents($store->path(), "keys:\n  bad_id: nope\n");
 
         $this->expectException(\RuntimeException::class);
@@ -102,16 +120,16 @@ final class FileLogIngestKeyStoreTest extends TestCase
 
     public function testCreatingAndRevokingNamesTheKeyInTheAuditTrailButNoSecret(): void
     {
-        $store = new FileLogIngestKeyStore($this->projectDir);
+        $store = new FileIngestKeyStore($this->projectDir);
         ConfigurationChanges::start();
         $created = $store->create('site-a', 'Worker', new \DateTimeImmutable('2026-12-24'));
         $changes = ConfigurationChanges::finish();
         $id = $created['key']->id;
 
-        self::assertSame([FileLogIngestKeyStore::FILE => ['keys.'.$id]], $changes);
+        self::assertSame([FileIngestKeyStore::FILE => ['keys.'.$id]], $changes);
 
         ConfigurationChanges::start();
         $store->revoke($id);
-        self::assertSame([FileLogIngestKeyStore::FILE => ['keys.'.$id]], ConfigurationChanges::finish());
+        self::assertSame([FileIngestKeyStore::FILE => ['keys.'.$id]], ConfigurationChanges::finish());
     }
 }

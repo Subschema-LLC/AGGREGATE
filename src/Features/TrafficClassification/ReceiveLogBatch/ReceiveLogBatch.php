@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Features\TrafficClassification\ReceiveLogBatch;
 
 use App\Entities\TrafficClass\BotUserAgents;
+use App\Entities\TrafficClass\IngestKeyStore;
 use App\Entities\TrafficClass\LogBatchStore;
 use App\Entities\TrafficClass\LogIngestionAccess;
-use App\Entities\TrafficClass\LogIngestKeyStore;
 use App\Entities\TrafficClass\LogIngestLimit;
 use App\Entities\TrafficClass\LogLineClassifier;
 use App\Entities\TrafficClass\LogRequestRules;
@@ -26,7 +26,7 @@ final class ReceiveLogBatch
         private readonly PublishedRanges $ranges,
         private readonly BotUserAgents $bots,
         private readonly LogBatchStore $store,
-        private readonly LogIngestKeyStore $keys,
+        private readonly IngestKeyStore $keys,
         private readonly LogIngestionAccess $access,
         private readonly LogRequestRules $rules,
         private readonly LogIngestLimit $limit,

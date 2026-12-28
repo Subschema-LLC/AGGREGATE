@@ -86,7 +86,7 @@ stored grain; its label is the reporting timezone.
 | `viewport_bucket` | Category | `small`, `medium`, `large` or `unknown`. |
 | `event_count` | Integer | Number of events in the cell. Not a count of people. |
 | `consent_mode` | Category | `anonymous`, `consented` or `combined`; see [anonymous and consented traffic](#anonymous-and-consented-traffic). |
-| `tracking_source` | Category | `tracker` for events sent to the collection endpoint, `log` for automated requests imported from an access log, `mcp` for requests AI apps made to an MCP server. Each source meets the minimum on its own. |
+| `tracking_source` | Category | `tracker` for events sent to the collection endpoint, `log` for automated requests imported from an access log, `mcp` for requests AI apps made to an [MCP server](MCP-ACTIVITY.md). Each source meets the minimum on its own. |
 
 Use `SUM(event_count)` when a report drops a dimension. The total covers released
 cells only: summing does not re-apply suppression at the broader level or bring
@@ -111,7 +111,7 @@ is absent. UTC is that timezone unless an administrator changes it.
 | `device_class` | Category | `mobile`, `tablet`, `desktop`, `bot` or `unknown`. `bot` marks [recognized bots](PRIVACY-COMPLIANCE.md#bot-traffic); filter `device_class <> 'bot'` to leave them out. |
 | `event_count` | Integer | Number of events in the cell. Not a count of people. |
 | `consent_mode` | Category | `anonymous`, `consented` or `combined`; see [anonymous and consented traffic](#anonymous-and-consented-traffic). |
-| `tracking_source` | Category | `tracker` for events sent to the collection endpoint, `log` for automated requests imported from an access log, `mcp` for requests AI apps made to an MCP server. Each source meets the minimum on its own. |
+| `tracking_source` | Category | `tracker` for events sent to the collection endpoint, `log` for automated requests imported from an access log, `mcp` for requests AI apps made to an [MCP server](MCP-ACTIVITY.md). Each source meets the minimum on its own. |
 
 A cell is released when it reaches `anonymous_min_cell_count` **and** the part
 of it that the hourly view withholds is either zero or at least that minimum.

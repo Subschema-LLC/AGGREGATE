@@ -9,7 +9,7 @@ use App\Delivery\Cli\TrafficClassification\LogKeyListCommand;
 use App\Delivery\Cli\TrafficClassification\LogKeyRevokeCommand;
 use App\Entities\TrafficClass\LogIngestionAccess;
 use App\Features\TrafficClassification\LogIngestKeys\LogIngestKeys;
-use App\Integrations\TrafficLogs\FileLogIngestKeyStore;
+use App\Integrations\TrafficLogs\FileIngestKeyStore;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -36,7 +36,7 @@ final class LogKeyCommandsTest extends TestCase
         $access->method('isRegistered')->willReturnCallback(
             static fn (string $token): bool => $token === 'site-a',
         );
-        $keys = new LogIngestKeys(new FileLogIngestKeyStore($this->projectDir), $access);
+        $keys = new LogIngestKeys(new FileIngestKeyStore($this->projectDir), $access);
 
         $create = new CommandTester(new Command(null, new LogKeyCreateCommand($keys)));
         $exit = $create->execute([

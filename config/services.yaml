@@ -277,6 +277,15 @@ services:
         arguments:
             $projectDir: '%kernel.project_dir%'
 
+    # MCP activity has ingestion keys of its own (config/wiring.yaml).
+    App\Features\McpActivity\ReceiveActivity\ReceiveActivity:
+        arguments:
+            $keys: '@app.mcp_activity.keys'
+
+    App\Features\McpActivity\ActivityKeys\ActivityKeys:
+        arguments:
+            $keys: '@app.mcp_activity.keys'
+
     App\Integrations\TagManager\PeastCustomCodeSyntax:
         arguments:
             # Remembers custom JavaScript that passed its checks; safe to clear.

@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace App\Integrations\TrafficLogs;
 
-use App\Entities\TrafficClass\LogIngestKey;
+use App\Entities\TrafficClass\IngestKey;
 use App\Service\Operations\ConfigurationChanges;
 use Symfony\Component\Yaml\Yaml;
 
 /**
- * Atomic, locked YAML persistence for hashed log ingestion keys under
- * config/secrets/log-ingest-keys.yaml.
+ * Atomic, locked YAML persistence for hashed ingestion keys under
+ * config/secrets.
  */
-final class LogIngestKeyYamlFile
+final class IngestKeyYamlFile
 {
     public const ID_PATTERN = '/^[a-f0-9]{8}$/D';
     private const HASH_PATTERN = '/^sha256:[a-f0-9]{64}$/D';
@@ -25,7 +25,7 @@ final class LogIngestKeyYamlFile
     }
 
     /**
-     * @return array<string, LogIngestKey>
+     * @return array<string, IngestKey>
      */
     public function read(): array
     {
@@ -34,18 +34,18 @@ final class LogIngestKeyYamlFile
         }
         $raw = @file_get_contents($this->path);
         if ($raw === false) {
-            throw new \RuntimeException('Could not read log ingestion keys file.');
+            throw new \RuntimeException('Could not read ingestion keys file.');
         }
         if (trim($raw) === '') {
             return [];
         }
         $data = Yaml::parse($raw);
         if (!is_array($data)) {
-            throw new \RuntimeException('Log ingestion keys file must be a YAML mapping.');
+            throw new \RuntimeException('Ingestion keys file must be a YAML mapping.');
         }
         $entries = $data['keys'] ?? [];
         if (!is_array($entries)) {
-            throw new \RuntimeException('Log ingestion keys entry must be a mapping.');
+            throw new \RuntimeException('Ingestion keys entry must be a mapping.');
         }
 
         $keys = [];
@@ -53,7 +53,7 @@ final class LogIngestKeyYamlFile
             // PHP turns an ID of only digits into an integer array key.
             $id = (string) $id;
             if (preg_match(self::ID_PATTERN, $id) !== 1 || !is_array($row)) {
-                throw new \RuntimeException('Invalid log ingestion key entry.');
+                throw new \RuntimeException('Invalid ingestion key entry.');
             }
             $keys[$id] = self::parseEntry($id, $row);
         }
@@ -62,7 +62,7 @@ final class LogIngestKeyYamlFile
     }
 
     /**
-     * @param array<string, LogIngestKey> $keys
+     * @param array<string, IngestKey> $keys
      */
     public function write(array $keys): void
     {
@@ -78,19 +78,19 @@ final class LogIngestKeyYamlFile
             ];
         }
         $dir = $this->ensureDirectory();
-        $tmp = tempnam($dir, '.log-keys-');
+        $tmp = tempnam($dir, '.ingest-keys-');
         if ($tmp === false) {
             throw new \RuntimeException('Could not create temporary key file.');
         }
         $yaml = Yaml::dump(['keys' => $rows], 4);
         if (file_put_contents($tmp, $yaml, LOCK_EX) === false) {
             @unlink($tmp);
-            throw new \RuntimeException('Could not write log ingestion keys file.');
+            throw new \RuntimeException('Could not write ingestion keys file.');
         }
         @chmod($tmp, 0600);
         if (!@rename($tmp, $this->path)) {
             @unlink($tmp);
-            throw new \RuntimeException('Could not save log ingestion keys file.');
+            throw new \RuntimeException('Could not save ingestion keys file.');
         }
         ConfigurationChanges::record($this->name, array_map(
             static fn (string|int $id): string => 'keys.'.$id,
@@ -110,11 +110,11 @@ final class LogIngestKeyYamlFile
         $this->ensureDirectory();
         $lock = @fopen($this->path.'.lock', 'c');
         if ($lock === false) {
-            throw new \RuntimeException('Could not lock log ingestion keys file.');
+            throw new \RuntimeException('Could not lock ingestion keys file.');
         }
         try {
             if (!flock($lock, LOCK_EX)) {
-                throw new \RuntimeException('Could not acquire lock on log ingestion keys.');
+                throw new \RuntimeException('Could not acquire lock on ingestion keys.');
             }
 
             return $callback();
@@ -137,7 +137,7 @@ final class LogIngestKeyYamlFile
     /**
      * @param array<mixed> $row
      */
-    private static function parseEntry(string $id, array $row): LogIngestKey
+    private static function parseEntry(string $id, array $row): IngestKey
     {
         $website = $row['website_token'] ?? null;
         $name = $row['name'] ?? null;
@@ -150,17 +150,17 @@ final class LogIngestKeyYamlFile
             || !is_string($hash) || preg_match(self::HASH_PATTERN, $hash) !== 1
             || !is_string($createdAt)
         ) {
-            throw new \RuntimeException(sprintf('Invalid log ingestion key "%s".', $id));
+            throw new \RuntimeException(sprintf('Invalid ingestion key "%s".', $id));
         }
         $expires = null;
         if ($expiresAt !== null) {
             if (!is_string($expiresAt)) {
-                throw new \RuntimeException(sprintf('Invalid expiry on log key "%s".', $id));
+                throw new \RuntimeException(sprintf('Invalid expiry on ingestion key "%s".', $id));
             }
             $expires = new \DateTimeImmutable($expiresAt);
         }
 
-        return new LogIngestKey(
+        return new IngestKey(
             id: $id,
             websiteToken: $website,
             name: $name,

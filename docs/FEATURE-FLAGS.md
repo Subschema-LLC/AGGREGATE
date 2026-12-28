@@ -32,6 +32,9 @@ feature_flags:
   log_ingestion:
     enabled: false
     hide_from_navigation: true
+  mcp_activity:
+    enabled: false
+    hide_from_navigation: true
 ```
 
 Saving on the Feature flags page writes every registered feature with both
@@ -85,6 +88,12 @@ The `log_ingestion` flag (off and hidden by default) covers
 [access-log ingestion](LOG-INGESTION.md): `app:traffic:import-log` and
 `POST /api/logs/receive`. When disabled, imports are refused and the HTTPS
 endpoint returns `404`. It has no navigation entry.
+
+The `mcp_activity` flag (off and hidden by default) covers
+[MCP activity](MCP-ACTIVITY.md): `POST /api/mcp/receive`. When disabled, the endpoint
+returns `404` and nothing is stored; keys are kept and can still be created, listed and
+revoked with `app:mcp-activity:key:*`. It is separate from `mcp_server`, which lets AI
+assistants read your analytics. It has no navigation entry.
 
 | `enabled` | `hide_from_navigation` | Behavior |
 | --- | --- | --- |
