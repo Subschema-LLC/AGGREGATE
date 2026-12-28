@@ -33,7 +33,7 @@ services:
     App\Entities\Release\ReleaseBundle: '@App\Integrations\Releases\ZipReleaseBundle'
     App\Entities\TrafficClass\BotUserAgents: '@App\Integrations\TrafficRanges\BotDetectorUserAgents'
     App\Entities\TrafficClass\LogBatchStore: '@App\Integrations\TrafficLogs\TaskLogBatchStore'
-    App\Entities\TrafficClass\LogIngestKeyStore: '@App\Integrations\TrafficLogs\FileLogIngestKeyStore'
+    App\Entities\TrafficClass\IngestKeyStore: '@App\Integrations\TrafficLogs\FileIngestKeyStore'
     App\Entities\TrafficClass\LogIngestLimit: '@App\Integrations\TrafficLogs\FrameworkLogIngestLimit'
     App\Entities\TrafficClass\LogIngestionAccess: '@App\Integrations\TrafficLogs\ConfigLogIngestionAccess'
     App\Entities\TrafficClass\LogRequestRules: '@App\Integrations\TrafficLogs\CollectionLogRequestRules'

@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace App\Tests\Features\TrafficClassification;
 
 use App\Entities\TrafficClass\BotUserAgents;
+use App\Entities\TrafficClass\IngestKey;
 use App\Entities\TrafficClass\LogBatchStore;
 use App\Entities\TrafficClass\LogEventRecord;
 use App\Entities\TrafficClass\LogIngestionAccess;
-use App\Entities\TrafficClass\LogIngestKey;
 use App\Entities\TrafficClass\LogIngestLimit;
 use App\Features\TrafficClassification\ReceiveLogBatch\ReceiveLogBatch;
-use App\Integrations\TrafficLogs\FileLogIngestKeyStore;
+use App\Integrations\TrafficLogs\FileIngestKeyStore;
 use App\Integrations\TrafficRanges\FileRangeStore;
 use App\Tests\Support\TestLogRequestRules;
 use PHPUnit\Framework\TestCase;
@@ -20,8 +20,8 @@ use Symfony\Component\Filesystem\Filesystem;
 final class ReceiveLogBatchTest extends TestCase
 {
     private string $projectDir;
-    private FileLogIngestKeyStore $keys;
-    private LogIngestKey $key;
+    private FileIngestKeyStore $keys;
+    private IngestKey $key;
     private string $secret;
     private \DateTimeImmutable $now;
 
@@ -30,7 +30,7 @@ final class ReceiveLogBatchTest extends TestCase
         $this->projectDir = sys_get_temp_dir().'/aggregate-recv-log-'.bin2hex(random_bytes(5));
         mkdir($this->projectDir.'/config/secrets', 0700, true);
         $this->now = new \DateTimeImmutable('2026-12-24T10:30:00Z');
-        $this->keys = new FileLogIngestKeyStore($this->projectDir);
+        $this->keys = new FileIngestKeyStore($this->projectDir);
         $created = $this->keys->create('site-a', 'Test sender', $this->now, $this->now->modify('+1 day'));
         $this->key = $created['key'];
         $this->secret = $created['secret'];

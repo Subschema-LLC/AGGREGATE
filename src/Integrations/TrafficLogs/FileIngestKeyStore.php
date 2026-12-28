@@ -4,34 +4,38 @@ declare(strict_types=1);
 
 namespace App\Integrations\TrafficLogs;
 
-use App\Entities\TrafficClass\LogIngestKey;
-use App\Entities\TrafficClass\LogIngestKeyStore;
+use App\Entities\TrafficClass\IngestKey;
+use App\Entities\TrafficClass\IngestKeyStore;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
- * Manages hashed write-only per-website log ingestion keys stored in
- * config/secrets/log-ingest-keys.yaml (preserved across updates, never shipped).
+ * Manages hashed write-only per-website ingestion keys stored in one file in
+ * config/secrets (preserved across updates, never shipped): access-log keys in
+ * log-ingest-keys.yaml unless told otherwise. The prefix a secret starts with
+ * says which kind it is, so a key for one kind is never accepted for another.
  */
-final class FileLogIngestKeyStore implements LogIngestKeyStore
+final class FileIngestKeyStore implements IngestKeyStore
 {
     public const FILE = 'config/secrets/log-ingest-keys.yaml';
     public const PREFIX = 'agglog_';
     public const MAX_KEYS = 200;
     public const MAX_NAME = 80;
-    private const SECRET_PATTERN = '/^agglog_([a-f0-9]{8})_([A-Za-z0-9_-]{43})$/D';
+    private const SECRET_PATTERN = '/^([a-z]+_)([a-f0-9]{8})_([A-Za-z0-9_-]{43})$/D';
 
-    private readonly LogIngestKeyYamlFile $file;
+    private readonly IngestKeyYamlFile $file;
 
     public function __construct(
         #[Autowire('%kernel.project_dir%')]
         private readonly string $projectDir,
+        private readonly string $name = self::FILE,
+        private readonly string $prefix = self::PREFIX,
     ) {
-        $this->file = new LogIngestKeyYamlFile($this->path(), self::FILE);
+        $this->file = new IngestKeyYamlFile($this->path(), $name);
     }
 
     public function path(): string
     {
-        return $this->projectDir.'/'.self::FILE;
+        return $this->projectDir.'/'.$this->name;
     }
 
     public function list(): array
@@ -39,7 +43,7 @@ final class FileLogIngestKeyStore implements LogIngestKeyStore
         return $this->file->read();
     }
 
-    public function find(string $id): ?LogIngestKey
+    public function find(string $id): ?IngestKey
     {
         return $this->list()[$id] ?? null;
     }
@@ -47,12 +51,13 @@ final class FileLogIngestKeyStore implements LogIngestKeyStore
     public function authenticate(
         #[\SensitiveParameter] string $presented,
         \DateTimeImmutable $now,
-    ): ?LogIngestKey {
+    ): ?IngestKey {
         $hash = self::hash($presented);
-        if (preg_match(self::SECRET_PATTERN, $presented, $matches) !== 1) {
+        if (preg_match(self::SECRET_PATTERN, $presented, $matches) !== 1
+            || $matches[1] !== $this->prefix) {
             return null;
         }
-        $key = $this->find($matches[1]);
+        $key = $this->find($matches[2]);
         if ($key === null || !hash_equals($key->hash, $hash) || $key->isExpired($now)) {
             return null;
         }
@@ -85,12 +90,12 @@ final class FileLogIngestKeyStore implements LogIngestKeyStore
         ): array {
             $keys = $this->file->read();
             if (count($keys) >= self::MAX_KEYS) {
-                throw new \RuntimeException('Maximum number of log ingestion keys reached.');
+                throw new \RuntimeException('Maximum number of ingestion keys reached.');
             }
             $id = self::newId($keys);
             $random = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
-            $secret = self::PREFIX.$id.'_'.$random;
-            $key = new LogIngestKey(
+            $secret = $this->prefix.$id.'_'.$random;
+            $key = new IngestKey(
                 id: $id,
                 websiteToken: $websiteToken,
                 name: $name,
@@ -107,7 +112,7 @@ final class FileLogIngestKeyStore implements LogIngestKeyStore
 
     public function revoke(string $id): bool
     {
-        if (preg_match(LogIngestKeyYamlFile::ID_PATTERN, $id) !== 1) {
+        if (preg_match(IngestKeyYamlFile::ID_PATTERN, $id) !== 1) {
             return false;
         }
 
@@ -140,7 +145,7 @@ final class FileLogIngestKeyStore implements LogIngestKeyStore
         return $name;
     }
 
-    /** @param array<string, LogIngestKey> $existing */
+    /** @param array<string, IngestKey> $existing */
     private static function newId(array $existing): string
     {
         do {

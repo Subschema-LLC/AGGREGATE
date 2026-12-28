@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Features\TrafficClassification\LogIngestKeys;
 
+use App\Entities\TrafficClass\IngestKeyStore;
 use App\Entities\TrafficClass\LogIngestionAccess;
-use App\Entities\TrafficClass\LogIngestKeyStore;
 
 /**
  * Coordinates creating, listing, and revoking write-only per-website HTTPS
@@ -14,7 +14,7 @@ use App\Entities\TrafficClass\LogIngestKeyStore;
 final class LogIngestKeys
 {
     public function __construct(
-        private readonly LogIngestKeyStore $store,
+        private readonly IngestKeyStore $store,
         private readonly LogIngestionAccess $access,
     ) {
     }

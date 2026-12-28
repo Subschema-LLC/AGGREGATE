@@ -9,7 +9,7 @@ use App\Entities\TrafficClass\BotUserAgents;
 use App\Entities\TrafficClass\LogBatchStore;
 use App\Entities\TrafficClass\LogIngestionAccess;
 use App\Features\TrafficClassification\ReceiveLogBatch\ReceiveLogBatch;
-use App\Integrations\TrafficLogs\FileLogIngestKeyStore;
+use App\Integrations\TrafficLogs\FileIngestKeyStore;
 use App\Integrations\TrafficLogs\FrameworkLogIngestLimit;
 use App\Integrations\TrafficRanges\FileRangeStore;
 use App\Tests\Support\TestLogRequestRules;
@@ -23,7 +23,7 @@ use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 final class LogReceiveControllerTest extends TestCase
 {
     private string $projectDir;
-    private FileLogIngestKeyStore $keys;
+    private FileIngestKeyStore $keys;
     private string $secret;
     private InMemoryStorage $limits;
 
@@ -32,7 +32,7 @@ final class LogReceiveControllerTest extends TestCase
         $this->projectDir = sys_get_temp_dir().'/aggregate-log-ctrl-'.bin2hex(random_bytes(5));
         mkdir($this->projectDir.'/config/secrets', 0700, true);
         $this->limits = new InMemoryStorage();
-        $this->keys = new FileLogIngestKeyStore($this->projectDir);
+        $this->keys = new FileIngestKeyStore($this->projectDir);
         $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $this->secret = $this->keys->create('site-a', 'Worker', $now, $now->modify('+1 day'))['secret'];
     }
