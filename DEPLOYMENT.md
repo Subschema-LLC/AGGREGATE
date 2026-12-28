@@ -38,8 +38,9 @@ A signed release ZIP contains the production dependencies and compiled assets,
 so the server needs only PHP 8.2+ and a database: no terminal, Git, Composer or
 Node. These steps work with any hosting panel or web server that runs PHP.
 
-1. **Prepare the site.** Create the site in your hosting panel, choose PHP 8.2 or
-   newer for it, and create an empty MySQL 8.0+, MariaDB 10.6+, PostgreSQL 13+ or
+1. **Prepare the site.** Create the site in your hosting panel, choose PHP 8.3
+   for it (8.2 works, but the PHP project stops fixing it after December 31,
+   2026), and create an empty MySQL 8.0+, MariaDB 10.6+, PostgreSQL 13+ or
    [SQL Server 2017+](docs/DATABASE.md#microsoft-sql-server) database with a user
    that has full access to it. SQLite needs no database
    server and suits trying Aggregate out or small sites, but BI tools read the

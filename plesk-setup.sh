@@ -30,6 +30,12 @@ if [ "$PHP_MAJOR" -lt 8 ] || ([ "$PHP_MAJOR" -eq 8 ] && [ "$PHP_MINOR" -lt 2 ]);
     exit 1
 fi
 
+# Advice only: a version the PHP project stops fixing never stops the setup.
+PHP_WARNING=$(php -r 'require $argv[1]; echo App\Entities\PhpRuntime\PhpSecurityFixes::warning(PHP_VERSION, PHP_SAPI);' src/Entities/PhpRuntime/PhpSecurityFixes.php 2>/dev/null || true)
+if [ -n "$PHP_WARNING" ]; then
+    echo "WARNING: $PHP_WARNING"
+fi
+
 # Check if composer is available
 if ! command -v composer &> /dev/null; then
     echo "ERROR: Composer is not installed or not in PATH"

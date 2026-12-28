@@ -18,7 +18,8 @@ final class ConsentManager
     public const SUPPORTED = [
         'enabled', 'name', 'privacy_policy_url', 'precheck_categories',
         'respect_gpc', 'categories', 'privacy_requests', 'tracker_list',
-        'do_not_sell', 'terms_acceptance', ...self::KEYS,
+        'do_not_sell', 'terms_acceptance', ...ConsentListings::KEYS, ...ConsentRenewal::KEYS,
+        ...self::KEYS,
     ];
 
     /** @param array<string, mixed> $values */
@@ -53,6 +54,8 @@ final class ConsentManager
         }
         $result = ['enabled' => $enabled, 'name' => trim($name)];
         self::validateOptionalFields($settings, $result, $path);
+        $result += ConsentListings::validate($settings, $path);
+        $result += ConsentRenewal::validate($settings, $path);
 
         $appearance = ConsentManagerAppearance::validate($settings, $banner, $path);
 
@@ -179,7 +182,7 @@ final class ConsentManager
 
     /**
      * @param array<string, mixed>                        $validated
-     * @param list<array{name: string, category: string}> $tagManagerTags For the tracker list
+     * @param list<array{name: string, category: string}> $tagManagerTags For what is listed
      * @return array<string, mixed>
      */
     public static function toBrowserConfig(array $validated, array $tagManagerTags = []): array

@@ -30,7 +30,7 @@ Configuration has separate sources of truth:
 
 - **Environment files and server variables:** Symfony infrastructure — database connection, the optional [reporting database](#reporting-database) connection, message queue, app secret, and explicit proxy trust. Keep deployment values in untracked local files or server configuration.
 - **`config/aggregate.yaml`** (app-level, example committed): Analytics-specific settings — application branding, privacy measurement controls, internal traffic markers and sharing token, lifecycle policy, BigQuery sync, the [email service](#transactional-email) and sender, rate limit, JS namespace, dashboard toggle, and deployment-wide feature flags.
-- **`config/secrets/`** (untracked): Credentials Aggregate writes for itself, such as the BigQuery service account key and Google sign-in, the hashes of [reporting API tokens](REPORTING-API.md#tokens) in `api-tokens.yaml`, the [AI assistant sign-in](MCP.md#sign-in) state in `mcp-oauth.yaml`, and the [email service's credential](EMAIL.md) in `email.yaml`, readable only by the application's user and kept by updates.
+- **`config/secrets/`** (untracked): Credentials Aggregate writes for itself, such as the BigQuery service account key and Google sign-in, the hashes of [reporting API tokens](REPORTING-API.md#tokens) in `api-tokens.yaml` and of [MCP activity keys](MCP-ACTIVITY.md) in `mcp-activity-keys.yaml`, the [AI assistant sign-in](MCP.md#sign-in) state in `mcp-oauth.yaml`, and the [email service's credential](EMAIL.md) in `email.yaml`, readable only by the application's user and kept by updates.
 - **`config/goals.yaml`** (app-level, committed): Stable conversion-goal codes and whether each is enabled for anonymous collection. Customize them on the **Goals** page, with `app:config goals`, or in `config/goals.local.yaml` (see [conversion goals](#conversion-goals)).
 - **`config/navigation.yaml`** (app-level, committed): Main navigation labels, icons, and link targets. Customize it in `config/navigation.local.yaml`.
 - **`config/quick_search.yaml`** (app-level, committed): Dashboard quick-search synonyms and extra entries. Customize it in `config/quick_search.local.yaml`.
@@ -425,8 +425,9 @@ environments:
 - `analytics_archiving_enabled`: Aggregate older raw rows into private event/pageview, goal, and geography cells (default: `false`)
 - `analytics_archive_after_days`: Age at which completed raw data becomes eligible for archiving (default: `90`, range: `1`–`36500`)
 - `analytics_retention_enabled`: Enable irreversible raw-row and archive-cell deletion (default: `false`)
-- `analytics_anonymous_retention_days`: Anonymous raw-event retention (default: `365`, range: `1`–`36500`)
+- `analytics_anonymous_retention_days`: Anonymous raw-event retention, [MCP activity](MCP-ACTIVITY.md) included (default: `365`, range: `1`–`36500`)
 - `analytics_enhanced_retention_days`: Enhanced raw-event retention (default: `90`, range: `1`–`36500`)
+- `analytics_log_retention_days`: Raw rows imported from [access logs](LOG-INGESTION.md) (default: `90`, moved to fit inside the archive-after and archive periods when unset; range: `1`–`36500`)
 - `analytics_archive_retention_days`: Archived aggregate-cell retention (default: `730`, range: `1`–`36500`)
 - `analytics_maintenance_batch_size`: Raw rows processed per maintenance batch (default: `1000`, range: `100`–`10000`)
 - `DASHBOARD_ENABLED` (env var): Boot-time dashboard feature boundary for loading dashboard routes/services. Set `0` for API-only deploys.
@@ -503,7 +504,7 @@ Linux, and [Plesk](../PLESK-DEPLOYMENT.md#several-servers) on Plesk.
 | Role | Serves | Runs |
 | --- | --- | --- |
 | `all` (default) | Everything, as one server always has | The scheduled task, queue consumers, migrations |
-| `administration` | The dashboard and setup, the home page, the reporting API, MCP, branding, `/api/health` | Migrations, updates, the scheduled task; the only server that changes configuration |
+| `administration` | The dashboard and setup, the home page, the reporting API, MCP, [`/api/logs/receive`](LOG-INGESTION.md), [`/api/mcp/receive`](MCP-ACTIVITY.md), branding, `/api/health` | Migrations, updates, the scheduled task; the only server that changes configuration |
 | `collection` | `/api/receive`, the browser scripts, the organization-traffic pages, branding, `/api/health` | Nothing else |
 | `worker` | `/api/health` | Queue consumers (`messenger:consume`) |
 
@@ -753,7 +754,7 @@ An optional [JavaScript minification build](JS-BUILD.md) produces the tracker an
 
 ## Archiving and retention
 
-Administrators can edit the eleven lifecycle settings at `/dashboard/data-lifecycle`: the seven `analytics_*` settings below, the three record retention periods and the queue retention period. API-only deployments can manage the same keys in `config/aggregate.yaml`. Uppercase environment variables (for example, `ANALYTICS_RETENTION_ENABLED`) take precedence and lock the corresponding UI controls. Values are validated strictly. When archiving and retention are both enabled, each raw retention period must be at least `analytics_archive_after_days`. Whenever retention is enabled, archive retention must be at least the longer raw retention period so marked source rows cannot disappear from reporting early.
+Administrators can edit the twelve lifecycle settings at `/dashboard/data-lifecycle`: the eight `analytics_*` settings below, the three record retention periods and the queue retention period. API-only deployments can manage the same keys in `config/aggregate.yaml`. Uppercase environment variables (for example, `ANALYTICS_RETENTION_ENABLED`) take precedence and lock the corresponding UI controls. Values are validated strictly. When archiving and retention are both enabled, each raw retention period must be at least `analytics_archive_after_days`. Whenever retention is enabled, archive retention must be at least the longest raw retention period so marked source rows cannot disappear from reporting early.
 
 Maintenance runs outside the web process, once a day, from the server's one [scheduled task](SCHEDULED-TASKS.md) (`app:scheduler:run`, every five minutes). Both features are disabled by default; inspect a dry run before enabling irreversible deletion:
 
@@ -764,7 +765,7 @@ php bin/console app:analytics:maintain --dry-run
 php bin/console app:analytics:maintain
 ```
 
-Archiving creates private, unsuppressed aggregate cells and marks the source rows as archived; it does not itself delete raw rows. Retention deletes raw anonymous, raw enhanced, and archived aggregate data only after their configured periods. Queued and failed messages have their own period ([below](#queued-events)); backups, BI extracts, logs, and replicas need separate retention controls.
+Archiving creates private, unsuppressed aggregate cells and marks the source rows as archived; it does not itself delete raw rows. Retention deletes raw anonymous, raw enhanced, access-log, and archived aggregate data only after their configured periods. Queued and failed messages have their own period ([below](#queued-events)); backups, BI extracts, logs, and replicas need separate retention controls.
 
 ### Task and audit records
 
@@ -893,7 +894,11 @@ settings both use:
 ```yaml
 reporting_api_private_views: false   # may tokens read private (row-level) views?
 reporting_api_max_page_size: 10000   # largest limit a request may use, 1 to 1,000,000
+mcp_own_activity_website: ''         # website token that assistants' requests are counted under; empty: not counted
 ```
+
+The last one needs the `mcp_activity` feature flag; see
+[Count Aggregate's own MCP server](MCP-ACTIVITY.md#count-aggregates-own-mcp-server).
 
 Uppercase environment variables of the same names take precedence and lock the
 matching fields. Tokens are kept, hashed, in `config/secrets/api-tokens.yaml`,

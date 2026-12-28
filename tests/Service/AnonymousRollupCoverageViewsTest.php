@@ -28,8 +28,8 @@ final class AnonymousRollupCoverageViewsTest extends TestCase
     protected function setUp(): void
     {
         $this->db = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
-        $this->db->executeStatement('CREATE TABLE events (id INTEGER PRIMARY KEY, website_token TEXT, created_at TEXT, event_name TEXT, url TEXT, referrer TEXT, device_class TEXT, viewport_bucket TEXT, privacy_mode TEXT, archived_at TEXT, goal_event TEXT, geo_area TEXT)');
-        $this->db->executeStatement('CREATE TABLE analytics_archive_events (website_token TEXT, event_hour TEXT, event_name TEXT, page_path TEXT, referrer_channel TEXT, device_class TEXT, viewport_bucket TEXT, privacy_mode TEXT, event_count INTEGER)');
+        $this->db->executeStatement("CREATE TABLE events (id INTEGER PRIMARY KEY, website_token TEXT, created_at TEXT, event_name TEXT, url TEXT, referrer TEXT, device_class TEXT, viewport_bucket TEXT, privacy_mode TEXT, tracking_source TEXT DEFAULT 'tracker', archived_at TEXT, goal_event TEXT, geo_area TEXT)");
+        $this->db->executeStatement("CREATE TABLE analytics_archive_events (website_token TEXT, event_hour TEXT, event_name TEXT, page_path TEXT, referrer_channel TEXT, device_class TEXT, viewport_bucket TEXT, privacy_mode TEXT, tracking_source TEXT DEFAULT 'tracker', event_count INTEGER)");
         $this->db->executeStatement('CREATE TABLE analytics_archive_goals (website_token TEXT, event_day TEXT, goal_event TEXT, privacy_mode TEXT, event_count INTEGER)');
         $this->db->executeStatement('CREATE TABLE analytics_archive_geo_events (website_token TEXT, event_day TEXT, event_name TEXT, geo_area TEXT, privacy_mode TEXT, event_count INTEGER)');
         (new AnonymousBiViewManager($this->db))->regenerate(6, 25);
@@ -93,7 +93,7 @@ final class AnonymousRollupCoverageViewsTest extends TestCase
         self::assertSame(['bi_anonymous_daily_rollup_v1' => '50-90', 'bi_anonymous_daily_v1' => '10-50', 'bi_anonymous_events_v1' => '10-50'], self::sorted($bands));
         self::assertSame(0, (int) $this->db->fetchOne("SELECT COUNT(*) FROM bi_anonymous_coverage_v1 WHERE website_token = 'tiny-site'"));
         self::assertSame(1, (int) $this->db->fetchOne('SELECT COUNT(DISTINCT event_day) FROM bi_anonymous_coverage_v1'));
-        self::assertSame(['website_token', 'event_day', 'view_name', 'coverage_band'], array_keys($this->db->fetchAssociative('SELECT * FROM bi_anonymous_coverage_v1')));
+        self::assertSame(['website_token', 'event_day', 'view_name', 'coverage_band', 'tracking_source'], array_keys($this->db->fetchAssociative('SELECT * FROM bi_anonymous_coverage_v1')));
     }
 
     #[DataProvider('platforms')]

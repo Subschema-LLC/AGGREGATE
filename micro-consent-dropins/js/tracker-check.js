@@ -1,8 +1,9 @@
 /*! SPDX-License-Identifier: AGPL-3.0-only; see LICENSE in the source repository. CHECK by Subschema is not legal advice and does not guarantee compliance with any law; see DISCLAIMER.md. */
 // The tracker check: compares what this page has requested and stored with the
-// trackers and cookies in CHECK's settings, and prints the differences in the
-// console. consent-ui.js loads this file only when a tester opens the page with
-// ?check_trackers=<the website's value>, and hands over what it recorded.
+// trackers and cookies in the banner's settings, and prints the differences in
+// the console. CHECK (consent-ui.js) and Aggregate's hosted banner
+// (public/consent.js) both load this file, only when a tester opens the page
+// with ?check_trackers=<the website's value>, and hand over what they recorded.
 //
 // It sees one page, in one browser, with one consent choice. It is not a scan of
 // the website: HttpOnly cookies, other companies' cookies and anything inside
@@ -16,7 +17,7 @@
   // Vendor rules. tracker-rules.json is the source; this is its copy.
   // BEGIN tracker rules: generated from tracker-rules.json by scripts/sync-check-vendors.cjs. Edit tracker-rules.json, not this block.
   var vendorRules = {
-    "google-tag-manager": {"name":"Google Tag Manager","hosts":["www.googletagmanager.com/gtm.js","www.googletagmanager.com/ns.html","www.googletagmanager.com/a","www.googletagmanager.com/debug/","www.googletagmanager.com/static/","tagmanager.google.com","tagassistant.google.com","*/gtm.js?id=GTM-"],"cookies":[],"storage":[]},
+    "google-tag-manager": {"name":"Google Tag Manager","hosts":["www.googletagmanager.com/gtm.js","www.googletagmanager.com/ns.html","www.googletagmanager.com/a","www.googletagmanager.com/td?id=GTM-","www.googletagmanager.com/debug/","www.googletagmanager.com/static/","tagmanager.google.com","tagassistant.google.com","*/gtm.js?id=GTM-"],"cookies":["__TAG_ASSISTANT"],"storage":[]},
     "google-analytics": {"name":"Google Analytics","hosts":["www.googletagmanager.com/gtag/js?id=G-","www.googletagmanager.com/gtag/destination?id=G-","www.googletagmanager.com/gtag/js?id=GT-","google-analytics.com","analytics.google.com","stats.g.doubleclick.net","google.*/ads/ga-audiences","*/g/collect?tid=G-","*/gtag/js?id=G-"],"cookies":["_ga","_ga_*","_gid","_gat","_gat_*","_gac_*","_dc_gtm_*","FPID","FPLC","AMP_TOKEN","__utma","__utmb","__utmc","__utmt","__utmv","__utmz"],"storage":[]},
     "google-ads": {"name":"Google Ads","hosts":["www.googletagmanager.com/gtag/js?id=AW-","www.googletagmanager.com/gtag/destination?id=AW-","www.googletagmanager.com/gtag/js?id=GT-","www.googletagmanager.com/td?id=AW-","googleadservices.com","googleads.g.doubleclick.net","stats.g.doubleclick.net","td.doubleclick.net","pagead2.googlesyndication.com","google.*/pagead/","google.*/ccm/","google.*/rmkt/","google.*/ads/ga-audiences","*/gtag/js?id=AW-"],"cookies":["_gcl_*","_gac_gb_*","__gads","FPAU","FPGCL*","FPGSID"],"storage":["_gcl_*"]},
     "google-floodlight": {"name":"Google Floodlight","hosts":["www.googletagmanager.com/gtag/js?id=DC-","www.googletagmanager.com/gtag/destination?id=DC-","www.googletagmanager.com/td?id=DC-","ad.doubleclick.net","ade.googlesyndication.com","adservice.google.com","fls.doubleclick.net","pagead2.googlesyndication.com","google.*/ccm/"],"cookies":["_gcl_au","_gcl_dc","FPAU","FPGCLDC","FPGCLGS"],"storage":[]},
@@ -106,27 +107,45 @@
     var rule = vendorRules[id];
     return {id: id, name: rule.name, hosts: addresses(rule.hosts, true), cookies: names(rule.cookies), storage: names(rule.storage)};
   });
+  function slug(value) { return text(value).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
+  // By the vendor's name or its ID, however it is spaced: "Meta Pixel", meta_pixel.
   function vendorNamed(name) {
-    return vendors.filter(function (vendor) { return same(vendor.name, name); })[0] || null;
+    return vendors.filter(function (vendor) { return slug(name) !== '' && (slug(vendor.name) === slug(name) || vendor.id === slug(name)); })[0] || null;
+  }
+  // A tag manager tag's script address, which can hold {{variables}}: the vendor
+  // it belongs to, or else a rule for the address up to its first variable.
+  function vendorAt(source) {
+    try {
+      var address = new URL(source.replace(/\{\{[^}]*\}\}/g, ''));
+      return vendors.filter(function (vendor) { return vendor.hosts.some(function (rule) { return addressMatches(rule, address); }); })[0] || null;
+    } catch (error) { return null; }
+  }
+  function sourceRule(source) { return addressRule(source.split('{{')[0].split('?')[0]); }
+  // Categories that wait for nobody: necessary, and the tag manager's none.
+  function free(categories) { return categories.indexOf('necessary') !== -1 || categories.indexOf('none') !== -1; }
+  function label(entry) {
+    return entry.name + ' (' + entry.categories.map(function (category) { return category === 'none' ? 'no consent needed' : category; }).join(', ') + ')';
   }
 
   // What the settings list, ready to match: one entry per tracker name.
   function readList(settings, config, notes) {
     var entries = [];
-    function entry(name, vendorId, category) {
-      var vendor = vendors.filter(function (item) { return item.id === vendorId; })[0] || vendorNamed(name);
+    function entry(name, vendorId, category, source) {
+      var vendor = vendors.filter(function (item) { return item.id === vendorId; })[0] || (source && vendorAt(source)) || vendorNamed(name);
       var found = entries.filter(function (item) { return same(item.name, name); })[0];
       if (!found) {
         found = {name: text(name), vendorId: vendorId || '', vendor: vendor, categories: [], hosts: [], cookies: [], seen: []};
         entries.push(found);
       }
       if (found.categories.indexOf(category) === -1) found.categories.push(category);
+      var rule = source && !vendorAt(source) ? sourceRule(source) : null;
+      if (rule) found.hosts.push(rule);
       return found;
     }
-    list(config.trackers).forEach(function (row) { entry(row.name, row.vendor, row.category); });
-    list(config.externalTags).forEach(function (tag) { entry(tag.name, '', tag.category).tagId = tag.id; });
+    list(config.trackers).forEach(function (row) { entry(row.name, row.vendor, row.category, text(row.src)); });
+    list(config.externalTags).forEach(function (tag) { entry(tag.name, (vendorNamed(tag.id) || {}).id, tag.category).tagId = tag.id; });
     list(settings.match).slice(0, 100).forEach(function (row) {
-      var found = entries.filter(function (item) { return row && (same(item.name, row.tracker) || (item.vendorId && same(item.vendorId, row.tracker))); });
+      var found = entries.filter(function (item) { return row && (same(item.name, row.tracker) || (item.vendorId && same(item.vendorId, row.tracker)) || (item.tagId && same(item.tagId, row.tracker))); });
       if (!found.length) { notes.push('match names "' + plain(row && row.tracker) + '", which is not in the tracker list.'); return; }
       ['hosts', 'cookies'].forEach(function (key) {
         var values = list(row[key]).slice(0, 20), read = key === 'hosts' ? addresses(values) : names(values);
@@ -171,7 +190,7 @@
       } catch (error) { return []; }
     }
     // The script a write came from: the first address in its call stack that is
-    // not one of CHECK's own files.
+    // not one of the banner's own files.
     function writer(stack) {
       var found = String(stack).match(/(?:https?|blob):[^\s()]+/g) || [];
       for (var i = 0; i < found.length; i++) {
@@ -200,7 +219,7 @@
 
     // Why a category was not allowed at a time, or '' when it was allowed.
     function refusal(at, categories) {
-      if (at < evidence.startedAt) return 'before CHECK started';
+      if (at < evidence.startedAt) return 'before ' + evidence.name + ' started';
       var then = null, allowedEarlier = false;
       evidence.consent.forEach(function (entry) {
         if (entry.at > at) return;
@@ -214,7 +233,7 @@
     // For a finding with no category: only when it happened.
     function moment(at) {
       if (at === null) return 'already there';
-      if (at < evidence.startedAt) return 'before CHECK started';
+      if (at < evidence.startedAt) return 'before ' + evidence.name + ' started';
       var chosen = evidence.consent.some(function (entry) { return entry.at <= at && entry.chosen; });
       return chosen ? 'after a choice' : 'before a choice';
     }
@@ -235,7 +254,7 @@
       var declared = list(config.declaration).map(function (row) {
         return {name: row.name, category: row.category, patterns: names(String(row.name).split(','))};
       });
-      var counts = {site: 0, expected: 0, gtm: 0}, containers = [];
+      var counts = {site: 0, expected: 0, gtm: 0, old: 0}, containers = [];
       var unlisted = {}, tooEarly = {};
 
       function flag(group, key, item, when) {
@@ -245,11 +264,11 @@
       }
       function listed(entry, item) {
         entry.seen.push(item);
-        if (entry.categories.indexOf('necessary') !== -1 || item.at === null) return;
+        if (free(entry.categories) || item.at === null) return;
         var why = refusal(item.at, entry.categories);
         if (!why) return;
-        var google = entry.vendor && /^google-/.test(entry.vendor.id) && item.kind !== 'cookie' && why !== 'before CHECK started';
-        flag(tooEarly, entry.name + '|' + item.kind, {kind: item.kind, what: entry.name + ' (' + entry.categories.join(', ') + ')', detail: item.detail, at: item.at,
+        var google = entry.vendor && /^google-/.test(entry.vendor.id) && item.kind !== 'cookie' && item.at >= evidence.startedAt;
+        flag(tooEarly, entry.name + '|' + item.kind, {kind: item.kind, what: label(entry), detail: item.detail, at: item.at,
           note: google ? 'normal in Advanced Consent Mode, a fault in Basic' : ''}, why);
       }
       function checkOwn(address) {
@@ -257,16 +276,23 @@
         try { script = new URL(evidence.script); } catch (error) {}
         if (script && address.origin === script.origin && (address.pathname === script.pathname || /\/(subschema-check[^\/]*|consent-ui|tracker-check|consent-config)(\.min)?\.(js|css)$/.test(address.pathname))) return true;
         try { endpoint = window[config.aggregateNamespace] && window[config.aggregateNamespace].endpoint; } catch (error) {}
-        return [config.formspreeEndpoint, config.grantUrl, endpoint].some(function (value) {
+        // own: what the hosted banner's own server serves to the page.
+        return [config.formspreeEndpoint, config.grantUrl, endpoint].concat(list(banner.own)).some(function (value) {
           return typeof value === 'string' && value !== '' && address.href.indexOf(value) === 0;
         });
       }
       var gtm = vendors.filter(function (vendor) { return vendor.id === 'google-tag-manager'; })[0];
 
+      var previewing = stored.some(function (item) { return item.name === '__TAG_ASSISTANT'; });
+
       requests.forEach(function (request) {
         var address = request.address, item = {kind: request.kind, at: request.at, detail: show(address)};
         function hit(rules) { return rules.some(function (rule) { return addressMatches(rule, address); }); }
-        if (checkOwn(address)) return;
+        if (checkOwn(address)) {
+          // The tracker itself can be a tag manager tag, so it still counts as requested.
+          entries.forEach(function (entry) { if (hit(entry.hosts)) entry.seen.push(item); });
+          return;
+        }
         if (gtm && hit(gtm.hosts)) {
           counts.gtm++;
           var id = /^GTM-[A-Z0-9]+$/.exec(address.searchParams.get('id') || '');
@@ -280,7 +306,7 @@
         });
         if (owners.length) {
           // An address two listed vendors share is too early only if neither was allowed.
-          var allowed = owners.filter(function (entry) { return entry.categories.indexOf('necessary') !== -1 || !refusal(item.at, entry.categories); });
+          var allowed = owners.filter(function (entry) { return free(entry.categories) || !refusal(item.at, entry.categories); });
           if (allowed.length) allowed.forEach(function (entry) { entry.seen.push(item); });
           else owners.forEach(function (entry) { listed(entry, item); });
           return;
@@ -291,12 +317,17 @@
         if (host === here || host.slice(-here.length - 1) === '.' + here || hit(siteHosts)) { counts.site++; return; }
         if (hit(expected)) { counts.expected++; return; }
         item.what = 'unknown';
+        // An icon Tag Assistant's panel most likely loads. Not confirmed, so it is still reported.
+        if (previewing && host === 'fonts.gstatic.com' && address.pathname.indexOf('/s/i/googlematerialicons/') === 0) item.note = 'probably the Tag Assistant panel, which only GTM Preview shows';
         flag(unlisted, 'host|' + host, item, moment(item.at));
       });
 
       stored.forEach(function (item) {
-        var label = {cookie: 'cookie', local: 'local storage', session: 'session storage'}[item.kind], field = item.kind === 'cookie' ? 'cookies' : 'storage';
-        var row = {kind: label, at: item.at, detail: plain(item.name) + (item.by ? ', set by ' + plain(item.by.replace(/^https?:\/\//, '').replace(/[?#].*$/, '')) : '')};
+        // CHECK's own key from before its rename, left behind where the website names its own storageKey.
+        if (item.kind !== 'cookie' && /^micro_consent_v2(:|$)/.test(item.name)) { counts.old++; return; }
+        if (gtm && item.kind === 'cookie' && matchesName(gtm.cookies, item.name)) { counts.gtm++; return; }
+        var area = {cookie: 'cookie', local: 'local storage', session: 'session storage'}[item.kind], field = item.kind === 'cookie' ? 'cookies' : 'storage';
+        var row = {kind: area, at: item.at, detail: plain(item.name) + (item.by ? ', set by ' + plain(item.by.replace(/^https?:\/\//, '').replace(/[?#].*$/, '')) : '')};
         var declaration = declared.filter(function (entry) { return matchesName(entry.patterns, item.name); })[0];
         if (declaration) { listed({name: declaration.name, categories: [declaration.category], seen: []}, row); return; }
         var owners = entries.filter(function (entry) { return matchesName(entry.cookies, item.name) || (entry.vendor && matchesName(entry.vendor[field], item.name)); });
@@ -309,14 +340,15 @@
       var quiet = [], waiting = [], unchecked = [];
       entries.forEach(function (entry) {
         if (entry.seen.length) return;
-        var what = entry.name + ' (' + entry.categories.join(', ') + ')';
+        var what = label(entry);
         if (!entry.vendor && !entry.hosts.length && !entry.tagId) { unchecked.push(what); return; }
-        var allowed = entry.categories.some(function (category) { return category === 'necessary' || banner.state[category] === true; });
+        var allowed = free(entry.categories) || entry.categories.some(function (category) { return banner.state[category] === true; });
         (allowed ? quiet : waiting).push(what);
       });
       function rows(group) { return Object.keys(group).map(function (key) { group[key].key = key; return group[key]; }).sort(function (a, b) { return (a.at === null ? -1 : a.at) - (b.at === null ? -1 : b.at); }); }
       return {unlisted: rows(unlisted), tooEarly: rows(tooEarly), quiet: quiet, waiting: waiting, unchecked: unchecked, counts: counts,
-        containers: containers, notes: notes, banner: banner};
+        containers: containers, notes: notes, banner: banner,
+        seen: counts.gtm > 0 || entries.some(function (entry) { return entry.seen.length > 0; })};
     }
 
     // --- the report ---------------------------------------------------------------
@@ -335,10 +367,15 @@
       compareStored();
       var found = analyse(), latest = evidence.consent[evidence.consent.length - 1], lines = [];
       function section(title, items) { if (items.length) lines.push('', title, items.join('\n')); }
-      lines.push('CHECK tracker check: ' + plain(window.location.pathname) + ' ('
+      lines.push(evidence.name + ' tracker check: ' + plain(window.location.pathname) + ' ('
         + (found.banner.consentType === 'implicit_us' ? 'opt-out region' : 'opt-in region') + ', ' + (latest && latest.chosen ? 'choice made' : 'no choice made yet') + ')');
       lines.push(found.unlisted.length + ' unlisted, ' + found.tooEarly.length + ' listed but ran too early, '
         + (found.quiet.length + found.waiting.length) + ' listed but not requested');
+      // Says what was looked at, so a clean report can't read as a clean website.
+      if (!found.unlisted.length) {
+        lines.push('', (found.seen ? 'NO UNLISTED TRACKERS FOUND: everything seen is in the settings' : 'NO KNOWN TRACKERS FOUND: nothing the check looks for was seen')
+          + ' on this page, in this browser, with this consent choice.');
+      }
       section('UNLISTED', found.unlisted.map(function (row) { return describe(row); }));
       section('LISTED, RAN TOO EARLY', found.tooEarly.map(function (row) { return describe(row, true); }));
       section('LISTED, NOT REQUESTED', found.waiting.map(function (what) { return '  ' + plain(what) + ', waiting for consent, as expected'; })
@@ -348,8 +385,10 @@
       try { if (window.navigator.serviceWorker && window.navigator.serviceWorker.controller) found.notes.push('A service worker runs on this website. Requests it sends don\'t appear here.'); } catch (error) {}
       section('NOTES', found.notes.map(function (note) { return '  ' + note; }));
       lines.push('', 'NOT FLAGGED: ' + found.counts.site + ' of the site\'s own, ' + found.counts.expected + ' expected, ' + found.counts.gtm + ' Google Tag Manager'
-        + (found.containers.length ? ' (' + found.containers.join(', ') + ')' : ''));
+        + (found.containers.length ? ' (' + found.containers.join(', ') + ')' : '')
+        + (found.counts.old ? ', ' + found.counts.old + ' old CHECK key (micro_consent_v2)' : ''));
       lines.push('NOT CHECKED: HttpOnly cookies, other companies\' cookies, inside iframes, other pages. This is not a scan of the website.');
+      lines.push('Not seeing a tracker here does not guarantee there are none.');
       print('log', lines);
       found.unlisted.forEach(function (row) { told[row.key] = true; });
     }
@@ -359,7 +398,7 @@
       analyse().unlisted.forEach(function (row) {
         if (told[row.key]) return;
         told[row.key] = true;
-        print('warn', ['CHECK tracker check, new and unlisted:' + describe(row).slice(1)]);
+        print('warn', [evidence.name + ' tracker check, new and unlisted:' + describe(row).slice(1)]);
       });
     }
     function reportSoon() {

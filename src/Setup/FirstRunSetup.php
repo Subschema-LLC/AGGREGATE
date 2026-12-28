@@ -16,8 +16,8 @@ namespace App\Setup;
  *     .env.local with a newly generated APP_SECRET;
  *  4. hand over to /install in the same browser to create the administrator.
  *
- * Keep this class free of dependencies other than SetupCode, and never let it
- * write anything before the setup code has been verified.
+ * Keep this class free of dependencies other than the classes config/setup.php
+ * loads, and never let it write anything before the setup code is verified.
  */
 final class FirstRunSetup
 {
@@ -125,10 +125,10 @@ final class FirstRunSetup
     {
         $checks = [];
         $requirements = $this->releaseRequirements();
-
         $minimum = $requirements['php'];
+        $ending = \App\Entities\PhpRuntime\PhpSecurityFixes::warning(PHP_VERSION, PHP_SAPI);
         $checks[] = version_compare(PHP_VERSION, $minimum, '>=')
-            ? ['label' => 'PHP version', 'status' => 'ok', 'detail' => 'PHP '.PHP_VERSION.' ('.$minimum.' or newer supported).']
+            ? ['label' => 'PHP version', 'status' => $ending === null ? 'ok' : 'warn', 'detail' => $ending ?? 'PHP '.PHP_VERSION.' ('.$minimum.' or newer supported).']
             : ['label' => 'PHP version', 'status' => 'fail', 'detail' => 'PHP '.PHP_VERSION.' is too old; '.$minimum.' or newer is needed. Choose a newer PHP version for this site in your hosting panel\'s PHP settings, or ask your hosting provider.'];
 
         $missing = array_values(array_filter($requirements['extensions'], static fn (string $name): bool => !extension_loaded($name)));

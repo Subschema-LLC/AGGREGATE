@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Configuration;
 
+use App\Entities\ConsentBanner\BannerHistory;
 use App\Entity\User;
 use App\Kernel;
 use App\Repository\UserRepository;
@@ -14,6 +15,7 @@ use App\Service\Operations\AdminAudit;
 use App\Service\SiteScriptConfig;
 use App\Service\WebsiteConfigManager;
 use App\Service\WebsiteScopeCatalog;
+use App\Tests\Support\MemoryBannerHistory;
 use App\Tests\Support\RecordingAdminAudit;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -146,6 +148,43 @@ final class DashboardPermissionsRoutesTest extends TestCase
         self::assertSame(403, $browser->getResponse()->getStatusCode());
     }
 
+    public function testPastBannersShowOnlyTheWebsitesAUserCanUse(): void
+    {
+        $history = MemoryBannerHistory::shared(reset: true);
+        $history->add(MemoryBannerHistory::banner('Shop A first', $this->siteA), new \DateTimeImmutable('2026-12-01 10:00:00 UTC'));
+        $history->add(MemoryBannerHistory::banner('Shop B only', $this->siteB), new \DateTimeImmutable('2026-12-01 10:00:00 UTC'));
+        $history->add(MemoryBannerHistory::banner('Shop A second', $this->siteA), new \DateTimeImmutable('2026-12-05 12:00:00 UTC'));
+        DashboardPermissionsTestUserProvider::$access = ['permission_groups' => ['editors']];
+        $browser = $this->browser();
+        $path = '/dashboard/consent-manager/history';
+        $links = static fn (Crawler $page): array => $page->filter('table tbody a[target="_blank"]')->each(static fn (Crawler $link): string => (string) $link->attr('href'));
+
+        $page = $browser->request('GET', $path);
+        self::assertSame(200, $browser->getResponse()->getStatusCode());
+        self::assertSame(['Shop A'], $page->filter('#banner-history-site option')->each(static fn (Crawler $option): string => $option->text()));
+        self::assertSame([$path.'/'.$this->siteA.'/3', $path.'/'.$this->siteA.'/1'], $links($page));
+        self::assertStringContainsString('history starts on 2026-12-01 10:00 UTC', $page->text());
+        self::assertSame([$path.'/'.$this->siteA.'/1'], $links($browser->request('GET', $path, ['site' => $this->siteA, 'on' => '2026-12-03'])));
+        self::assertStringContainsString('No banner is kept for 2026-11-01', $browser->request('GET', $path, ['on' => '2026-11-01'])->text());
+        self::assertCount(1, $browser->request('GET', $path, ['on' => 'soon'])->filter('#banner-history-on-error'));
+
+        $browser->request('GET', $path.'/'.$this->siteA.'/1');
+        self::assertSame(200, $browser->getResponse()->getStatusCode());
+        self::assertStringContainsString('"title":"Shop A first"', (string) $browser->getResponse()->getContent());
+        self::assertStringStartsWith('sandbox allow-scripts allow-forms; ', (string) $browser->getResponse()->headers->get('Content-Security-Policy'));
+        $browser->request('GET', $path.'/'.$this->siteA.'/1', ['download' => '1']);
+        self::assertSame('attachment; filename="consent-banner-1-2026-12-01.html"', $browser->getResponse()->headers->get('Content-Disposition'));
+
+        foreach ([$path.'?site='.$this->siteB, $path.'/'.$this->siteB.'/2', $path.'/'.$this->siteA.'/2', $path.'/'.$this->siteA.'/99'] as $refused) {
+            $browser->request('GET', $refused);
+            self::assertSame(404, $browser->getResponse()->getStatusCode(), $refused);
+        }
+
+        DashboardPermissionsTestUserProvider::$access = ['websites' => ['all' => true], 'pages' => ['tag_manager' => 'edit']];
+        $browser->request('GET', $path.'/'.$this->siteA.'/1');
+        self::assertSame(403, $browser->getResponse()->getStatusCode(), 'without the Consent manager page');
+    }
+
     public function testTheProfileListsEachGrantAndWhereItComesFrom(): void
     {
         DashboardPermissionsTestUserProvider::$access = ['permission_groups' => ['editors'], 'websites' => ['sites' => ['token-b']], 'pages' => ['consent_manager' => 'edit']];
@@ -261,6 +300,7 @@ final class DashboardPermissionsRoutesTestKernel extends Kernel implements Compi
     {
         $container->setDefinition('security.user.provider.concrete.app_user_provider', new Definition(DashboardPermissionsTestUserProvider::class));
         $container->setDefinition(AdminAudit::class, new Definition(RecordingAdminAudit::class));
+        $container->setDefinition(BannerHistory::class, (new Definition(MemoryBannerHistory::class))->setFactory([MemoryBannerHistory::class, 'shared']));
         foreach ([AggregateConfigLoader::class, WebsiteConfigManager::class, BrandingLogoManager::class, SiteScriptConfig::class, WebsiteScopeCatalog::class, PermissionGroupCatalog::class] as $service) {
             $container->getDefinition($service)->setArgument('$projectDir', $this->temporaryDirectory);
         }

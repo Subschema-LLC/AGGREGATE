@@ -449,6 +449,61 @@ E2E::step('reporting views return the expected cells', static function () use ($
     E2E::$summary['views'] = count($names);
 });
 
+E2E::step('each consent banner served is kept with its date, found by day and written to a file', static function () use ($root, $browser, $base, $token): void {
+    $siteId = App\Service\SiteScriptConfig::idForToken($token);
+    $file = $root.'/config/tag-manager/sites/'.$siteId.'.yaml';
+    $original = is_file($file) ? (string) file_get_contents($file) : null;
+    $key = 'gsk_'.str_repeat('ab', 20);
+    $db = connection($root);
+    $count = static fn (): int => (int) $db->fetchOne("SELECT COUNT(*) FROM consent_banner_history WHERE banner = 'builtin'");
+    // The copy is kept after the response is sent, so it can arrive a moment later.
+    $serve = static function (string $query, int $expected) use ($base, $siteId, $count): string {
+        $script = (string) file_get_contents($base.'/cmp-lite/sites/'.$siteId.'/consent.js'.$query);
+        for ($attempt = 0; $attempt < 50 && $count() < $expected; ++$attempt) {
+            usleep(100000);
+        }
+        E2E::check($count() === $expected, sprintf('%d banner versions are kept, expected %d.', $count(), $expected));
+
+        return $script;
+    };
+    $save = static function (array $settings) use ($file): void {
+        @mkdir(dirname($file), 0770, true);
+        file_put_contents($file, Yaml::dump(['consent_manager' => $settings], 6));
+    };
+    try {
+        // Edited by hand, as an operator may, so nothing tells the application it changed.
+        $save(['enabled' => true, 'name' => 'E2E', 'text' => ['title' => 'Première version ’1’'], 'privacy_requests' => ['enabled' => true, 'grant_url' => 'https://grant.example', 'site_key' => $key]]);
+        E2E::check(str_contains($serve('?min=1', 1), $key), 'The banner was not served with its form.');
+        $serve('', 1);
+        $save(['enabled' => true, 'name' => 'E2E', 'text' => ['title' => 'Second version']]);
+        $serve('?min=1', 2);
+        $save(['enabled' => false]);
+        $serve('?min=1', 3);
+    } finally {
+        $original === null ? @unlink($file) : file_put_contents($file, $original);
+    }
+
+    $all = json_decode(console($root, ['app:consent:history', $siteId, '--json']), true);
+    E2E::check(array_column($all, 'off') === [true, false, false] && $all[0]['served_until'] === null && $all[2]['served_until'] === $all[1]['first_served'], 'History: '.json_encode($all));
+    $today = json_decode(console($root, ['app:consent:history', $siteId, '--on='.gmdate('Y-m-d', strtotime($all[2]['first_served'])), '--json']), true);
+    E2E::check(in_array($all[2]['id'], array_column($today, 'id'), true), 'By day: '.json_encode($today));
+    E2E::check(json_decode(console($root, ['app:consent:history', $siteId, '--on=2020-01-01', '--json']), true) === [], 'A day before the history has a banner.');
+    $page = $root.'/var/e2e-banner.html';
+    console($root, ['app:consent:history', $siteId, '--id='.$all[2]['id'], '--output='.$page]);
+    $html = (string) file_get_contents($page);
+    E2E::check(str_contains($html, 'Premi\\u00e8re version \\u20191\\u2019') && str_contains($html, 'requestSending') && strlen($html) > 65536, 'The page does not hold the first banner.');
+    $stored = json_encode([$db->fetchAllAssociative('SELECT * FROM consent_banner_history'), $db->fetchAllAssociative('SELECT * FROM consent_banner_scripts')]);
+    E2E::check(!str_contains($html.$stored, $key), 'The form’s service key was kept.');
+
+    $listed = $browser->request('GET', $base.'/dashboard/consent-manager/history?'.http_build_query(['site' => $siteId, 'on' => gmdate('Y-m-d', strtotime($all[2]['first_served']))]));
+    $views = $listed->filter('table tbody a[target="_blank"]')->each(static fn ($link): string => (string) $link->attr('href'));
+    $first = '/dashboard/consent-manager/history/'.$siteId.'/'.$all[2]['id'];
+    E2E::check(in_array($first, $views, true), 'The Past banners page: '.json_encode($views).' '.pageProblem($browser));
+    $browser->request('GET', $base.$first);
+    $shown = $browser->getInternalResponse();
+    E2E::check($shown->getStatusCode() === 200 && str_contains($shown->getContent(), 'Premi\\u00e8re version') && str_starts_with((string) $shown->getHeader('content-security-policy'), 'sandbox allow-scripts'), 'The past banner page: '.$shown->getStatusCode().' '.$shown->getHeader('content-security-policy'));
+});
+
 E2E::step('BigQuery dry run exports every syncable view with its schema', static function () use ($root): void {
     // Reads each view the way a sync would, converting values to BigQuery
     // types on this engine, without credentials or uploads.

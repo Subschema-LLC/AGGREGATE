@@ -36,6 +36,12 @@ fi
 
 echo -e "${GREEN}✓ PHP $PHP_VERSION detected${NC}"
 
+# Advice only: a version the PHP project stops fixing never stops the installation.
+PHP_WARNING=$(php -r 'require $argv[1]; echo App\Entities\PhpRuntime\PhpSecurityFixes::warning(PHP_VERSION, PHP_SAPI);' src/Entities/PhpRuntime/PhpSecurityFixes.php 2>/dev/null || true)
+if [ -n "$PHP_WARNING" ]; then
+    echo -e "${YELLOW}Warning: $PHP_WARNING${NC}"
+fi
+
 # Check required PHP extensions
 echo ""
 echo "Checking required PHP extensions..."

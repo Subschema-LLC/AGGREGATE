@@ -58,6 +58,26 @@ final class DashboardSecurityHeadersSubscriberTest extends TestCase
         self::assertFalse($response->headers->has('Strict-Transport-Security'));
     }
 
+    public function testASandboxedPageGetsItsOwnPolicyAndKeepsTheOtherHeaders(): void
+    {
+        $subscriber = new DashboardSecurityHeadersSubscriber();
+        $kernel = $this->createStub(HttpKernelInterface::class);
+        $request = Request::create('https://analytics.example.test/dashboard/consent-manager/history/site/1');
+        $response = new Response('<html></html>');
+
+        $subscriber->onRequest(new RequestEvent($kernel, $request, HttpKernelInterface::MAIN_REQUEST));
+        DashboardSecurityHeadersSubscriber::sandbox($request, "default-src 'none'; script-src 'unsafe-inline'");
+        $subscriber->onResponse(new ResponseEvent($kernel, $request, HttpKernelInterface::MAIN_REQUEST, $response));
+
+        self::assertSame(
+            "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline'; frame-ancestors 'none'",
+            $response->headers->get('Content-Security-Policy'),
+            'without allow-same-origin the page has no access to the dashboard',
+        );
+        self::assertSame('DENY', $response->headers->get('X-Frame-Options'));
+        self::assertSame('nosniff', $response->headers->get('X-Content-Type-Options'));
+    }
+
     public function testAnAllowedFormActionOriginJoinsSelfOnThatResponseOnly(): void
     {
         $subscriber = new DashboardSecurityHeadersSubscriber();

@@ -9,103 +9,19 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const vm = require('node:vm');
+const {page, part} = require('./support/tracker-check-page.cjs');
 const {sync, validateRules} = require('../../scripts/sync-check-vendors.cjs');
 const {build, TRACKER_CHECK_DECLARATION} = require('../../scripts/build-check.cjs');
 
 const base = path.join(__dirname, '../..');
 const drop = path.join(base, 'micro-consent-dropins');
 const bannerSource = fs.readFileSync(path.join(drop, 'js/consent-ui.js'), 'utf8');
-const checkSource = fs.readFileSync(path.join(drop, 'js/tracker-check.js'), 'utf8');
 const rules = JSON.parse(fs.readFileSync(path.join(drop, 'tracker-rules.json'), 'utf8'));
 const vendors = JSON.parse(fs.readFileSync(path.join(drop, 'vendors.json'), 'utf8')).vendors;
 
 const FB = 'https://connect.facebook.net/en_US/fbevents.js';
 const GA = 'https://www.googletagmanager.com/gtag/js?id=G-ABC123';
 const ADS = 'https://www.googletagmanager.com/gtag/js?id=AW-999';
-
-function page(options = {}) {
-  const logs = [], loaded = [], timers = new Map(), listeners = {}, entries = [], observers = [];
-  const session = options.session || new Map();
-  let clock = 100, timerId = 0;
-  const target = () => ({addEventListener() {}, removeEventListener() {}, dispatchEvent: () => true});
-
-  class Storage {
-    constructor(values) { Object.defineProperty(this, 'values', {value: values, enumerable: false}); for (const key of values.keys()) this.show(key); }
-    show(key) { Object.defineProperty(this, key, {configurable: true, enumerable: true, get: () => this.values.get(key)}); }
-    getItem(key) { return this.values.has(key) ? this.values.get(key) : null; }
-    setItem(key, value) { this.values.set(key, String(value)); this.show(key); }
-    removeItem(key) { this.values.delete(key); delete this[key]; }
-  }
-  const jar = new Map(Object.entries(options.cookies || {}));
-  class Document {
-    get cookie() { return [...jar].map(([name, value]) => name + '=' + value).join('; '); }
-    set cookie(text) { const [name, value] = text.split(';')[0].split('='); if (/max-age=0/i.test(text)) jar.delete(name); else jar.set(name, value); }
-  }
-  const element = (tag) => {
-    const node = {...target(), tagName: tag.toUpperCase(), attributes: {}, children: [], style: {setProperty() {}, removeProperty() {}}, hidden: false,
-      appendChild(child) { node.children.push(child); child.parentNode = node; if (child.tagName === 'SCRIPT') loaded.push(child); return child; },
-      removeChild() {}, setAttribute(name, value) { node.attributes[name] = String(value); if (name === 'src') node.src = value; }, getAttribute: (name) => node.attributes[name] ?? null,
-      removeAttribute() {}, contains: () => false, focus() {}, querySelectorAll: () => [], showModal() {}, close() {}};
-    return node;
-  };
-  const document = Object.assign(Object.create(Document.prototype), target(), {
-    readyState: 'complete', createElement: element, head: element('head'), body: element('body'),
-    querySelectorAll: () => [], querySelector: () => null, getElementById: () => null, getElementsByTagName: () => [],
-    currentScript: {src: 'https://www.shop.example/js/consent-ui.js', getAttribute: (name) => name === 'data-subschema-check-mode' && options.mode ? options.mode : null}
-  });
-  const search = options.search === undefined ? '?check_trackers=demo-1' : options.search;
-  const window = {
-    document, Document, Storage, URL, console: {}, navigator: {}, innerWidth: 1200,
-    location: {hostname: 'www.shop.example', pathname: '/pricing', search, hash: '', href: 'https://www.shop.example/pricing' + search, origin: 'https://www.shop.example', protocol: 'https:'},
-    localStorage: new Storage(new Map(Object.entries(options.local || {}))), sessionStorage: new Storage(session),
-    performance: {now: () => clock},
-    setTimeout(fn, delay) { timers.set(++timerId, {fn, at: clock + (delay || 0)}); return timerId; }, clearTimeout: (id) => timers.delete(id),
-    setInterval(fn, delay) { timers.set(++timerId, {fn, at: clock + delay, every: delay}); return timerId; },
-    addEventListener(type, fn) { (listeners[type] ||= []).push(fn); }, removeEventListener() {}, dispatchEvent: () => true,
-    CustomEvent: class { constructor(type, init) { this.type = type; Object.assign(this, init); } },
-    PerformanceObserver: class {
-      constructor(callback) { this.callback = callback; }
-      observe(settings) {
-        observers.push(this);
-        assert.equal(JSON.stringify(settings), JSON.stringify({type: 'resource', buffered: true}));
-        if (entries.length) this.callback({getEntries: () => entries.slice(0, 250)}, this, {droppedEntriesCount: Math.max(0, entries.length - 250)});
-      }
-    }
-  };
-  for (const level of ['log', 'info', 'warn', 'error']) window.console[level] = (...parts) => logs.push([level, ...parts]);
-  window.window = window;
-  if (options.config !== null) window.SubschemaCheckConfig = {trackerCheck: {value: 'demo-1'}, ...options.config};
-  const context = vm.createContext(window);
-  const app = {
-    window, logs, loaded, session, jar, document, context,
-    request(name, initiatorType = 'script', at = clock) {
-      entries.push({name, initiatorType, startTime: at});
-      for (const observer of observers) observer.callback({getEntries: () => entries.slice(-1)}, observer);
-    },
-    wait(time) {
-      const until = clock + time;
-      for (;;) {
-        const next = [...timers].filter(([, timer]) => timer.at <= until).sort((a, b) => a[1].at - b[1].at)[0];
-        if (!next) break;
-        clock = Math.max(clock, next[1].at);
-        if (next[1].every) next[1].at += next[1].every; else timers.delete(next[0]);
-        next[1].fn();
-      }
-      clock = until;
-    },
-    run: (source, filename) => vm.runInContext(source, context, {filename: filename || 'https://www.shop.example/js/inline.js'}),
-    start() { app.run(bannerSource, 'https://www.shop.example/js/consent-ui.js'); app.arrive(); return app; },
-    // The checker file arrives, when the banner asked for it.
-    arrive() { if (loaded.length) app.run(checkSource, loaded[0].src); },
-    said: () => logs.map((entry) => entry.slice(1).join(' ')),
-    report() { app.wait(4000); const all = logs.filter((entry) => entry[0] === 'log' && String(entry[2]).startsWith('CHECK tracker check')); return all.length ? all[all.length - 1][2] : null; },
-    gtm(command, value) { window.subschemaCheckQueue.push([command, value, {source: 'gtm'}]); app.arrive(); }
-  };
-  (options.before || []).forEach(([name, type]) => app.request(name, type, 20));
-  return app;
-}
-const part = (report, title) => { const at = report.indexOf('\n' + title + '\n'); return at === -1 ? '' : report.slice(at + title.length + 2).split('\n\n')[0]; };
 
 test('nothing runs without the parameter: no wrapped setter, second file, stored key or console line', () => {
   const app = page({search: '?email=someone@example.test'});
@@ -169,7 +85,7 @@ test('GTM sends its settings as a command, before its config, and they win over 
 
   const none = page({mode: 'gtm', config: null}).start();
   none.gtm('config', settings);
-  assert.ok(none.said().some((line) => /off for this website: no value is set/.test(line)));
+  assert.ok(none.said().some((line) => /off for this website: no value is set/.test(line)), none.said().join());
 
   const silent = page({mode: 'gtm', config: null}).start();
   silent.wait(5000);
@@ -378,9 +294,44 @@ function pinnedTerser() {
 }
 
 test('visitors download under 4 KB for the check, and none of the checker', {skip: !pinnedTerser() && 'the pinned Terser is not installed (npm ci --ignore-scripts)'}, async (t) => {
-  const start = bannerSource.indexOf('  var trackerCheck = (function'), end = bannerSource.indexOf('\n  })();', start);
+  const start = bannerSource.indexOf('  function trackerCheckSwitch('), end = bannerSource.indexOf('  // END tracker check switch', start);
   assert.ok(start !== -1 && end > start);
-  const {code} = await pinnedTerser().minify('(function () {' + bannerSource.slice(start, end) + '\n  })(); use(trackerCheck); })();', {compress: true, mangle: true, ecma: 2018});
+  const {code} = await pinnedTerser().minify('(function () {' + bannerSource.slice(start, end) + '\n  use(trackerCheckSwitch(banner)); })();', {compress: true, mangle: true, ecma: 2018});
   t.diagnostic('the switch is ' + code.length + ' bytes minified');
   assert.ok(code.length < 4096, code.length + ' bytes');
+});
+
+test('a clean report says what it saw, and every report says that is no guarantee', () => {
+  const nothing = page().start().report();
+  assert.match(nothing, /\nNO KNOWN TRACKERS FOUND: nothing the check looks for was seen on this page, in this browser, with this consent choice\.\n/);
+  const listed = page({config: {trackers: [{vendor: 'meta-pixel'}]}}).start();
+  listed.window.SubschemaCheck.setConsent({marketing: true}); listed.wait(5); listed.request(FB);
+  assert.match(listed.report(), /\nNO UNLISTED TRACKERS FOUND: everything seen is in the settings on this page/);
+  const flagged = page({before: [[FB, 'script']]}).start().report();
+  assert.doesNotMatch(flagged, /NO (KNOWN|UNLISTED) TRACKERS/);
+  for (const report of [nothing, listed.report(), flagged]) assert.match(report, /\nNot seeing a tracker here does not guarantee there are none\.$/);
+});
+
+test('check_trackers after the # starts nothing and says where it belongs', () => {
+  const app = page({search: ''}); app.window.location.hash = '#subschema-check-do-not-sell&check_trackers=demo-1';
+  app.start(); app.wait(6000);
+  assert.equal(app.loaded.length, 0); assert.equal(app.session.size, 0);
+  assert.equal(app.said().length, 1);
+  assert.match(app.said()[0], /no effect after the # in the address\. Put \?check_trackers=<value> before the #/);
+});
+
+test('GTM Preview’s own cookie and request, and CHECK’s old key, are counted and not flagged', () => {
+  const ICON = 'https://fonts.gstatic.com/s/i/googlematerialicons/x/v1/24px.svg';
+  const app = page({config: {storageKey: 'check_consent'}, cookies: {__TAG_ASSISTANT: '1'}, local: {micro_consent_v2: '{}', 'micro_consent_v2:region': 'us'}}).start();
+  app.request('https://www.googletagmanager.com/td?id=GTM-NQ7ZTWH9&v=3', 'img');
+  app.request(ICON, 'img');
+  const report = app.report();
+  assert.deepEqual(part(report, 'UNLISTED').split('\n').map((line) => line.trim()), [
+    'img: fonts.gstatic.com/s/i/googlematerialicons/x/v1/24px.svg, before a choice. probably the Tag Assistant panel, which only GTM Preview shows'
+  ], 'the icon is not confirmed as Google’s own, so it stays in the report');
+  assert.match(report, /2 Google Tag Manager \(GTM-NQ7ZTWH9\), 2 old CHECK key \(micro_consent_v2\)/);
+  const visitor = page().start(); visitor.request(ICON, 'img');
+  assert.doesNotMatch(visitor.report(), /Tag Assistant/);
+  const ads = page().start(); ads.request('https://www.googletagmanager.com/td?id=AW-999', 'img');
+  assert.match(part(ads.report(), 'UNLISTED'), /Google Ads/, 'the same address for another product is still flagged');
 });

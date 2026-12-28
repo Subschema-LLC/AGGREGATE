@@ -13,7 +13,7 @@ final class ConsentBrowserConfig
     /**
      * @param array<string, mixed>                        $validated
      * @param list<array{name: string, category: string}> $tagManagerTags The enabled tag
-     *     manager tags, which only the tracker list view uses
+     *     manager tags, which only the tracker list view and the tracker check use
      * @return array<string, mixed>
      */
     public static function toBrowserConfig(array $validated, array $tagManagerTags = []): array
@@ -61,6 +61,8 @@ final class ConsentBrowserConfig
         if ($terms !== null) {
             $browser['termsAcceptance'] = $terms;
         }
+        $browser += ConsentListings::toBrowserConfig($validated, $tagManagerTags);
+        $browser += ConsentRenewal::toBrowserConfig($validated);
         if (array_key_exists('regions', $validated)) {
             $browser['regions'] = self::browserRegions($validated['regions']);
         }

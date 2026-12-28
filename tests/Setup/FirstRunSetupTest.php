@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Setup;
 
+use App\Entities\PhpRuntime\PhpSecurityFixes;
 use App\Service\AppBranding;
 use App\Service\PersistentConnectionMiddleware;
 use App\Service\PhpRequirementResolver;
@@ -115,6 +116,21 @@ final class FirstRunSetupTest extends TestCase
         self::assertTrue($handled);
         self::assertSame(['status' => 'setup_required', 'message' => 'This installation has not been set up yet.'], json_decode($output, true));
         self::assertFileDoesNotExist($this->project.'/'.SetupCode::FILE);
+    }
+
+    public function testAnEndingPhpVersionIsAWarningThatDoesNotBlockSetup(): void
+    {
+        $server = $this->server();
+        $check = array_column((new FirstRunSetup($this->project, $server))->checks(), null, 'label')['PHP version'];
+        // Null unless the tests run on that version, which the CI workflow does.
+        $warning = PhpSecurityFixes::warning(\PHP_VERSION, \PHP_SAPI);
+
+        self::assertSame($warning === null ? 'ok' : 'warn', $check['status']);
+        self::assertStringContainsString($warning ?? 'or newer supported', $check['detail']);
+        $page = $this->handle($server);
+        self::assertStringContainsString(htmlspecialchars($check['detail'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), $page);
+        self::assertStringContainsString('The server is ready.', $page);
+        self::assertStringNotContainsString('<fieldset disabled>', $page);
     }
 
     public function testAWebRootThatExposesTheApplicationBlocksSetupWithoutCreatingACode(): void
@@ -376,16 +392,18 @@ final class FirstRunSetupTest extends TestCase
 
     /**
      * public/index.php loads the setup page before Composer's autoloader, so its
-     * classes may use only PHP itself and each other. PHPUnit's autoloader would
-     * hide a violation from every other test here.
+     * classes may use only PHP itself, each other and the entity that
+     * config/setup.php loads with them. PHPUnit's autoloader would hide a
+     * violation from every other test here.
      */
-    public function testTheSetupPageUsesNoClassOutsideItsOwnNamespace(): void
+    public function testTheSetupPageUsesOnlyClassesItsGateLoads(): void
     {
+        self::assertStringContainsString("'Entities/PhpRuntime/PhpSecurityFixes'", (string) file_get_contents(dirname(__DIR__, 2).'/config/setup.php'));
         // PHP resolves an attribute's class only when it is read through
         // reflection, which the container does and the setup page does not.
         $attributesOnly = ['Symfony\\Component\\DependencyInjection\\Attribute\\Autowire'];
-        foreach (['FirstRunSetup', 'SetupCode'] as $class) {
-            $path = dirname(__DIR__, 2).'/src/Setup/'.$class.'.php';
+        foreach (['Setup/FirstRunSetup', 'Setup/SetupCode', 'Entities/PhpRuntime/PhpSecurityFixes'] as $class) {
+            $path = dirname(__DIR__, 2).'/src/'.$class.'.php';
             foreach (\PhpToken::tokenize((string) file_get_contents($path)) as $token) {
                 if (!$token->is([T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED])) {
                     continue;
@@ -393,6 +411,7 @@ final class FirstRunSetupTest extends TestCase
                 $name = ltrim($token->text, '\\');
                 self::assertTrue(
                     !str_contains($name, '\\') || $name === 'App\\Setup' || str_starts_with($name, 'App\\Setup\\')
+                        || $name === 'App\\Entities\\PhpRuntime' || $name === PhpSecurityFixes::class
                         || in_array($name, $attributesOnly, true),
                     sprintf('%s.php line %d uses %s, which is not loaded before Composer.', $class, $token->line, $token->text),
                 );

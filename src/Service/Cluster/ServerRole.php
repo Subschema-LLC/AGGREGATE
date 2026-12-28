@@ -14,8 +14,8 @@ use Symfony\Component\Yaml\Yaml;
  *
  *  - all (the default): everything, as one server always has;
  *  - administration: the dashboard, setup, updates, the scheduled task, the
- *    reporting API and the MCP server; the only server that writes
- *    configuration or runs migrations;
+ *    reporting API, the MCP server and pushed access logs; the only server
+ *    that writes configuration or runs migrations;
  *  - collection: /api/receive and the browser scripts;
  *  - worker: Messenger consumers.
  *

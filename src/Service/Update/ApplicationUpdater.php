@@ -823,12 +823,11 @@ class ApplicationUpdater
             $this->installer->removeTree(dirname($state['files']['package']));
         }
         $this->pruneBackups();
-        if ($state['type'] === 'deployment') {
-            return $this->finishDeployment($state);
-        }
         $version = $state['type'] === 'release' ? 'release '.($state['to']['version'] ?? '') : 'commit '.($state['to']['commit'] ?? '');
+        $state = $state['type'] === 'deployment' ? $this->finishDeployment($state) : $this->say($state, 'Update complete: '.$version.'. Maintenance mode is off. If OPcache preloads Aggregate\'s classes or does not revalidate files on your host, reload PHP-FPM or the web server now, unless your hosting panel reloads it when '.PhpReloadRequest::FILE.' appears.', 'success');
+        $ending = \App\Entities\PhpRuntime\PhpSecurityFixes::warning(\PHP_VERSION, \PHP_SAPI);
 
-        return $this->say($state, 'Update complete: '.$version.'. Maintenance mode is off. If OPcache preloads Aggregate\'s classes or does not revalidate files on your host, reload PHP-FPM or the web server now, unless your hosting panel reloads it when '.PhpReloadRequest::FILE.' appears.', 'success');
+        return $ending === null ? $state : $this->say($state, $ending, 'warning');
     }
 
     /**

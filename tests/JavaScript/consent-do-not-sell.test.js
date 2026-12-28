@@ -3,74 +3,13 @@
 // The built-in banner's California view: a Do Not Sell or Share link in the
 // footer row that opens a view inside the banner, as the privacy request form does.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
-const vm = require('node:vm');
+const {run} = require('./support/hosted-banner.cjs');
 
-const source = fs.readFileSync(process.env.AGGREGATE_CONSENT_SOURCE || path.join(__dirname, '../../public/consent.js'), 'utf8');
-const NAMES = ['cmp_ready', 'cmp_consent', 'cmp_change', 'cmp_optout'];
 const LINK = 'Do Not Sell or Share My Personal Information';
 const siteKey = 'gsk_' + '0123456789abcdef'.repeat(2) + '01234567';
 const grant = {url: 'https://grant.example.test/intake/privacy-requests', siteKey};
 
-function target(object = {}) {
-  const listeners = new Map();
-  object.addEventListener = (name, callback) => {
-    if (!listeners.has(name)) listeners.set(name, []);
-    listeners.get(name).push(callback);
-  };
-  object.dispatchEvent = (event) => { for (const callback of listeners.get(event.type) || []) callback(event); };
-  return object;
-}
-
-function run(options = {}) {
-  const values = options.values || new Map();
-  const nodes = [];
-  const events = [];
-  const storage = {
-    getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => { values.set(key, String(value)); },
-    removeItem: (key) => { values.delete(key); }
-  };
-  const document = target({readyState: 'complete'});
-  document.createElement = (tag) => {
-    const node = target({tagName: tag.toUpperCase(), textContent: '', children: [], attributes: {}, hidden: false,
-      style: {setProperty() {}}});
-    node.setAttribute = (key, value) => { node.attributes[key] = String(value); };
-    node.getAttribute = (key) => node.attributes[key] ?? null;
-    node.appendChild = (child) => { node.children.push(child); return child; };
-    node.removeChild = (child) => { node.children.splice(node.children.indexOf(child), 1); return child; };
-    Object.defineProperty(node, 'firstChild', {get: () => node.children[0] || null});
-    node.focus = () => { document.activeElement = node; };
-    nodes.push(node);
-    return node;
-  };
-  document.body = document.createElement('body');
-  document.head = document.createElement('head');
-  document.currentScript = {src: 'https://analytics.example.test/consent.js', nonce: ''};
-  const window = target({localStorage: storage, sessionStorage: storage, dataLayer: [],
-    navigator: {globalPrivacyControl: options.gpc === true}, location: {hash: options.hash || ''}});
-  const context = vm.createContext({
-    window, document, console, URL,
-    CustomEvent: class { constructor(type, details) { this.type = type; Object.assign(this, details); } }
-  });
-  const configuration = JSON.stringify({namespace: 'Aggregate', name: 'Shop',
-    categories: options.categories || ['analytics', 'marketing'], ...(options.config || {})});
-  const configured = source.replace("var consentConfig = {namespace: 'Aggregate', name: 'Analytics'};", 'var consentConfig = ' + configuration + ';');
-  for (const name of NAMES) document.addEventListener(name, () => events.push(name));
-  vm.runInContext(configured, context);
-  const byId = (id) => nodes.find((node) => node.id === id);
-  const find = (text) => nodes.find((node) => node.textContent === text);
-  return {
-    window, document, values, events, nodes, byId, find,
-    click: (text) => find(text).dispatchEvent({type: 'click'}),
-    panel: () => byId('ac-consent-panel'),
-    view: () => byId('ac-consent-california'),
-    lines: () => byId('ac-consent-california').children.filter((node) => node.tagName === 'P' && !node.hidden)
-      .map((node) => node.textContent)
-  };
-}
 const on = {doNotSell: {}};
 const saved = (state) => new Map([['analytics_consent_v1:Aggregate', JSON.stringify(state)]]);
 
@@ -99,9 +38,11 @@ test('the footer link opens the California view in the banner, as the request fo
   assert.deepEqual(app.lines(), [
     'You can opt out of this website selling or sharing your personal information, including sharing it for targeted advertising. Opting out turns off the categories below in this browser and tells this website’s connected tools.',
     'Turned off when you opt out: Marketing',
-    'You have not opted out in this browser.',
     'This choice is saved in this browser only. Make it again on other browsers and devices. To ask this website to stop selling or sharing personal information it already holds, send a privacy request.'
   ]);
+  assert.deepEqual(app.optOut(), {on: false, shown: true, focus: false, lines: ['You have not opted out in this browser.']});
+  assert.equal(app.view().children[1].id, 'ac-consent-california-state', 'the state sits right under the title');
+  assert.equal(app.panel().attributes['aria-describedby'], 'ac-consent-california-state ac-consent-california-intro');
   assert.deepEqual(app.events, ['cmp_ready'], 'opening the view is not a choice');
   app.click('Back to privacy choices');
   assert.equal(app.view().hidden, true);
@@ -120,9 +61,31 @@ test('opting out turns off only the sale categories, keeps other choices, saves 
   assert.deepEqual(app.events, ['cmp_consent', 'cmp_change', 'cmp_optout']);
   assert.equal(app.window.AggregateCMP.state.source, 'do_not_sell');
   assert.deepEqual(cleaned, [false]);
-  assert.equal(app.panel().hidden, true, 'the banner closes as after any choice');
+  assert.equal(app.view().hidden, false, 'the view stays open and shows the result');
+  const done = {on: true, shown: true, focus: true, lines: ['You have opted out in this browser.', 'To undo this, go back to privacy choices and choose again.']};
+  assert.deepEqual(app.optOut(), done);
+  assert.equal(app.find('Opt out of selling and sharing').hidden, true, 'no button that would change nothing');
+  app.click('Close privacy settings');
+  assert.equal(app.panel().hidden, true);
+  assert.equal(app.document.activeElement, app.find('Privacy choices'));
   app.window.AggregateConsent.openDoNotSell();
-  assert.equal(app.lines().includes('You have opted out in this browser.'), true);
+  assert.deepEqual(app.optOut(), {...done, focus: false});
+  // The undo it describes: back to the choices, and choose again.
+  app.click('Back to privacy choices');
+  app.byId('ac-consent-marketing').checked = true;
+  app.click('Save selected choices');
+  assert.equal(app.window.AggregateConsent.getState().marketing, true);
+  app.window.AggregateConsent.openDoNotSell();
+  assert.equal(app.optOut().on, false);
+  assert.equal(app.find('Opt out of selling and sharing').hidden, false);
+});
+
+test('an opt-out that could not be saved says so instead of how to undo it', () => {
+  const app = run({config: on, writeBlocked: true});
+  app.window.AggregateConsent.openDoNotSell();
+  app.click('Opt out of selling and sharing');
+  assert.equal(app.optOut().on, true);
+  assert.match(app.optOut().lines[1], /could not be saved/);
 });
 
 test('the sale categories can be named, and a website with none still records the opt-out', () => {
@@ -135,15 +98,18 @@ test('the sale categories can be named, and a website with none still records th
   const none = run({categories: ['analytics'], config: on});
   none.window.AggregateConsent.openDoNotSell();
   assert.deepEqual(none.lines().slice(1, 2), ['This website lists no optional category that it sells or shares. Opting out still records your choice in this browser.']);
+  assert.equal(none.optOut().shown, false, 'nothing here can tell a saved opt-out from another choice');
   none.click('Opt out of selling and sharing');
   assert.equal(none.events.includes('cmp_optout'), true);
+  assert.deepEqual([none.optOut().shown, none.optOut().on], [true, true]);
 });
 
 test('Global Privacy Control shows as an opt-out, with its own line', () => {
   const app = run({gpc: true, config: on});
   app.window.AggregateConsent.openDoNotSell();
-  assert.deepEqual(app.lines().slice(1, 4), ['Turned off when you opt out: Marketing', 'You have opted out in this browser.',
-    'Your browser sends Global Privacy Control, which this website treats as a request to opt out in this browser.']);
+  assert.deepEqual(app.optOut(), {on: true, shown: true, focus: false, lines: ['You have opted out in this browser.',
+    'Your browser sends Global Privacy Control, which this website treats as a request to opt out in this browser. To undo it, turn the signal off in your browser.']});
+  assert.equal(app.find('Opt out of selling and sharing').hidden, true);
 });
 
 test('data-cmp-optout, the hook attribute and the fragment open the California view when it is on', () => {

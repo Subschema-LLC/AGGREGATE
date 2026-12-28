@@ -143,6 +143,14 @@
         </div>
     </div>
 
+    {# The system check below lists this too, but it starts closed when nothing stops an update. #}
+    {% for check in update_checks|default([])|filter(check => check.id == 'php_security_fixes') %}
+        <div class="notification is-warning is-light" id="php-security-fixes" role="status">
+            <p class="has-text-weight-semibold">{{ check.label }}</p>
+            <p>{{ check.detail }}</p>
+        </div>
+    {% endfor %}
+
     {% if not chosen_method %}
         {% if update_status.state == 'error' %}
             <div class="notification is-danger is-light" role="status">

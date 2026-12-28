@@ -17,6 +17,7 @@
   // The tracker check's own file, loaded only when a tester turns the check on.
   // The release build fills in its published name and integrity hash.
   var trackerCheckFile = {name: 'tracker-check.js', integrity: ''};
+  trackerCheckFile.help = 'Host that file beside the banner, from the same release, and allow it in your content security policy.';
 
   function record(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
   function own(value, key) {
@@ -26,29 +27,39 @@
       return descriptor && Object.prototype.hasOwnProperty.call(descriptor, 'value') ? descriptor.value : absent;
     } catch (error) { return absent; }
   }
-  // Tracker check. ?check_trackers=<value> turns on a console report of the
-  // scripts, requests, cookies and storage this page uses that the settings
-  // don't list. The value is a switch, not a password: anyone can read it in
-  // the page or the GTM container, so the check only reads, writes to this
-  // visitor's console and keeps one sessionStorage key while the tab is open.
-  // It never changes consent and sends nothing. Without the parameter or that
-  // key this is null and costs one look at each. With one of them, recording
-  // starts at once, because GTM delivers the value to compare later; a value
-  // that doesn't match stops it. Detection and the report are in tracker-check.js.
-  var trackerCheck = (function () {
+  // BEGIN tracker check switch: the hosted banner, public/consent.js, holds a copy. Edit it in micro-consent-dropins/js/consent-ui.js, then run node scripts/sync-check-vendors.cjs.
+  // ?check_trackers=<value> turns on a console report of the scripts, requests,
+  // cookies and storage this page uses that the banner's settings don't list.
+  // The value is a switch, not a password: anyone can read it in the page, so
+  // the check only reads, writes to this visitor's console and keeps one
+  // sessionStorage key while the tab is open. It never changes consent and sends
+  // nothing. Without the parameter or that key this returns null and costs one
+  // look at each. With one of them, recording starts at once, because the value
+  // to compare can come later (from GTM); a value that doesn't match stops it.
+  // Detection and the report are in the check's own file, tracker-check.js.
+  //
+  // banner: name (how the report calls the banner), log(level, message), script
+  // and nonce (of the banner's script tag), file {name, integrity, help}, later()
+  // (true while settings can still arrive), view() (the settings, state and
+  // consent type the report reads) and chosen() (whether the visitor has chosen).
+  function trackerCheckSwitch(banner) {
     var sessionKey = 'subschema_check_trackers';
-    var given = null, stopped = false, running = false, fromGtm = false, settings = null, undo = [];
+    var given = null, stopped = false, running = false, final = false, settings = null, undo = [];
     try {
       var typed = /[?&]check_trackers=([^&]*)/.exec(window.location.search);
       given = typed ? decodeURIComponent(typed[1]) : window.sessionStorage.getItem(sessionKey);
+      if (!typed && /check_trackers=/.test(window.location.hash)) banner.log('warn', 'Tracker check: check_trackers has no effect after the # in the address. Put ?check_trackers=<value> before the #.');
     } catch (error) {}
     if (!given) return null;
     function forget() { try { window.sessionStorage.removeItem(sessionKey); } catch (error) {} }
-    if (given === 'off') { forget(); log('info', 'Tracker check: off in this tab.'); return null; }
+    if (given === 'off') { forget(); banner.log('info', 'Tracker check: off in this tab.'); return null; }
+    function field(object, key) {
+      return object && typeof object === 'object' && Object.prototype.hasOwnProperty.call(object, key) ? object[key] : undefined;
+    }
     function now() { try { return window.performance.now(); } catch (error) { return 0; } }
     function storageKeys(area) { try { return Object.keys(window[area]); } catch (error) { return []; } }
     var evidence = {
-      startedAt: now(), local: storageKeys('localStorage'), session: storageKeys('sessionStorage'),
+      name: banner.name, startedAt: now(), local: storageKeys('localStorage'), session: storageKeys('sessionStorage'),
       cookies: (function () { try { return document.cookie.split(/; */).map(function (pair) { return pair.split('=')[0]; }); } catch (error) { return []; } })(),
       // Cookie and storage writes since then, each with the call stack that names its script.
       writes: [],
@@ -56,9 +67,9 @@
       consent: [],
       // The website's own waiting tags that the banner has started.
       tags: [],
-      script: scriptSource, sessionKey: sessionKey, now: now,
+      script: banner.script, sessionKey: sessionKey, now: now,
       settings: function () { return settings; },
-      banner: function () { return {config: config, state: snapshot(), consentType: consentType()}; },
+      banner: banner.view,
       changed: null
     };
     function noteWrite(kind, name) {
@@ -67,77 +78,84 @@
       }
     }
     // Replaces a browser setter with one that notes the write and then does it.
-    function watch(owner, name, field, note) {
+    function watch(owner, name, slot, note) {
       try {
         var original = Object.getOwnPropertyDescriptor(owner.prototype, name);
         var watched = Object.getOwnPropertyDescriptor(owner.prototype, name);
-        if (!original.configurable || typeof original[field] !== 'function') return;
-        watched[field] = function () {
+        if (!original.configurable || typeof original[slot] !== 'function') return;
+        watched[slot] = function () {
           try { note.apply(this, arguments); } catch (error) {}
-          return original[field].apply(this, arguments);
+          return original[slot].apply(this, arguments);
         };
         Object.defineProperty(owner.prototype, name, watched);
         undo.push(function () {
           // Leave a setter that another script has wrapped since.
-          if (Object.getOwnPropertyDescriptor(owner.prototype, name)[field] === watched[field]) Object.defineProperty(owner.prototype, name, original);
+          if (Object.getOwnPropertyDescriptor(owner.prototype, name)[slot] === watched[slot]) Object.defineProperty(owner.prototype, name, original);
         });
       } catch (error) {}
     }
     watch(window.Document, 'cookie', 'set', function (value) {
       if (typeof value === 'string' && !/;\s*(max-age=(0|-)|expires=[^;]*\b1970\b)/i.test(value)) noteWrite('cookie', value.split('=')[0].trim());
     });
-    watch(window.CookieStore, 'set', 'value', function (name) { noteWrite('cookie', record(name) ? own(name, 'name') : name); });
+    watch(window.CookieStore, 'set', 'value', function (name) { noteWrite('cookie', typeof name === 'string' ? name : field(name, 'name')); });
     watch(window.Storage, 'setItem', 'value', function (name) { noteWrite(this === window.sessionStorage ? 'session' : 'local', name); });
     function stop(reason) {
       stopped = true;
       forget();
       undo.forEach(function (restore) { try { restore(); } catch (error) {} });
-      log('warn', 'Tracker check: ' + reason);
+      banner.log('warn', 'Tracker check: ' + reason);
     }
     function load() {
-      var address;
-      try { address = new URL(own(settings, 'file') === absent ? trackerCheckFile.name : own(settings, 'file'), scriptSource || window.location.href).href; }
+      var address, file = field(settings, 'file');
+      try { address = new URL(file === undefined ? banner.file.name : file, banner.script || window.location.href).href; }
       catch (error) { stop('its file address is not valid.'); return; }
-      // tracker-check.js hands itself over through this global, which is gone again before it runs.
+      // The check's file hands itself over through this global, which is gone again before it runs.
       window.subschemaCheckTrackerCheck = function (start) { delete window.subschemaCheckTrackerCheck; if (!stopped) start(evidence); };
       var loader = document.createElement('script');
       loader.async = true;
-      if (scriptNonce) loader.nonce = scriptNonce;
-      if (trackerCheckFile.integrity) { loader.integrity = trackerCheckFile.integrity; loader.crossOrigin = 'anonymous'; }
-      loader.onerror = function () { stop('could not load ' + address + '. Host that file beside the banner, from the same release, and allow it in your content security policy.'); };
+      if (banner.nonce) loader.nonce = banner.nonce;
+      if (banner.file.integrity) { loader.integrity = banner.file.integrity; loader.crossOrigin = 'anonymous'; }
+      loader.onerror = function () { stop('could not load ' + address + '. ' + banner.file.help); };
       loader.src = address;
       document.head.appendChild(loader);
     }
     window.setTimeout(function () {
       if (running || stopped) return;
-      if (mode === 'gtm') log('warn', 'Tracker check: no settings from GTM yet, so nothing is reported.');
-      else stop('off for this website: trackerCheck has no value.');
+      if (banner.later()) banner.log('warn', 'Tracker check: no settings from GTM yet, so nothing is reported.');
+      else stop('off for this website: no value is set.');
     }, 5000);
     return {
       evidence: evidence,
-      // Settings from GTM's trackerCheck command, which win, or from the page.
-      use: function (next, gtm) {
-        if (stopped || (fromGtm && !gtm)) return;
-        var value = own(next, 'value');
-        fromGtm = gtm; settings = next;
+      // Settings from GTM's trackerCheck command, which win, or from the banner's own.
+      use: function (next, wins) {
+        if (stopped || (final && !wins)) return;
+        var value = field(next, 'value');
+        final = wins; settings = next;
         if (typeof value !== 'string' || value === 'off' || !/^[A-Za-z0-9_-]{1,64}$/.test(value)) { stop('off for this website: its value must be 1 to 64 letters, digits, - or _, and not "off".'); return; }
         if (value !== given) { stop('the value in the address is not this website’s value.'); return; }
         try { window.sessionStorage.setItem(sessionKey, given); } catch (error) {}
         if (!running) { running = true; load(); }
       },
-      // The banner has settings. With last, GTM sent them, so no others are coming.
+      // The banner has its settings, or null. With last, no others are coming.
       settle: function (next, last) {
-        if (next && next !== absent) this.use(next, false);
-        else if (last && !fromGtm && !stopped) stop('off for this website: no value is set.');
+        if (next) this.use(next, false);
+        else if (last && !final && !stopped) stop('off for this website: no value is set.');
       },
       consent: function () {
-        var next = {at: now(), state: snapshot(), chosen: chosen}, last = evidence.consent[evidence.consent.length - 1];
-        if (stopped || (last && last.chosen === chosen && JSON.stringify(last.state) === JSON.stringify(next.state))) return;
+        var next = {at: now(), state: banner.view().state, chosen: banner.chosen()}, last = evidence.consent[evidence.consent.length - 1];
+        if (stopped || (last && last.chosen === next.chosen && JSON.stringify(last.state) === JSON.stringify(next.state))) return;
         evidence.consent.push(next);
         if (evidence.changed) evidence.changed();
       }
     };
-  })();
+  }
+  // END tracker check switch
+  var trackerCheck = trackerCheckSwitch({
+    name: 'CHECK', log: log, script: scriptSource, nonce: scriptNonce, file: trackerCheckFile,
+    later: function () { return mode === 'gtm'; },
+    view: function () { return {config: config, state: snapshot(), consentType: consentType()}; },
+    chosen: function () { return chosen; }
+  });
   function boundedText(value, maximum, empty) {
     if (typeof value !== 'string' || /[\u0000-\u001f\u007f-\u009f]/.test(value)) return false;
     try { return (empty || value.trim() !== '') && encodeURIComponent(value).replace(/%[A-F0-9]{2}/gi, 'x').length <= maximum; }
@@ -241,7 +259,8 @@
     "doNotSellNoCategories": "This website lists no optional category that it sells or shares. Opting out still records your choice in this browser.",
     "doNotSellOptedOut": "You have opted out in this browser.",
     "doNotSellNotOptedOut": "You have not opted out in this browser.",
-    "doNotSellGpc": "Your browser sends Global Privacy Control, which this website treats as a request to opt out in this browser.",
+    "doNotSellGpc": "Your browser sends Global Privacy Control, which this website treats as a request to opt out in this browser. To undo it, turn the signal off in your browser.",
+    "doNotSellUndo": "To undo this, go back to privacy choices, clear the opt-out box and save.",
     "doNotSellScope": "This choice is saved in this browser only. Make it again on other browsers and devices. To ask this website to stop selling or sharing personal information it already holds, send a privacy request.",
     "doNotSellButton": "Opt out of selling and sharing",
     "doNotSellRequest": "Send an opt-out request",
@@ -575,7 +594,7 @@
       doNotSellLink: option('doNotSellLink', false, function (value) { return typeof value === 'boolean'; }),
       termsAcceptance: option('termsAcceptance', false, validTermsAcceptance),
       // A tester's tool, so a mistake in it only leaves the check off.
-      trackerCheck: record(own(input, 'trackerCheck')) ? own(input, 'trackerCheck') : null
+      trackerCheck: own(input, 'trackerCheck') !== absent && record(own(input, 'trackerCheck')) ? own(input, 'trackerCheck') : null
     };
     // The request form sends to one provider: Formspree, or GRANT with both its
     // address and site key. Half a GRANT setting, or both providers, fails closed.
@@ -755,10 +774,10 @@
   var subscribers = [];
   var root, banner, closeButton, dialog, opener, heading, status, preferences, requests, requestKind, optOutControl, gpcNotice;
   var trackers, trackerBody, trackerHeadings = {};
-  var california, californiaCategories, californiaState, californiaGpc, viewTitles = {};
+  var california, californiaCategories, californiaState, californiaLabel, californiaNote, californiaButton, viewTitles = {};
   var checkboxes = Object.create(null);
   var pendingOpen = null;
-  var priorFocus;
+  var priorFocus, viewOpener = null;
   var openPanel = false;
 
   function gpc() {
@@ -985,6 +1004,10 @@
     try { restore(window.localStorage.getItem(config.storageKey)); }
     catch (error) { storageAvailable = false; deny(); }
   }
+  function canFocus(node) {
+    return !!node && typeof node.focus === 'function' && node !== document.body && node.isConnected !== false
+      && !node.hidden && !(typeof node.closest === 'function' && node.closest('[hidden]'));
+  }
   function closePanel() {
     if (!dialog || !openPanel) return;
     openPanel = false;
@@ -992,8 +1015,10 @@
     dialog.hidden = true;
     dialog.removeAttribute('open');
     opener.setAttribute('aria-expanded', 'false');
-    if (priorFocus && typeof priorFocus.focus === 'function') priorFocus.focus();
-    else opener.focus();
+    // A choice can hide what had focus before, such as a link in the banner.
+    if (canFocus(priorFocus)) priorFocus.focus();
+    else if (canFocus(opener)) opener.focus();
+    else if (!banner.hidden) bannerTitle.focus();
     // A GTM config that arrived while the dialog was open takes over now.
     if (pendingSwitch) { var next = pendingSwitch; pendingSwitch = null; switchTo(next); }
   }
@@ -1012,7 +1037,9 @@
     gpcNotice.hidden = !state.gpc;
     renderTrackers(); renderCalifornia();
   }
-  function setConsent(value) {
+  function setConsent(value) { choose(value, false); }
+  // stay: the choice was made in a view that shows its result, so it stays open.
+  function choose(value, stay) {
     if (!started) { log('warn', 'Ignored a choice made before the settings arrived.'); return; }
     config.categories.forEach(function (category) { choices[category] = validConfig && own(value, category) === true; });
     var optOut = own(value, 'doNotSell');
@@ -1034,6 +1061,7 @@
       }
     }
     renderState();
+    if (stay) return;
     closePanel();
     if (status) status.textContent = validConfig
       ? t('statusApplied') + (storageAvailable ? '' : ' ' + t('statusNotSaved'))
@@ -1177,16 +1205,20 @@
       if (entry[0] === name) dialog.setAttribute('aria-labelledby', entry[2].id);
     });
     heading.hidden = name !== 'preferences';
+    dialog.className = 'mc-dialog' + (name === 'preferences' ? '' : ' mc-dialog--view');
     if (name === 'trackers') renderTrackers();
-    if (name === 'california') renderCalifornia();
+    if (name === 'california') { renderCalifornia(); dialog.setAttribute('aria-describedby', 'mc-california-state'); }
+    else dialog.removeAttribute('aria-describedby');
     return name;
   }
   // category, with the tracker list, moves focus to that category's group.
   function open(which, category) {
     if (!dialog) { pendingOpen = {panel: which, category: category}; return; }
     getState(); renderState();
+    var active = document.activeElement;
+    if (!openPanel) { priorFocus = active; viewOpener = null; }
+    else if (!preferences.hidden) viewOpener = active;
     var name = selectPanel(which);
-    if (!openPanel) priorFocus = document.activeElement;
     openPanel = true;
     dialog.hidden = false;
     if (typeof dialog.showModal === 'function') { if (!dialog.open) dialog.showModal(); }
@@ -1197,7 +1229,16 @@
     if (group) {
       group.focus();
       if (typeof group.scrollIntoView === 'function') try { group.scrollIntoView({block: 'start'}); } catch (error) {}
-    } else (name === 'preferences' ? heading : viewTitles[name]).focus();
+    } else {
+      dialog.scrollTop = 0;
+      (name === 'preferences' ? heading : viewTitles[name]).focus();
+    }
+  }
+  // Back from a view: to the preferences, on the link that opened the view.
+  function back() {
+    var link = viewOpener;
+    open(false);
+    if (canFocus(link)) link.focus();
   }
   function openTrackerList(category) { open('trackers', category); }
   // The request form with a request type chosen, as the California view's link opens it.
@@ -1475,13 +1516,18 @@
     form.addEventListener('submit', function (event) {
       event.preventDefault();
       if (pending) return;
+      [email, message].forEach(function (input) { input.removeAttribute('aria-invalid'); input.removeAttribute('aria-describedby'); });
       var address = typeof email.value === 'string' ? email.value.trim() : '';
       var kind = type.value;
       var text = typeof message.value === 'string' ? message.value.trim() : '';
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) || address.length > 254
         || ['access', 'delete', 'correct', 'opt-out'].indexOf(kind) === -1 || text.length > 2000
         || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/.test(text)) {
-        feedback.textContent = t('requestInvalid'); return;
+        // The message names what to fix; focus goes to the field, which it describes.
+        var wrong = text.length > 2000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/.test(text) ? message : email;
+        feedback.textContent = t('requestInvalid');
+        wrong.setAttribute('aria-invalid', 'true'); wrong.setAttribute('aria-describedby', feedback.id); wrong.focus();
+        return;
       }
       if (!requestProvider || typeof window.fetch !== 'function') {
         feedback.textContent = t('requestUnavailable'); return;
@@ -1544,7 +1590,7 @@
     while (root.lastChild) root.removeChild(root.lastChild);
     bannerButtons = {}; checkboxes = Object.create(null);
     regionSelects = []; requests = null; requestKind = null; trackers = null; trackerBody = null; trackerHeadings = {};
-    california = null; californiaCategories = null; californiaState = null; californiaGpc = null; viewTitles = {};
+    california = null; californiaCategories = null; californiaState = null; viewTitles = {};
     // Validated #RRGGBB colors reach the stylesheet through CSSOM, which CSP allows.
     names(themeDefaults).forEach(function (key) {
       var property = '--mc-' + key.replace(/[A-Z]/g, function (letter) { return '-' + letter.toLowerCase(); });
@@ -1560,7 +1606,7 @@
 
     regionPicker(banner, 'mc-region-select');
 
-    bannerTitle = element('h2', t('title')); bannerTitle.id = 'mc-banner-title'; banner.appendChild(bannerTitle);
+    bannerTitle = element('h2', t('title')); bannerTitle.id = 'mc-banner-title'; bannerTitle.tabIndex = -1; banner.appendChild(bannerTitle);
     bannerDescription = element('p', t('description')); banner.appendChild(bannerDescription);
     details().forEach(function (paragraph) { banner.appendChild(element('p', paragraph)); });
     if (!validConfig) banner.appendChild(element('p', 'Privacy controls are misconfigured. Optional categories remain denied. Contact this website’s operator.', 'mc-error'));
@@ -1629,7 +1675,9 @@
       });
       if (!focusable.length) return;
       var first = focusable[0], last = focusable[focusable.length - 1];
-      if (event.shiftKey && (document.activeElement === first || document.activeElement === heading)) { event.preventDefault(); last.focus(); }
+      // A view's title and the opt-out line take focus too, before the first control.
+      var beforeFirst = document.activeElement === heading || (typeof first.compareDocumentPosition === 'function' && (first.compareDocumentPosition(document.activeElement) & 2) !== 0);
+      if (event.shiftKey && (document.activeElement === first || beforeFirst)) { event.preventDefault(); last.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     });
     status = element('p', '', 'mc-status'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
@@ -1648,22 +1696,31 @@
   }
   function backButton(parent, key) {
     var row = element('div', null, 'mc-actions');
-    row.appendChild(button(t(key), function () { open(false); }));
+    row.appendChild(button(t(key), back));
     parent.appendChild(row);
   }
   // The California view. Its button opts out of sale and sharing as the
   // preferences' opt-out does: marketing turns off, and the visitor's other
-  // choices stay as they are.
+  // choices stay as they are. The view stays open afterwards and says so: a
+  // filled panel with a check mark replaces the plain one, and the button that
+  // has done its work goes away.
   function californiaView(section) {
     california = section;
+    // The state comes first, right under the title, and describes the dialog.
+    californiaState = element('div'); californiaState.id = 'mc-california-state';
+    var icon = element('span', null, 'mc-opt-out-icon'); icon.setAttribute('aria-hidden', 'true');
+    californiaState.appendChild(icon);
+    var words = element('div');
+    californiaLabel = element('p', null, 'mc-opt-out-label'); californiaLabel.tabIndex = -1; words.appendChild(californiaLabel);
+    californiaNote = element('p'); words.appendChild(californiaNote);
+    californiaState.appendChild(words); section.appendChild(californiaState);
     section.appendChild(element('p', t('doNotSellIntro')));
     californiaCategories = element('p'); section.appendChild(californiaCategories);
-    californiaState = element('p'); section.appendChild(californiaState);
-    californiaGpc = element('p', t('doNotSellGpc'), 'mc-notice'); section.appendChild(californiaGpc);
     section.appendChild(element('p', t('doNotSellScope')));
     var row = element('div', null, 'mc-actions');
-    row.appendChild(button(t('doNotSellButton'), optOutOfSale));
-    row.appendChild(button(t('doNotSellBack'), function () { open(false); }));
+    californiaButton = button(t('doNotSellButton'), optOutOfSale); californiaButton.disabled = !validConfig;
+    row.appendChild(californiaButton);
+    row.appendChild(button(t('doNotSellBack'), back));
     section.appendChild(row);
     if (requestProvider) {
       var links = element('div', null, 'mc-links');
@@ -1680,14 +1737,20 @@
     californiaCategories.textContent = sale.length
       ? t('doNotSellCategories').split('{categories}').join(sale.map(categoryLabel).join(', '))
       : t('doNotSellNoCategories');
-    californiaState.textContent = t(state.doNotSell ? 'doNotSellOptedOut' : 'doNotSellNotOptedOut');
-    californiaGpc.hidden = !state.gpc;
+    var out = state.doNotSell;
+    californiaState.className = 'mc-opt-out' + (out ? ' mc-opt-out--on' : '');
+    californiaLabel.textContent = t(out ? 'doNotSellOptedOut' : 'doNotSellNotOptedOut');
+    californiaNote.textContent = !out ? '' : state.gpc ? t('doNotSellGpc') : storageAvailable ? t('doNotSellUndo') : t('statusApplied') + ' ' + t('statusNotSaved');
+    californiaNote.hidden = !out;
+    californiaButton.hidden = out;
   }
   function optOutOfSale() {
     var state = snapshot();
     var value = {doNotSell: true};
     config.categories.forEach(function (category) { value[category] = state[category] === true; });
-    setConsent(value);
+    choose(value, true);
+    // Focus was on the button that is now gone. The text it moves to is read aloud.
+    californiaLabel.focus();
   }
 
   // The cookie declaration: listed under each category in the preferences, and
@@ -1914,7 +1977,10 @@
     var result = parse(source === undefined ? absent : source);
     result.label = 'gtm';
     report(result);
-    if (trackerCheck) trackerCheck.settle(result.config.trackerCheck || own(pageSource, 'trackerCheck'), true);
+    if (trackerCheck) {
+      var fallback = own(pageSource, 'trackerCheck');
+      trackerCheck.settle(result.config.trackerCheck || (fallback === absent ? null : fallback), true);
+    }
     if (!result.valid) {
       // In GTM mode, the page config (or, without one, the denied error banner) starts now.
       if (!started && mode === 'gtm') {

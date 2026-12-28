@@ -81,6 +81,7 @@ REQUIRED_FILES = (
     "config/aggregate.yaml.example", "config/websites.yaml.example", "config/services.yaml", "config/wiring.yaml",
     "config/bundles.php", "config/quick_search.yaml", "config/maintenance.php", "config/setup.php",
     "src/Setup/FirstRunSetup.php", "src/Setup/SetupPage.php", "src/Setup/SetupCode.php", "src/Kernel.php", "importmap.php",
+    "src/Entities/PhpRuntime/PhpSecurityFixes.php",
     "var/browser/standalone-consent.template.min.js", "var/browser/standalone-consent-manifest.json",
     "micro-consent-dropins/js/consent-ui.js", "micro-consent-dropins/js/consent-ui.min.js",
     "micro-consent-dropins/js/aggregate-consent.js", "micro-consent-dropins/js/aggregate-consent.min.js",

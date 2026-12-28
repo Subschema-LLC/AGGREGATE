@@ -17,7 +17,7 @@ final class ConsentManagerSection extends AbstractSection
 {
     public const KEYS = ['enabled', 'name', 'privacy_policy_url', 'consent_type', 'regions', 'default_region', 'default_granted',
         'precheck_categories', 'categories', 'respect_gpc', 'external_tags', 'text', 'theme', 'buttons', 'layout', 'close_button',
-        'privacy_requests', 'tracker_list', 'do_not_sell', 'terms_acceptance'];
+        'privacy_requests', 'tracker_list', 'do_not_sell', 'terms_acceptance', 'trackers', 'declaration', 'tracker_check', 'consent_lifetime_days', 'revision'];
 
     public function __construct(
         private readonly AggregateConfigLoader $config,

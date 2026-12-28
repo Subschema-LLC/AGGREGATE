@@ -79,7 +79,9 @@ final class ConsentDefaultText
         'tracker_list_allowed' => 'Allowed now',
         'tracker_list_denied' => 'Not allowed now',
         'tracker_list_back' => 'Back to privacy choices',
+        ...ConsentDeclarationText::TEXT,
         ...ConsentDoNotSellText::TEXT,
+        'view_close' => 'Close privacy settings',
     ];
 
     public const STANDALONE = [

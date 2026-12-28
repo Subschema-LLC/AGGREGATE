@@ -483,4 +483,41 @@ final class DropInScriptsTest extends TestCase
         self::assertArrayNotHasKey('trackerList', $off);
         self::assertArrayNotHasKey('privacyRequests', $off);
     }
+
+    public function testTheTrackerCheckIsServedFromTheBannersAddressOnlyWhileAWebsiteHasItOn(): void
+    {
+        $this->scripts();
+        $loader = new AggregateConfigLoader($this->directory, 'test');
+        $websites = new WebsiteConfigManager($this->directory);
+        $sites = new SiteScriptConfig($websites, $this->directory, 'test', properties: self::$properties, syntax: self::$syntax);
+        $siteId = SiteScriptConfig::idForToken('public-website-token');
+        $tags = ['enabled' => true, 'tags' => [['id' => 'ads', 'src' => 'https://tags.example.test/ads.js', 'consent' => 'marketing']]];
+        $store = new \App\Integrations\TagManager\YamlTagManagers($loader, self::$properties, self::$syntax, $sites);
+        $saver = new \App\Features\TagManager\SaveTagManager\SaveTagManager($store, self::$properties, self::$syntax);
+        $tagSettings = new TagManagerSettings($loader, $sites, properties: self::$properties, syntax: self::$syntax, store: $store, saver: $saver);
+        $scripts = new DropInScripts($loader, $websites, new AppBranding($loader, $this->directory), $this->directory, $tagSettings, $sites);
+        $check = new \App\Integrations\ConsentManager\DropInTrackerCheckScripts($sites, new \App\Service\BrowserScriptCompactor(), dirname(__DIR__, 2));
+        $controller = new ConsentScriptController($scripts, $sites, $check);
+        $path = '/cmp-lite/sites/'.$siteId.'/consent.js';
+
+        $sites->save($siteId, $tags, ['name' => 'Shop']);
+        $off = $controller(Request::create($path.'?tracker_check=1'), $siteId);
+        self::assertSame(404, $off->getStatusCode());
+        self::assertStringNotContainsString('tags.example.test', $scripts->consentScript(false, $siteId)['content']);
+
+        $sites->save($siteId, $tags, ['name' => 'Shop', 'tracker_check' => ['value' => 'shop-check']]);
+        $banner = $controller(Request::create($path), $siteId)->getContent();
+        self::assertStringContainsString('"file":"https://analytics.example.test'.$path.'?tracker_check=1&min=1"', stripslashes(str_replace('\u0026', '&', $banner)));
+        self::assertStringContainsString('tags.example.test/ads.js', stripslashes($banner));
+        self::assertStringNotContainsString('hjViewportId', $banner, 'the vendor rules stay in the check’s own file');
+        foreach (['', '&min=1'] as $minified) {
+            $served = $controller(Request::create($path.'?tracker_check=1'.$minified), $siteId);
+            self::assertSame(200, $served->getStatusCode());
+            self::assertSame('tracker-check', $served->headers->get('X-Aggregate-Script'));
+            self::assertStringContainsString('hjViewportId', $served->getContent());
+        }
+
+        $sites->save($siteId, $tags, ['name' => 'Shop', 'enabled' => false, 'tracker_check' => ['value' => 'shop-check']]);
+        self::assertSame(404, $controller(Request::create($path.'?tracker_check=1'), $siteId)->getStatusCode());
+    }
 }

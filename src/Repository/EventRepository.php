@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Entities\TrafficClass\TrackingSource;
 use App\Entity\Event;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\Types\Type;
@@ -16,10 +17,11 @@ class EventRepository extends ServiceEntityRepository
     }
 
     /**
-     * The newest event of each website, by asking for one website at a time:
-     * with the (website_token, created_at) index, each MAX() reads a single
-     * index entry, where one grouped query over several websites reads every
-     * one of their events. Database errors are not caught here, so a failed
+     * The newest tracked event of each website, by asking for one website at a
+     * time: walking the (website_token, created_at) index backwards stops at the
+     * first tracked row. MAX() with the tracking_source condition, which that
+     * index lacks, reads every event of the website on MariaDB, and one grouped
+     * query over several websites reads all of theirs. Database errors are not caught here, so a failed
      * lookup is never cached or shown as "no events".
      *
      * @param string[] $tokens
@@ -35,7 +37,10 @@ class EventRepository extends ServiceEntityRepository
         $connection = $this->getEntityManager()->getConnection();
         $platform = $connection->getDatabasePlatform();
         $type = Type::getType(Types::DATETIME_IMMUTABLE);
-        $statement = $connection->prepare("SELECT MAX(created_at) FROM events WHERE website_token = ?");
+        $statement = $connection->prepare($platform->modifyLimitQuery(
+            "SELECT created_at FROM events WHERE website_token = ? AND tracking_source = 'tracker' ORDER BY created_at DESC",
+            1,
+        ));
 
         $results = [];
         foreach ($cleanTokens as $token) {
@@ -68,6 +73,7 @@ class EventRepository extends ServiceEntityRepository
         int $cap,
         string $privacyMode = 'all',
         ?string $eventName = null,
+        string $trackingSource = 'tracker',
     ): int {
         $token = trim($token);
         if ($token === '' || $cap < 1 || $to <= $from) {
@@ -93,6 +99,10 @@ class EventRepository extends ServiceEntityRepository
         if ($eventName !== null && trim($eventName) !== '') {
             $where .= ' AND event_name = ?';
             $params[] = trim($eventName);
+        }
+        if (TrackingSource::isValid($trackingSource)) {
+            $where .= ' AND tracking_source = ?';
+            $params[] = $trackingSource;
         }
 
         $inner = $platform->modifyLimitQuery('SELECT 1 AS c FROM events WHERE '.$where, $cap);

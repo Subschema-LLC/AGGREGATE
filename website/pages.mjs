@@ -61,6 +61,7 @@ export const sections = [
       { source: 'docs/FORENSIC-DATABASE.md', route: 'reporting/forensic-database', label: 'Forensic database' },
       { source: 'docs/REPORTING-API.md', route: 'reporting/reporting-api', label: 'Reporting API' },
       { source: 'docs/MCP.md', route: 'reporting/mcp', label: 'MCP server for AI assistants' },
+      { source: 'docs/MCP-ACTIVITY.md', route: 'reporting/mcp-activity', label: 'MCP activity' },
     ],
   },
   {

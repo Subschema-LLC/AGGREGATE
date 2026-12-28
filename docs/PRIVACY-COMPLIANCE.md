@@ -537,6 +537,12 @@ The [MCP server](MCP.md) is off by default, behind the `mcp_server` feature flag
 - Each tool call is recorded in the audit trail (area `assistant`): the credential, tool, view, row count and duration, never results, filter values or the conversation, which the server never sees.
 - The server tells assistants that missing rows are withheld rather than zero, and offers a coverage tool, but it cannot stop a model from misreading a result. Review assistant answers before relying on them.
 
+## MCP activity
+
+[MCP activity](MCP-ACTIVITY.md) is off by default, behind the `mcp_activity` feature flag. It counts what AI apps ask of a website's MCP server: that server sends each request's kind, the name of the tool, skill or resource or the page's path, the AI app and whether it worked, using a write-only key for that website. Inputs, results, prompts, people, sessions, addresses, User-Agents and exact times have no field; a line that carries any other field is refused whole, and refused lines are counted, never logged. Aggregate's own MCP server can be counted the same way, under a website chosen for it; which credential asked stays in the audit trail and is not stored with the event. Aggregate stores each request as an anonymous event with `tracking_source = 'mcp'` and the UTC hour it arrived, after the same path cleaning and excluded paths as collection.
+
+There is no browser, so no consent choice exists for these requests, and a visitor's banner choice cannot follow them into an AI app; Aggregate does not try to link the two. The website's MCP server and the AI app handle the person's request independently, under their own terms. Names are the operator's responsibility: send only the names the server defined, since a tool, skill or resource named after a person or a customer would be stored as it is.
+
 ## Transactional email
 
 [Email](EMAIL.md) is off by default. Once an administrator chooses a service and turns it on, Aggregate sends its own messages, such as sign-in codes, to the addresses of its users. It never emails website visitors and never puts collected events or reporting data in a message.
@@ -836,7 +842,7 @@ Task and audit records hold job results and summaries, not event rows. The [audi
 
 Queued enhanced events, and those left in the failed transport when every write attempt failed, carry the enhanced detail of the event they would become. Maintenance deletes every queued or failed message older than `queue_retention_days` (default 7, range 1–365, never off), whether it was written or not; see [queued events](CONFIGURATION.md#queued-events).
 
-The built-in lifecycle policy provides separate raw anonymous, raw enhanced, and archive periods. Archiving first rolls older raw rows into private aggregate cells; it does not itself delete raw data. Retention then irreversibly removes eligible raw rows and archived cells when enabled. If both features are enabled, the validator requires each raw retention period to be at least the archive-after period, preserving a window in which rows can be archived before deletion. Whenever retention is enabled, archive retention must be at least the longer raw period so an aggregate cell cannot expire while its marked source row is still excluded from reporting.
+The built-in lifecycle policy provides separate raw anonymous, raw enhanced, raw access-log, and archive periods. Archiving first rolls older raw rows into private aggregate cells; it does not itself delete raw data. Retention then irreversibly removes eligible raw rows and archived cells when enabled. If both features are enabled, the validator requires each raw retention period to be at least the archive-after period, preserving a window in which rows can be archived before deletion. Whenever retention is enabled, archive retention must be at least the longest raw period so an aggregate cell cannot expire while its marked source row is still excluded from reporting.
 
 Retention can be enabled without archiving when the intended policy is complete deletion rather than historical aggregation. In that mode, eligible unarchived raw rows are removed without preserving their counts.
 
