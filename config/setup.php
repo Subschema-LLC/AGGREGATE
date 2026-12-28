@@ -68,9 +68,9 @@ return static function ($projectDir) {
     }
 
     // Composer is not loaded yet; these classes have no other dependencies.
-    foreach (array('SetupCode', 'FirstRunSetup', 'SetupPage') as $class) {
-        if (!class_exists('App\\Setup\\'.$class, false)) {
-            require_once dirname(__DIR__).'/src/Setup/'.$class.'.php';
+    foreach (array('Entities/PhpRuntime/PhpSecurityFixes', 'Setup/SetupCode', 'Setup/FirstRunSetup', 'Setup/SetupPage') as $class) {
+        if (!class_exists('App\\'.str_replace('/', '\\', $class), false)) {
+            require_once dirname(__DIR__).'/src/'.$class.'.php';
         }
     }
 

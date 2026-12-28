@@ -973,6 +973,14 @@ bumped to 8.x leave a lock file that cannot install at all. Without the
 platform setting, Composer resolves for whichever PHP runs the update, and
 proposed PHPUnit 13 and Symfony 8 packages that need PHP 8.4.
 
+The PHP project ends security fixes for PHP 8.2 on December 31, 2026. Sites on
+it get a warning at setup, on the Updates page, in the system check and at the
+end of an update, but nothing refuses to run: a release that required PHP 8.3
+could not be installed on those sites, so they would miss Aggregate's own fixes
+as well. The version, date and advice are in one place,
+`App\Entities\PhpRuntime\PhpSecurityFixes`. It recommends the newest version the
+CI matrix tests, so change the two together.
+
 **Trade-off.** Ingestion is not as fast as a purpose-built collector. Large sites
 scale through the database and an optional worker. New Symfony features wait
 for the next LTS. Development tools stay on versions that run on PHP 8.2:
