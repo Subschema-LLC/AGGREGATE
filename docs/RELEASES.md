@@ -231,7 +231,7 @@ The ZIP contains its files at the archive root. Extract it into a fresh applicat
 
 Until the installation has an application secret and a database, every request gets a **setup page** instead of the application (`config/setup.php`, loaded by `public/index.php` before Composer). It:
 
-- checks the PHP version and extensions against the package's `release.json`, the prepared dependencies, write access, and that the document root exposes only `public/`, and (with JavaScript) that application routes and `/aggregate.js` reach PHP;
+- checks the PHP version and extensions against the package's `release.json` (PHP 8.2 passes, with a warning about its [security fixes](UPDATES.md#troubleshooting)), the prepared dependencies, write access, and that the document root exposes only `public/`, and (with JavaScript) that application routes and `/aggregate.js` reach PHP;
 - asks for the one-time code that it writes to `SETUP-CODE.txt` in the application directory, so only someone who can read the server's files can continue;
 - tests a MySQL/MariaDB or PostgreSQL connection, or creates the SQLite file, checks that the user can create tables and views and that the database holds no other application's tables, and detects the `serverVersion`;
 - writes `.env.local` (mode `0600`, never replacing an existing file) with a new `APP_SECRET` and the `DATABASE_URL`, then continues to `/install`.

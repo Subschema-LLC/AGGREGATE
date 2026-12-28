@@ -19,9 +19,10 @@ You need Plesk Obsidian with PHP 8.2 or newer available, and about ten minutes.
 
 1. In **Websites & Domains**, click **Add Subdomain** (or **Add Domain**), for
    example `analytics.example.com`. Keep the suggested document root for now.
-2. Open the new site's **PHP Settings** and choose **PHP 8.2** or newer. Plesk's
-   PHP builds normally include every extension Aggregate needs; the setup page
-   tells you if one is missing.
+2. Open the new site's **PHP Settings** and choose **PHP 8.3**. PHP 8.2 works
+   too, but the PHP project stops fixing it after December 31, 2026. Plesk's PHP
+   builds normally include every extension Aggregate needs; the setup page tells
+   you if one is missing.
 3. Optional but recommended: **SSL/TLS Certificates**, then **Install** a free
    Let's Encrypt certificate.
 
