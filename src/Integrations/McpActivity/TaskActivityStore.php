@@ -74,6 +74,14 @@ final class TaskActivityStore implements ActivityStore
         return true;
     }
 
+    public function save(
+        string $websiteToken,
+        Activity $activity,
+        \DateTimeImmutable $now,
+    ): void {
+        $this->insert($websiteToken, [$activity], LogTimestamp::startOfHour($now));
+    }
+
     public function lastReceived(): array
     {
         $hours = [];

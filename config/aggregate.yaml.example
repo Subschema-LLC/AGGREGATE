@@ -777,3 +777,8 @@ environments:
 #
 # reporting_api_private_views: false   # Whether tokens may be granted row-level or unsuppressed views
 # reporting_api_max_page_size: 10000   # Largest limit a request may ask for, 1 to 1,000,000
+#
+# Token of the website that AI assistants' requests to this installation's own
+# MCP server are counted under, while the mcp_activity feature flag is on. Give it
+# a website of its own (docs/MCP-ACTIVITY.md#count-aggregates-own-mcp-server).
+# mcp_own_activity_website: ''         # Empty: they are not counted

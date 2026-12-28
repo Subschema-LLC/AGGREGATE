@@ -1501,14 +1501,16 @@ name, page, app, outcome) and is refused whole when it carries another. Aggregat
 source and the hour. The app is matched to a short list, and it and the outcome are kept
 in `custom_data`, which only the private views show. Each batch carries a random ID, kept
 as a keyed hash in `processing_tasks`, so a retry counts once. The feature starts off.
-See [MCP activity](MCP-ACTIVITY.md).
+Aggregate's own MCP server is counted in-process under a website entry chosen for it, off
+until one is chosen. See [MCP activity](MCP-ACTIVITY.md).
 
 **Why.** More of a site's content reaches people through AI apps that never load a page,
 and a page and its content answered over MCP share a path, so both can be read side by
 side. Connections and users are not promised because they cannot be counted: the 2026
 revision of MCP removed sessions, and in earlier ones an app reconnects at will. Using
 `events` brings suppression, retention, archives and every reporting tool with no new
-table. A source of its own keeps page view reports as they were. Batches need an ID, unlike
+table. Aggregate's own server needs an entry of its own because people asking about
+analytics are not use of a real site. A source of its own keeps page view reports as they were. Batches need an ID, unlike
 access logs, which are recognized by their text: without a time in each line, two honest
 batches can be the same.
 

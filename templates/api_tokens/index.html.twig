@@ -259,6 +259,19 @@
                     {% if overrides.reporting_api_max_page_size %}{{ help.env_help(overrides, 'reporting_api_max_page_size') }}{% else %}<p class="help">The largest <code>limit</code> a request may ask for, up to {{ page_size_range[1]|number_format }}. Responses are streamed; larger pages take longer to query and download. AI assistants get at most 1,000 rows per call.</p>{% endif %}
                 </div>
             </div>
+            {% if mcp_enabled and own_activity.available %}
+                {% set own_website = settings.mcp_own_activity_website %}
+                <div class="field">
+                    <label class="label" for="api-own-activity-website">Count assistants' requests to this MCP server under</label>
+                    <div class="control"><div class="select"><select id="api-own-activity-website" name="own_activity_website"{% if overrides.mcp_own_activity_website %} disabled{% endif %}>
+                        <option value="">Nothing: do not count them</option>
+                        {% for token, name in own_activity.websites %}<option value="{{ token }}"{% if token == own_website %} selected{% endif %}>{{ name }}</option>{% endfor %}
+                        {% if own_website and own_website not in own_activity.websites|keys %}<option value="{{ own_website }}" selected>Unknown website ({{ own_website }})</option>{% endif %}
+                    </select></div></div>
+                    {% if own_activity.problem %}<p class="help is-danger">Nothing is counted now: {{ own_activity.problem }}</p>{% endif %}
+                    {% if overrides.mcp_own_activity_website %}{{ help.env_help(overrides, 'mcp_own_activity_website') }}{% else %}<p class="help">Add a website of its own for this, so that people asking about analytics never mix with a real site's numbers.</p>{% endif %}
+                </div>
+            {% endif %}
             <button class="button is-primary" type="submit">Save settings</button>
         </form>
     {% endif %}

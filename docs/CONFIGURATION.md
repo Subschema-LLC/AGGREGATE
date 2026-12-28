@@ -894,7 +894,11 @@ settings both use:
 ```yaml
 reporting_api_private_views: false   # may tokens read private (row-level) views?
 reporting_api_max_page_size: 10000   # largest limit a request may use, 1 to 1,000,000
+mcp_own_activity_website: ''         # website token that assistants' requests are counted under; empty: not counted
 ```
+
+The last one needs the `mcp_activity` feature flag; see
+[Count Aggregate's own MCP server](MCP-ACTIVITY.md#count-aggregates-own-mcp-server).
 
 Uppercase environment variables of the same names take precedence and lock the
 matching fields. Tokens are kept, hashed, in `config/secrets/api-tokens.yaml`,

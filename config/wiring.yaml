@@ -28,6 +28,7 @@ services:
     App\Entities\McpActivity\ActivityAccess: '@App\Integrations\McpActivity\ConfigActivityAccess'
     App\Entities\McpActivity\ActivityLimit: '@App\Integrations\McpActivity\FrameworkActivityLimit'
     App\Entities\McpActivity\ActivityStore: '@App\Integrations\McpActivity\TaskActivityStore'
+    App\Entities\McpActivity\OwnWebsite: '@App\Integrations\McpActivity\ConfigOwnWebsite'
     App\Entities\WebsiteScope\CollectionValues: '@App\Integrations\WebsiteScope\CollectionScopeValues'
     App\Entities\WebsiteScope\ModelValues: '@App\Integrations\WebsiteScope\ModelScopeValues'
     App\Entities\WebsiteScope\ScopeOverrides: '@App\Integrations\WebsiteScope\CatalogScopeOverrides'

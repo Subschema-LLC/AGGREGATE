@@ -171,7 +171,7 @@
         "src/Command/CreateUserCommand.php": 236,
         "src/Command/WebsiteScopesCommand.php": 238,
         "src/Controller/AlertsController.php": 871,
-        "src/Controller/ApiTokensController.php": 288,
+        "src/Controller/ApiTokensController.php": 280,
         "src/Controller/AuditTrailController.php": 248,
         "src/Controller/BiGlossaryController.php": 255,
         "src/Controller/BigQueryController.php": 325,
