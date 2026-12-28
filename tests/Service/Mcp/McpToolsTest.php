@@ -158,7 +158,7 @@ final class McpToolsTest extends TestCase
         ], $coverage['data']['rows']);
     }
 
-    public function testCoverageKeepsTrackedAndAccessLogRowsApart(): void
+    public function testCoverageKeepsEachTrackingSourceApart(): void
     {
         foreach (['2026-10-01', '2026-10-03'] as $day) {
             $this->connection->insert('coverage', ['website_token' => 'site-a', 'event_day' => $day, 'view_name' => 'bi_anonymous_daily_v1', 'coverage_band' => '0-10', 'tracking_source' => 'log']);
@@ -175,7 +175,14 @@ final class McpToolsTest extends TestCase
         $logOnly = McpViewGuide::coverageSummary($rows, 'log');
         self::assertSame(['0-10' => 2], $logOnly['bands']);
         self::assertArrayNotHasKey('log', $logOnly);
-        self::assertStringContainsString('never add tracker and log rows', McpViewGuide::instructions('Aggregate'));
+        self::assertArrayNotHasKey('mcp', $both, 'A source without rows is not listed');
+
+        $this->connection->insert('coverage', ['website_token' => 'site-a', 'event_day' => '2026-10-02', 'view_name' => 'bi_anonymous_daily_v1', 'coverage_band' => '10-50', 'tracking_source' => 'mcp']);
+        $all = $this->call('query_view', $query + ['filters' => [$site]])['data']['coverage'];
+        self::assertSame(['50-90' => 1, '90-100' => 1], $all['bands'], 'MCP rows never change the tracker\'s bands');
+        self::assertSame(['days_with_a_band' => 1, 'bands' => ['10-50' => 1]], $all['mcp']);
+        self::assertStringContainsString('"mcp" counts', $all['note']);
+        self::assertStringContainsString('never add rows of different sources', McpViewGuide::instructions('Aggregate'));
     }
 
     /**

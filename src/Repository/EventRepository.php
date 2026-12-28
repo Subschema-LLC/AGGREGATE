@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Entities\TrafficClass\TrackingSource;
 use App\Entity\Event;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\Types\Type;
@@ -99,7 +100,7 @@ class EventRepository extends ServiceEntityRepository
             $where .= ' AND event_name = ?';
             $params[] = trim($eventName);
         }
-        if ($trackingSource === 'tracker' || $trackingSource === 'log') {
+        if (TrackingSource::isValid($trackingSource)) {
             $where .= ' AND tracking_source = ?';
             $params[] = $trackingSource;
         }

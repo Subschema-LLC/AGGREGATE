@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Service\DataTransfer;
 
+use App\Entities\TrafficClass\TrackingSource;
+
 /**
  * The collected tables a transfer may copy. Configuration, views, glossary
  * rows, and task history are rebuilt on the target and are not included.
@@ -38,7 +40,7 @@ final class TransferCatalog
                 'referrer' => ['kind' => 'text', 'nullable' => true, 'max' => 1048576],
                 'generalized_user_agent' => ['kind' => 'string', 'nullable' => true, 'max' => 191],
                 'privacy_mode' => ['kind' => 'privacy_mode'],
-                'tracking_source' => ['kind' => 'enum', 'values' => ['tracker', 'log']],
+                'tracking_source' => ['kind' => 'enum', 'values' => TrackingSource::ALL],
                 'device_class' => ['kind' => 'enum', 'values' => self::DEVICE_CLASSES],
                 'viewport_bucket' => ['kind' => 'enum', 'values' => self::VIEWPORT_BUCKETS],
                 'geo_area' => ['kind' => 'geo_area', 'nullable' => true],
@@ -67,7 +69,7 @@ final class TransferCatalog
                 'referrer_channel' => ['kind' => 'text', 'max' => 1048576],
                 'device_class' => ['kind' => 'enum', 'values' => self::DEVICE_CLASSES],
                 'viewport_bucket' => ['kind' => 'enum', 'values' => self::VIEWPORT_BUCKETS],
-                'tracking_source' => ['kind' => 'enum', 'values' => ['tracker', 'log']],
+                'tracking_source' => ['kind' => 'enum', 'values' => TrackingSource::ALL],
                 'event_count' => ['kind' => 'bigint'],
             ],
         ],

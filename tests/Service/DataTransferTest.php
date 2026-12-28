@@ -11,6 +11,7 @@ use App\Entity\AnalyticsArchiveGeoEvent;
 use App\Entity\AnalyticsArchiveGoal;
 use App\Entity\Event;
 use App\Entity\User;
+use App\Entities\TrafficClass\TrackingSource;
 use App\Service\DataTransfer\DataTransfer;
 use App\Service\DataTransfer\DataTransferException;
 use App\Service\DataTransfer\TransferCatalog;
@@ -164,6 +165,21 @@ final class DataTransferTest extends TestCase
             self::assertStringContainsString('anonymous', $e->getMessage());
             self::assertStringNotContainsString('secret', $e->getMessage());
         }
+    }
+
+    public function testEveryTrackingSourceTravelsAndAnUnknownOneIsRefused(): void
+    {
+        $source = $this->connection($this->directory.'/source.sqlite');
+        $this->schema($source);
+        foreach (TrackingSource::ALL as $index => $name) {
+            $this->insert($source, 'events', ['tracking_source' => $name] + $this->anonymous($index + 1, 'site-a'));
+        }
+        $export = (new DataTransfer($source, $this->directory))->export('sources', ['events'], [], false, false, false, false);
+        self::assertSame(count(TrackingSource::ALL), $export->written);
+
+        $this->insert($source, 'events', ['tracking_source' => 'guess'] + $this->anonymous(9, 'site-a'));
+        $this->expectException(DataTransferException::class);
+        (new DataTransfer($source, $this->directory))->export('unknown-source', ['events'], [], false, false, false, false);
     }
 
     public function testEnhancedWithoutConsentIsRefused(): void
