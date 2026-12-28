@@ -1491,6 +1491,37 @@ command option.
 **What would change it.** A reviewed need to quarantine bad rows instead of
 refusing them, with the same refusal still available.
 
+### MCP requests are counted as anonymous events, never as connections
+
+**Decision.** What AI apps ask of a website's MCP server is stored in `events` with a
+third `tracking_source`, `mcp`, one row per request: content reads under the page's own
+path, tool calls, skill loads and discovery. The website's server sends it in batches to
+`/api/mcp/receive` with a write-only key of its own kind. A line has five fields (kind,
+name, page, app, outcome) and is refused whole when it carries another. Aggregate sets the
+source and the hour. The app is matched to a short list, and it and the outcome are kept
+in `custom_data`, which only the private views show. Each batch carries a random ID, kept
+as a keyed hash in `processing_tasks`, so a retry counts once. The feature starts off.
+See [MCP activity](MCP-ACTIVITY.md).
+
+**Why.** More of a site's content reaches people through AI apps that never load a page,
+and a page and its content answered over MCP share a path, so both can be read side by
+side. Connections and users are not promised because they cannot be counted: the 2026
+revision of MCP removed sessions, and in earlier ones an app reconnects at will. Using
+`events` brings suppression, retention, archives and every reporting tool with no new
+table. A source of its own keeps page view reports as they were. Batches need an ID, unlike
+access logs, which are recognized by their text: without a time in each line, two honest
+batches can be the same.
+
+**Trade-off.** The app and the outcome are not in the approved views, and small counts are
+withheld, so a site with few requests sees a daily total rather than a breakdown. The app's
+name is its own claim. A skill installed in the app is invisible. Aggregate cannot check
+that a sent name is one the server defined, so the guide makes that the sender's rule. A
+batch sent again after its `processing_tasks` row was purged would count twice.
+
+**What would change it.** A content site sending data for a month, which would justify a
+weekly view by app and tool, or a site that cannot change its MCP server, which would
+justify counting at a proxy from the headers the 2026 revision requires.
+
 ### Alerts evaluate completed UTC hours and keep state in processing_tasks
 
 **Decision.** Event-gap and tracking-failure alert rules run once per completed

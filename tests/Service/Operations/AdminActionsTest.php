@@ -121,6 +121,8 @@ final class AdminActionsTest extends TestCase
         yield 'remove the reporting database' => ['app:reporting-database:configure', ['--remove' => true], $end('integrations', 'reporting_database_connection_removed')];
         yield 'create a log key' => ['app:traffic:log-key:create', ['--name' => 'Logpush', '--website' => 'not-recorded'], $end('integrations', 'log_key_created', 'Logpush')];
         yield 'revoke a log key' => ['app:traffic:log-key:revoke', ['id' => '3f9a1c2e'], $end('integrations', 'log_key_revoked', '3f9a1c2e')];
+        yield 'create an MCP activity key' => ['app:mcp-activity:key:create', ['--name' => 'Docs server', '--website' => 'not-recorded'], $end('integrations', 'mcp_activity_key_created', 'Docs server')];
+        yield 'revoke an MCP activity key' => ['app:mcp-activity:key:revoke', ['id' => '3f9a1c2e'], $end('integrations', 'mcp_activity_key_revoked', '3f9a1c2e')];
         yield 'show the reporting timezone' => ['app:analytics:reporting-timezone', [], null];
         yield 'set the reporting timezone' => ['app:analytics:reporting-timezone', ['timezone' => 'America/Chicago'], $end('settings', 'reporting_timezone_saved')];
         yield 'regenerate views' => ['app:analytics:views:regenerate', [], $end('operations', 'reporting_views_regenerated')];

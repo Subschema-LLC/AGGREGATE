@@ -52,6 +52,13 @@ class FeatureFlags
             'hide_from_navigation' => true,
             'navigation' => false,
         ],
+        'mcp_activity' => [
+            'label' => 'MCP activity',
+            'description' => 'Count what AI apps ask of a website\'s MCP server (content reads, tool calls and skill loads) as anonymous events with tracking_source "mcp". When off, nothing is received or stored; keys are kept and can still be revoked.',
+            'enabled' => false,
+            'hide_from_navigation' => true,
+            'navigation' => false,
+        ],
     ];
 
     private const OPTIONS = ['enabled', 'hide_from_navigation'];

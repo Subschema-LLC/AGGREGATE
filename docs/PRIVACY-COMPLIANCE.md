@@ -537,6 +537,12 @@ The [MCP server](MCP.md) is off by default, behind the `mcp_server` feature flag
 - Each tool call is recorded in the audit trail (area `assistant`): the credential, tool, view, row count and duration, never results, filter values or the conversation, which the server never sees.
 - The server tells assistants that missing rows are withheld rather than zero, and offers a coverage tool, but it cannot stop a model from misreading a result. Review assistant answers before relying on them.
 
+## MCP activity
+
+[MCP activity](MCP-ACTIVITY.md) is off by default, behind the `mcp_activity` feature flag. It counts what AI apps ask of a website's MCP server: that server sends each request's kind, the name of the tool, skill or resource or the page's path, the AI app and whether it worked, using a write-only key for that website. Inputs, results, prompts, people, sessions, addresses, User-Agents and exact times have no field; a line that carries any other field is refused whole, and refused lines are counted, never logged. Aggregate stores each request as an anonymous event with `tracking_source = 'mcp'` and the UTC hour it arrived, after the same path cleaning and excluded paths as collection.
+
+There is no browser, so no consent choice exists for these requests, and a visitor's banner choice cannot follow them into an AI app; Aggregate does not try to link the two. The website's MCP server and the AI app handle the person's request independently, under their own terms. Names are the operator's responsibility: send only the names the server defined, since a tool, skill or resource named after a person or a customer would be stored as it is.
+
 ## Transactional email
 
 [Email](EMAIL.md) is off by default. Once an administrator chooses a service and turns it on, Aggregate sends its own messages, such as sign-in codes, to the addresses of its users. It never emails website visitors and never puts collected events or reporting data in a message.

@@ -233,7 +233,7 @@
         "src/Service/Mcp/OAuth/OAuthServer.php": 254,
         "src/Service/Mcp/OAuth/OAuthStore.php": 822,
         "src/Service/MysqlTimeZoneTables.php": 333,
-        "src/Service/Operations/AdminActions.php": 309,
+        "src/Service/Operations/AdminActions.php": 298,
         "src/Service/Operations/AuditTrailFilter.php": 225,
         "src/Service/Operations/AuditTrailLog.php": 224,
         "src/Service/Operations/ProcessingTasks.php": 322,

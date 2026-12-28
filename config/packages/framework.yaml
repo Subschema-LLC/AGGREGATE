@@ -21,6 +21,12 @@ framework:
             policy: fixed_window
             limit: 120
             interval: '1 minute'
+        # Batches per MCP activity key (docs/MCP-ACTIVITY.md#limits-and-answers).
+        # Higher than for logs: a PHP server may send a batch for each request.
+        mcp_activity:
+            policy: fixed_window
+            limit: 600
+            interval: '1 minute'
         # Requests per MCP credential: token or assistant connection (docs/MCP.md#limits).
         mcp:
             policy: fixed_window
