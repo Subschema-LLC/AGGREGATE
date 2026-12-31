@@ -239,7 +239,7 @@
         "src/Service/Operations/ProcessingTasks.php": 322,
         "src/Service/PrivacySanitizer.php": 384,
         "src/Service/ReleasePackageVerifier.php": 233,
-        "src/Service/ReleaseUpdateService.php": 438,
+        "src/Service/ReleaseUpdateService.php": 437,
         "src/Service/ReportingApi/ApiTokenStore.php": 448,
         "src/Service/ReportingApi/OpenApiDocument.php": 286,
         "src/Service/ReportingApi/ViewQuery.php": 312,
