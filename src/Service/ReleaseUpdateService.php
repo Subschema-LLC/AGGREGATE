@@ -116,8 +116,7 @@ final class ReleaseUpdateService
                     $latest = $incompatible;
                     $result['compatibility_errors'] = $incompatible['compatibility_errors'];
                     $result['state'] = version_compare($local['version'], $incompatible['metadata']['version'], '>')
-                        ? ($remote['search_limited'] ? 'unknown' : 'ahead')
-                        : 'incompatible';
+                        ? 'ahead' : 'incompatible';
                 }
                 $metadata = $latest['metadata'];
                 $result['latest_version'] = $metadata['version'];
@@ -130,10 +129,11 @@ final class ReleaseUpdateService
                 $result['package_size'] = $metadata['package']['size'];
                 $result['compare_url'] = $local['commit'] === null ? null : $this->repositoryUrl().'/compare/'.$local['commit'].'...'.$metadata['commit'];
                 if ($result['state'] !== 'incompatible') {
+                    // A bounded search reads the newest entries first, so what it
+                    // leaves out is older than $latest and cannot be an update.
                     $comparison = version_compare($local['version'], $metadata['version']);
                     $result['state'] = match (true) {
                         $comparison < 0 => 'available',
-                        $remote['search_limited'] => 'unknown',
                         $comparison > 0 => 'ahead',
                         $local['commit'] !== $metadata['commit'] => 'error',
                         default => 'up_to_date',
@@ -146,11 +146,11 @@ final class ReleaseUpdateService
                     'up_to_date' => 'This installation matches the latest compatible packaged release found for the configured branch.',
                     'ahead' => 'The installed version is newer than the packaged releases found. No downgrade is offered.',
                     'incompatible' => 'A packaged release is available but its PHP requirements are not met: '.implode(' ', $result['compatibility_errors']),
-                    'error' => 'The installed version and published release have different source commits. Review the original package and release metadata before continuing.',
-                    default => 'The bounded release search could not establish whether this installation is current.',
+                    default => 'The installed version and published release have different source commits. Review the original package and release metadata before continuing.',
                 };
             }
-            if ($remote['search_limited']) {
+            // Without a compatible release, one among the older entries could still matter.
+            if ($remote['search_limited'] && in_array($result['state'], ['unknown', 'incompatible'], true)) {
                 $result['message'] .= ' The search is limited to the first 60 published release entries and 20 package manifests; review GitHub for older entries.';
             }
             $result['message'] .= ' Release discovery does not verify the package signature or install application files.';

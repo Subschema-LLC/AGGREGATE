@@ -358,6 +358,58 @@ final class ReleaseUpdateServiceTest extends TestCase
         self::assertSame(22, $client->getRequestsCount());
         self::assertSame(self::API.'/releases/assets/211', $requested[2]);
         self::assertNotContains(self::API.'/releases/assets/11', $requested);
+        self::assertStringNotContainsString('search is limited', $result['message']);
+    }
+
+    /** With a token every check searches the API, which stops at 20 manifests or 60 entries. */
+    #[DataProvider('releaseCountsPastTheSearchLimits')]
+    public function testOlderReleasesLeftOutOfTheSearchDoNotHideThatTheNewestIsInstalled(int $count): void
+    {
+        $requested = [];
+        $service = $this->service($this->manyReleasesClient($count, $requested), token: 'secret', public: true);
+
+        $this->writeInstalled('1.'.$count.'.0', str_repeat('c', 40));
+        $result = $service->check();
+        self::assertSame('up_to_date', $result['state'], $result['message']);
+        self::assertTrue($result['search_limited']);
+        self::assertStringNotContainsString('search is limited', $result['message']);
+
+        $this->writeInstalled('1.'.($count - 1).'.0', str_repeat('c', 40));
+        self::assertSame('available', $service->check()['state']);
+        $this->writeInstalled('1.'.($count + 1).'.0', str_repeat('c', 40));
+        self::assertSame('ahead', $service->check()['state']);
+        $this->writeInstalled('1.'.$count.'.0', str_repeat('d', 40));
+        self::assertSame('error', $service->check()['state'], 'A changed source commit is reported.');
+    }
+
+    public static function releaseCountsPastTheSearchLimits(): iterable
+    {
+        yield 'more than 20 manifests' => [21];
+        yield 'more than 60 entries' => [61];
+    }
+
+    public function testALimitedSearchWithoutACompatibleReleaseSaysOlderEntriesWereLeftOut(): void
+    {
+        $requested = [];
+        $service = $this->service($this->manyReleasesClient(21, $requested, '>=99.0'));
+
+        $result = $service->check();
+        self::assertSame('incompatible', $result['state']);
+        self::assertStringContainsString('search is limited', $result['message']);
+
+        $this->writeInstalled('1.22.0');
+        self::assertSame('ahead', $service->check()['state']);
+    }
+
+    public function testALimitedSearchWithoutAReleaseForTheBranchStaysUnknown(): void
+    {
+        $requested = [];
+        $client = $this->manyReleasesClient(21, $requested);
+
+        $result = $this->service($client, branch: 'deployment/stable')->check();
+
+        self::assertSame('unknown', $result['state']);
+        self::assertStringContainsString('search is limited', $result['message']);
     }
 
     public function testSelectsHighestCompatibleReleaseAndExplainsNewerIncompatibleVersions(): void
@@ -678,6 +730,32 @@ final class ReleaseUpdateServiceTest extends TestCase
                 $fallback !== null => $fallback($url),
                 default => throw new \LogicException('Unexpected request '.$url),
             };
+        });
+    }
+
+    /**
+     * GitHub's API with releases 1.1.0 to 1.COUNT.0, listed newest first.
+     *
+     * @param list<string> $requested receives every requested URL
+     */
+    private function manyReleasesClient(int $count, array &$requested, string $php = '>=8.2'): MockHttpClient
+    {
+        $releases = [];
+        $manifests = [];
+        for ($i = $count; $i >= 1; --$i) {
+            $releases[] = $this->release('1.'.$i.'.0', $i * 10);
+            $manifest = $this->manifest('1.'.$i.'.0');
+            $manifest['requirements']['php'] = $php;
+            $manifests[self::API.'/releases/assets/'.($i * 10 + 1)] = $manifest;
+        }
+
+        return new MockHttpClient(function (string $method, string $url) use ($releases, $manifests, &$requested): MockResponse {
+            $requested[] = $url;
+            if (preg_match('/\?per_page=20&page=(\d)$/D', $url, $page) === 1) {
+                return $this->json(array_slice($releases, ((int) $page[1] - 1) * 20, 20));
+            }
+
+            return $this->json($manifests[$url]);
         });
     }
 
