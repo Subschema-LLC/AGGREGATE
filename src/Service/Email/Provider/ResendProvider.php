@@ -77,9 +77,8 @@ final class ResendProvider implements EmailProvider
      *
      * symfony/resend-mailer sends a tag as {"X-Tag": "<value>"}, while Resend's
      * Emails API takes each tag as {"name": …, "value": …}. Rather than risk a
-     * refused message, Resend messages go without the tag; the purpose is still
-     * recorded with the task, and the X-Metadata-aggregate_task header still
-     * ties Resend's events to it.
+     * refused message, Resend messages go without the purpose tag. Task metadata
+     * is still attached to the message.
      */
     public function prepare(Email $email, array $settings): void
     {

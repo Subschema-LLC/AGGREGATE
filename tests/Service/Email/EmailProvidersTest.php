@@ -124,10 +124,9 @@ final class EmailProvidersTest extends TestCase
         $payload = $this->json($this->requests[0]['options']);
         self::assertSame('no-reply@send.gtu.com', $payload['from']);
         self::assertSame(['person@example.org'], $payload['to']);
-        // The bridge would send {"X-Tag": "test"}, which is not Resend's {"name", "value"} tag shape.
-        self::assertArrayNotHasKey('tags', $payload);
+        self::assertSame([['name' => 'aggregate_task', 'value' => '7']], $payload['tags'] ?? []);
         self::assertArrayNotHasKey('X-Tag', $payload['headers'] ?? []);
-        self::assertSame('7', $payload['headers']['X-Metadata-aggregate_task'] ?? null);
+        self::assertArrayNotHasKey('X-Metadata-aggregate_task', $payload['headers'] ?? []);
     }
 
     public function testResendNeedsADomainOnceChosen(): void
